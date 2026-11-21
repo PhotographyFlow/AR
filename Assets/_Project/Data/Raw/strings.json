@@ -1,0 +1,340 @@
+{
+  "app": {
+    "title_zh": "幽灵圈速",
+    "title_en": "Ghost Lap",
+    "subtitle_zh": "东望洋传奇",
+    "subtitle_en": "Legends of the Guia"
+  },
+  "intro": [
+    {
+      "id": "intro_01",
+      "vo_zh": "欢迎来到澳门东望洋赛道：六点一二公里，顺时针行进的街道赛圈。",
+      "sub_zh": "欢迎来到澳门东望洋赛道：6.120公里，顺时针行进的街道赛圈。",
+      "sub_en": "Welcome to the Guia Circuit, Macau: six-point-one-two kilometres, run clockwise — one of the most famous street circuits in the world."
+    },
+    {
+      "id": "intro_02",
+      "vo_zh": "一九五四年，三位车迷在咖啡馆里构想出寻宝式的城市巡游。",
+      "sub_zh": "1954年，三位车迷在咖啡馆里构想出寻宝式的城市巡游。",
+      "sub_en": "In 1954, three local enthusiasts dreamed up a treasure-hunt-style city tour over coffee at the Riviera hotel."
+    },
+    {
+      "id": "intro_03",
+      "vo_zh": "香港汽车会说：这像极了摩纳哥。首届大赛随即发车。",
+      "sub_zh": "香港汽车会看过路线说：这像极了摩纳哥。同年10月，首届大赛发车。",
+      "sub_en": "The Hong Kong Automobile Club saw the route and said: it was just like Monaco. The first Grand Prix followed that October."
+    },
+    {
+      "id": "intro_04",
+      "vo_zh": "赛道绕东望洋山而建，二十余个弯，落差超过三十米。",
+      "sub_zh": "赛道绕东望洋山而建，20余个弯，落差超过30米。",
+      "sub_en": "The circuit wraps around Guia Hill — more than twenty corners, over thirty metres of elevation change."
+    },
+    {
+      "id": "intro_05",
+      "vo_zh": "黑黄护栏包裹全程，几乎没有缓冲，最窄处七米——人称东方摩纳哥。",
+      "sub_zh": "黑黄护栏包裹全程，几乎没有缓冲，最窄处7米——人称“东方摩纳哥”。",
+      "sub_en": "Black-and-yellow barriers guard every metre with almost no run-off; at its narrowest, just seven metres. The Monaco of the East."
+    },
+    {
+      "id": "intro_06",
+      "vo_zh": "葡京弯前的直路，三级方程式尾速超过每小时二百六十公里。",
+      "sub_zh": "葡京弯前的直路，F3尾速超过260km/h。",
+      "sub_en": "On the straight before Lisboa, Formula 3 cars exceed 260 km/h."
+    },
+    {
+      "id": "intro_07",
+      "vo_zh": "首届冠军是塞纳；此后舒马赫兄弟、库特哈德、佐藤琢磨先后登顶。",
+      "sub_zh": "1983年，首届冠军是塞纳；此后舒马赫兄弟、库特哈德、佐藤琢磨先后登顶。",
+      "sub_en": "The first Formula 3 winner, in 1983, was Ayrton Senna; after him the Schumacher brothers, David Coulthard and Takuma Sato all conquered Macau."
+    },
+    {
+      "id": "intro_08",
+      "vo_zh": "一九九零年，舒马赫与哈基宁在葡京弯相撞，写下最著名的一页。",
+      "sub_zh": "1990年，舒马赫与哈基宁在葡京弯相撞，写下最著名的一页。",
+      "sub_en": "In 1990, the collision between Michael Schumacher and Mika Häkkinen at Lisboa wrote this circuit's most famous page."
+    },
+    {
+      "id": "intro_09",
+      "vo_zh": "本周，第七十三届大赛车正在举行。传奇，仍在继续。",
+      "sub_zh": "本周，第73届澳门格兰披治大赛车正在举行。传奇，仍在继续。",
+      "sub_en": "This week, the 73rd Macau Grand Prix is running here again. The legend goes on."
+    }
+  ],
+  "corners": [
+    {
+      "id": "corner_01",
+      "order": 1,
+      "name_zh": "水塘弯",
+      "name_en": "Reservoir Bend",
+      "name_pt": "",
+      "blurb_zh": "紧邻格兰披治大厦，是接回主直路前的最后一个左弯。",
+      "blurb_en": "A left-hander beside the Grand Prix Building, feeding back onto the main straight.",
+      "theater": false
+    },
+    {
+      "id": "corner_02",
+      "order": 2,
+      "name_zh": "东方弯",
+      "name_en": "Mandarin Oriental Bend",
+      "name_pt": "Curva do Hotel Mandarim",
+      "blurb_zh": "主直路末端的高速右弯，全场最宽处约13.8米；1990年时名为游艇会弯。",
+      "blurb_en": "A fast right at the end of the main straight, the circuit's widest point; in 1990 it was named Yacht Club Bend.",
+      "theater": false
+    },
+    {
+      "id": "corner_03",
+      "order": 3,
+      "name_zh": "葡京弯",
+      "name_en": "Lisboa Bend",
+      "name_pt": "Curva do Hotel Lisboa",
+      "blurb_zh": "重刹超车主战场：1993年由钝角改为锐角；2018年Sophia Flörsch在此以276km/h测速段飞跃护栏。",
+      "blurb_en": "The great braking duel: reshaped from obtuse to sharp in 1993, so today's geometry differs from 1990; in 2018 Sophia Flörsch flew over the barrier here at 276 km/h.",
+      "theater": true
+    },
+    {
+      "id": "corner_04",
+      "order": 4,
+      "name_zh": "加思栏爬坡",
+      "name_en": "São Francisco Hill",
+      "name_pt": "Subida de São Francisco",
+      "blurb_zh": "葡京弯后的上坡路段，相对开阔，是全圈少有的全油门快速段。",
+      "blurb_en": "After Lisboa the track climbs; this stretch opens out into one of the few fast, full-throttle sections of the lap.",
+      "theater": false
+    },
+    {
+      "id": "corner_05",
+      "order": 5,
+      "name_zh": "岭南弯",
+      "name_en": "Lingnan Bend",
+      "name_pt": "",
+      "blurb_zh": "以岭南中学命名的半圆弯，山丘路段上的一道长弧。",
+      "blurb_en": "A semicircular bend named after Lingnan College, a long arc in the hillside section.",
+      "theater": false
+    },
+    {
+      "id": "corner_06",
+      "order": 6,
+      "name_zh": "焯公亭双弯",
+      "name_en": "Twin 90° Bends",
+      "name_pt": "",
+      "blurb_zh": "焯公亭旁两个连续的90度弯，全圈的节奏在这一段变得细碎。",
+      "blurb_en": "Two consecutive right-angle bends beside the pavilion, where the lap's rhythm turns choppy.",
+      "theater": false
+    },
+    {
+      "id": "corner_07",
+      "order": 7,
+      "name_zh": "产房弯",
+      "name_en": "Maternity Bend",
+      "name_pt": "Curva da Maternidade",
+      "blurb_zh": "中文别名火药局弯；葡文名意为产房弯——同一道弯，两种名字。",
+      "blurb_en": "Called the Powder Magazine bend in Chinese; its Portuguese name means Maternity — one corner, two names.",
+      "theater": false
+    },
+    {
+      "id": "corner_08",
+      "order": 8,
+      "name_zh": "孤独弯段",
+      "name_en": "Solitude Esses",
+      "name_pt": "",
+      "blurb_zh": "外号劏狗环：贴着悬崖的高速连续左右弯，几乎毫无缓冲，是全圈最孤独的路段。",
+      "blurb_en": "The seaside esses: fast, narrow left-right sweeps hugging the cliff, with no run-off — the loneliest stretch of the lap.",
+      "theater": false
+    },
+    {
+      "id": "corner_09",
+      "order": 9,
+      "name_zh": "美高发夹弯",
+      "name_en": "Melco Hairpin",
+      "name_pt": "Curva do Melco",
+      "blurb_zh": "全场最窄最慢处：仅7米宽的一挡发夹弯，也是著名的冒险晚刹超车点。",
+      "blurb_en": "The narrowest and slowest point: a 7-metre first-gear hairpin, and a famous spot for late-braking gambles.",
+      "theater": false
+    },
+    {
+      "id": "corner_10",
+      "order": 10,
+      "name_zh": "唐娜玛丽亚弯",
+      "name_en": "Dona Maria Bend",
+      "name_pt": "Curva Dona Maria",
+      "blurb_zh": "下坡右弯，从山丘一路俯降，回到水塘北角。",
+      "blurb_en": "A downhill right-hander, dropping from the hillside back toward the reservoir's north tip.",
+      "theater": false
+    },
+    {
+      "id": "corner_11",
+      "order": 11,
+      "name_zh": "漁翁弯",
+      "name_en": "Fisherman's Bend",
+      "name_pt": "",
+      "blurb_zh": "别名水塘北角弯，沿水塘边缘划出一道弧线，准备迎接最后两个弯。",
+      "blurb_en": "Also called Reservoir North Corner, an arc along the reservoir edge before the final two bends.",
+      "theater": false
+    },
+    {
+      "id": "corner_12",
+      "order": 12,
+      "name_zh": "R 弯",
+      "name_en": "R Bend",
+      "name_pt": "",
+      "blurb_zh": "别名沙池弯、冲线弯——进主直路前最后的右弯，与水塘弯的命名略有重叠。",
+      "blurb_en": "Also called Sandpit Bend or Finish-line Bend: the last right-hander before the main straight.",
+      "theater": false
+    }
+  ],
+  "lisboa": {
+    "title_zh": "葡京弯·1990",
+    "title_en": "Lisboa Bend 1990",
+    "beats": [
+      {
+        "id": "b01",
+        "vo_zh": "一九九零年的澳门格兰披治，三级方程式之争是一场两回合的棋局：各十五圈，按累计时间排名。哈基宁首回合取胜，累计领先二点六六秒——只要跟住舒马赫冲线，冠军就是他的。",
+        "sub_zh": "1990年第37届澳门格兰披治，F3之争是一场两回合的棋局：各15圈，按累计时间排名。哈基宁（2号 Ralt RT34-Mugen-Honda，Marlboro Team Theodore/WSR）首回合取胜，累计领先2.66秒——第2回合，他只要跟住身后的舒马赫冲线，冠军就是他的。",
+        "sub_en": "The 37th Macau Grand Prix, 25 November 1990. The Formula 3 title was a game of two legs: fifteen laps each, classified on aggregate time. Mika Häkkinen's No.2 Ralt RT34-Mugen-Honda (Marlboro Team Theodore/WSR) had won Leg 1 and led the aggregate by 2.66 seconds — in Leg 2, crossing the line behind Michael Schumacher would still make him champion."
+      },
+      {
+        "id": "b02",
+        "vo_zh": "第二回合最后一圈。舒马赫领先，哈基宁紧咬尾流。两车越过旧维修区，在东方弯双双消失于视野。直路上，哈基宁抽头发起攻击——他说，车速接近每小时二百四十公里。",
+        "sub_zh": "第2回合最后一圈。舒马赫领先，哈基宁紧咬尾流。两车越过旧维修区，在东方弯双双消失于视野。直路上，哈基宁抽头发起攻击——他说，车速接近240km/h。",
+        "sub_en": "Final lap of Leg 2. Schumacher leads, Häkkinen glued to his slipstream. They pass the old paddock and vanish from view at the Oriental Bend. On the straight, Häkkinen pulls out of the tow to attack — at, by his own account, nearly 240 km/h."
+      },
+      {
+        "id": "b03",
+        "vo_zh": "葡京弯。重刹前，舒马赫先向左防守，再切回右侧。哈基宁晚刹一步，前翼撞上雷纳德尾翼，右侧底翼断裂，尾翼翘起三十度。他反弹撞上护栏退赛。哈基宁说：我以为我要死了。",
+        "sub_zh": "葡京弯。重刹之前，舒马赫先向左变线防守，再切回右侧入弯线。哈基宁刹车晚了一步，前翼撞上雷纳德的车尾——右侧底翼断裂，尾翼翘起约30°。哈基宁反弹撞上左侧护栏，退赛。名言流传至今：“我以为我要死了。”",
+        "sub_en": "Lisboa. Under braking, Schumacher moves left to defend, then darts back right for his line. Häkkinen brakes a fraction too late: his front wing strikes the Reynard's tail — the right underside breaks away, the rear wing kicked up about 30 degrees. Häkkinen glances off the left barrier and is out. His words went down in history: 'I thought I was going to die.'"
+      },
+      {
+        "id": "b04",
+        "vo_zh": "舒马赫拖着受损的尾翼，以约八秒的优势赢下第二回合，并凭累计成绩夺得大赛总冠军。没有调查，也没有处罚。那一脚刹车是否有意为之，争论持续至今，从未有定论。",
+        "sub_zh": "舒马赫拖着受损的尾翼，以约8秒的优势赢下第2回合，并凭累计成绩夺得大赛总冠军。没有调查，也没有处罚。那一脚刹车是否有意为之，争论持续至今，从未有定论。",
+        "sub_en": "Schumacher, trailing a damaged rear wing, still won Leg 2 by about eight seconds — and with it the Grand Prix on aggregate. No inquiry, no penalty. Whether that touch of the brakes was deliberate has been argued ever since, and never settled."
+      },
+      {
+        "id": "b05",
+        "vo_zh": "这场对决，后来被视为两人十年F1恩怨的起点。今天的葡京弯经过改造，几何已不同于当年，看台仍在原地。每年十一月，东望洋山上引擎声再起——传奇，仍在继续。",
+        "sub_zh": "这场对决，后来被视为两人十年F1恩怨的起点。今天的葡京弯经过改造，几何已不同于当年，看台仍在原地。每年11月，东望洋山上引擎声再起——传奇，仍在继续。",
+        "sub_en": "That duel is now seen as the opening chapter of the two men's decade-long Formula 1 rivalry. Today's Lisboa has been reshaped and its geometry is no longer that of 1990 — but the grandstands remain. Every November, engines return to Guia Hill. The legend goes on."
+      }
+    ],
+    "aftermath": {
+      "title_zh": "赛后余波",
+      "title_en": "Aftermath",
+      "lines_zh": [
+        "总成绩前三：舒马赫、萨洛、埃尔文。哈基宁1990年唯一一次出战澳门，终其生涯未能赢下这座大赛。",
+        "1990年计时数据：哈基宁杆位2:20.88、第2回合最快圈2:20.81；舒马赫第1回合最快圈2:21.19。",
+        "如今F3赛道圈速纪录是2:06.257（布朗宁，2023年）——比1990年的杆位快了约14.6秒。"
+      ],
+      "lines_en": [
+        "Final podium: Schumacher, Salo, Irvine. Häkkinen raced Macau only once, in 1990, and never won the Grand Prix.",
+        "The 1990 timings: pole 2:20.88 and Leg 2 fastest lap 2:20.81 to Häkkinen; Schumacher's Leg 1 fastest lap was 2:21.19.",
+        "Today's F3 lap record, 2:06.257 by Luke Browning in 2023, is some 14.6 seconds faster than the 1990 pole."
+      ]
+    },
+    "fact_tags_zh": [
+      "1990-11-25 · 第37届澳门格兰披治",
+      "哈基宁 #2 · Ralt RT34-Mugen-Honda · Marlboro Team Theodore/WSR",
+      "舒马赫 #3 · Reynard 903-Volkswagen · WTS Racing",
+      "两回合各15圈 · 按累计时间排名",
+      "Leg1 后哈基宁累计领先 2.66 秒",
+      "杆位 2:20.88 · Leg2 最快圈 2:20.81 · Leg1 最快圈舒马赫 2:21.19"
+    ],
+    "fact_tags_en": [
+      "25 Nov 1990 · 37th Macau Grand Prix",
+      "Häkkinen #2 · Ralt RT34-Mugen-Honda · Marlboro Team Theodore/WSR",
+      "Schumacher #3 · Reynard 903-Volkswagen · WTS Racing",
+      "Two 15-lap legs · classified on aggregate time",
+      "Häkkinen led the aggregate by 2.66s after Leg 1",
+      "Pole 2:20.88 · Leg 2 fastest lap 2:20.81 · Leg 1 fastest lap Schumacher 2:21.19"
+    ],
+    "card_zh": "1990年11月25日，最后一圈，最后一脚重刹。累计只差2.66秒的两个人，在葡京弯迎头相撞——F3历史上最著名的一撞，也是一段十年宿敌恩怨的起点。",
+    "card_en": "25 November 1990, last lap, last braking zone. Two men separated by 2.66 seconds on aggregate meet at Lisboa — the most famous collision in Formula 3 history, and the start of a decade-long rivalry."
+  },
+  "guide": [
+    {
+      "id": "st1",
+      "name_zh": "葡京弯看台A",
+      "name_en": "Lisboa Grandstand A",
+      "desc_zh": "全赛道仅有的两个看台之一，正对重刹超车点，1990年事件的最近观众席。",
+      "desc_en": "One of only two grandstands on the circuit, facing the big braking zone — the closest seats to the 1990 incident."
+    },
+    {
+      "id": "st2",
+      "name_zh": "东方弯",
+      "name_en": "Mandarin Oriental Bend",
+      "desc_zh": "主直路末端的高速右弯，全场最宽处；1990年时名为游艇会弯。",
+      "desc_en": "The fast right at the end of the main straight, the circuit's widest point — called Yacht Club Bend in 1990."
+    },
+    {
+      "id": "st3",
+      "name_zh": "水塘发夹弯",
+      "name_en": "Reservoir Hairpin",
+      "desc_zh": "全场最窄处仅7米，一挡通过的发夹弯，冒险晚刹的超车点。",
+      "desc_en": "The narrowest point of the lap at 7 metres: a first-gear hairpin, and a classic spot for a risky late-braking pass."
+    },
+    {
+      "id": "st4",
+      "name_zh": "漁翁弯",
+      "name_en": "Fisherman's Bend",
+      "desc_zh": "别名水塘北角弯，沿水塘边缘的弧线，通向主直路前的最后两个弯。",
+      "desc_en": "An arc along the reservoir's northern tip, leading into the final pair of bends before the main straight."
+    },
+    {
+      "id": "st5",
+      "name_zh": "主看台·大直路",
+      "name_en": "Main Grandstand & Main Straight",
+      "desc_zh": "起终点所在，1993年起位于友谊马路大看台与格兰披治大厦前。",
+      "desc_en": "Start and finish since 1993, before the main grandstand on Avenida da Amizade and the Grand Prix Building."
+    },
+    {
+      "id": "st6",
+      "name_zh": "东望洋灯塔",
+      "name_en": "Guia Lighthouse",
+      "desc_zh": "东望洋山的灯塔，赛道名称的由来，俯瞰全场全景的位置。",
+      "desc_en": "The lighthouse crowning Guia Hill, the circuit's namesake — the spot to take in the whole lap."
+    }
+  ],
+  "ui": {
+    "start_zh": "开始体验",
+    "start_en": "Start",
+    "recenter_zh": "回正视角",
+    "recenter_en": "Recenter",
+    "speed_zh": "车速",
+    "speed_en": "SPEED",
+    "throttle_zh": "油门",
+    "throttle_en": "THROTTLE",
+    "brake_zh": "刹车",
+    "brake_en": "BRAKE",
+    "lap_time_zh": "圈速",
+    "lap_time_en": "LAP TIME",
+    "ghost_label_zh": "1990 杆位圈速 2:20.88 · 哈基宁 Ralt-Mugen",
+    "ghost_label_en": "1990 pole 2:20.88 · Häkkinen Ralt-Mugen",
+    "select_hint_zh": "射线指向弯道光柱，扣扳机选择",
+    "select_hint_en": "Point the ray at a corner beacon and pull the trigger",
+    "enter_theater_zh": "进入葡京弯剧场",
+    "enter_theater_en": "Enter Lisboa Theater",
+    "back_zh": "返回",
+    "back_en": "Back",
+    "replay_zh": "重放",
+    "replay_en": "Replay",
+    "slowmo_zh": "慢放",
+    "slowmo_en": "Slow-mo",
+    "drag_time_zh": "左右滑动：时间轴",
+    "drag_time_en": "Drag: timeline",
+    "drag_view_zh": "上下滑动：旋转沙盘",
+    "drag_view_en": "Drag: orbit diorama",
+    "guide_zh": "赛道引导",
+    "guide_en": "Track Guide",
+    "next_station_zh": "下一站",
+    "next_en": "Next",
+    "arrived_zh": "我到了",
+    "arrived_en": "I'm here",
+    "safety_zh": "护栏区域·请勿越过",
+    "safety_en": "Barrier zone · do not cross",
+    "edition_tag_zh": "第73届澳门格兰披治大赛车",
+    "edition_tag_en": "73rd Macau Grand Prix",
+    "record_tag_zh": "F3 圈速纪录 2:06.257 (2023)",
+    "record_tag_en": "F3 lap record 2:06.257 (2023)"
+  }
+}

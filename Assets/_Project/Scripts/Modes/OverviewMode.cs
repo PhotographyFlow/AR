@@ -1,0 +1,128 @@
+using System.Collections;
+using UnityEngine;
+
+namespace GhostLap
+{
+    /// <summary>Tabletop 1:1500 diorama — full-lap ghost comet, corner beacons, intro reveal.</summary>
+    public class OverviewMode : MonoBehaviour
+    {
+        public const float Scale = 1f / 1500f;
+        public const float ViewDistance = 2.6f;
+
+        public Transform dioramaRoot;
+        public GhostCar ghost;
+        public TrailRibbon trail;
+        public GameObject carMesh;
+        public Beacon beaconPrefab;
+        Beacon[] beacons;
+        Vector3 trackCenter;
+        AppController app => AppController.I;
+        public bool BeaconsBuilt { get; private set; }
+
+        public void Init()
+        {
+            var track = app.track;
+            var strings = app.strings;
+            trackCenter = Vector3.zero;
+            foreach (var p in track.points) trackCenter += p;
+            trackCenter /= track.Count;
+
+            beacons = new Beacon[strings.corners.Length];
+            for (int i = 0; i < strings.corners.Length; i++)
+            {
+                var data = strings.corners[i];
+                if (i >= track.cornerIndices.Length) break;
+                var b = Instantiate(beaconPrefab);
+                b.transform.SetParent(dioramaRoot, false);
+                b.transform.localPosition = track.points[track.cornerIndices[i]];
+                b.Build(data, app.pillarMat, app.labelMat, app.uiFont, data.theater);
+                b.target.onClick.AddListener(() => OnBeacon(b));
+                beacons[i] = b;
+            }
+            BeaconsBuilt = true;
+            SetBeaconWorldHeight(0.85f, 0.5f);
+            if (dioramaRoot != null)
+            {
+                dioramaRoot.localScale = Vector3.one * Scale;
+            }
+            if (carMesh != null) carMesh.SetActive(false);
+            if (ghost != null) ghost.Playing = false;
+        }
+
+        /// <summary>Resize beacons so pillars stand ~heightWorld meters in world space.</summary>
+        void SetBeaconWorldHeight(float pillarWorld, float labelWorld)
+        {
+            foreach (var b in beacons)
+            {
+                if (b == null) continue;
+                float k = pillarWorld / b.height;
+                b.transform.localScale = new Vector3(k, k, k);
+            }
+        }
+
+        public void PlaceInFront(Quaternion headYaw)
+        {
+            dioramaRoot.rotation = Quaternion.identity;
+            dioramaRoot.localScale = Vector3.one * Scale;
+            Vector3 head = app.cameraHead != null ? app.cameraHead.position : Vector3.zero;
+            Vector3 fwd = Vector3.ProjectOnPlane(headYaw * Vector3.forward, Vector3.up).normalized;
+            dioramaRoot.position = head + fwd * ViewDistance - dioramaRoot.rotation * (Scale * trackCenter);
+        }
+
+        public void Enter()
+        {
+            SetBeaconWorldHeight(0.85f, 0.5f);
+            foreach (var b in beacons) if (b != null) b.SetVisible(true);
+            if (carMesh != null) carMesh.SetActive(false);
+            if (trail != null) trail.enabled = true;
+            if (ghost != null) { ghost.Playing = true; ghost.TimeScale = 1f; }
+            app.hud.ShowMode(1);
+            app.hud.SetGhostLabel(app.strings.Ui("ghost_label", false), app.strings.Ui("ghost_label", true));
+            app.hud.SetHint(app.strings.Ui("select_hint", false), app.strings.Ui("select_hint", true));
+            app.hud.HideCornerCard();
+        }
+
+        public void Exit()
+        {
+            foreach (var b in beacons) if (b != null) b.SetVisible(false);
+            app.hud.HideCornerCard();
+        }
+
+        void OnBeacon(Beacon b)
+        {
+            app.hud.ShowCornerCard(b.corner, app.strings, false);
+            if (b.corner.theater) app.hud.enterTheaterBtn.onClick.AddListener(EnterTheater);
+        }
+
+        void EnterTheater() => app.ToTheater();
+
+        /// <summary>Intro reveal: diorama grows in while intro narration plays.</summary>
+        public IEnumerator PlayIntro()
+        {
+            var hud = app.hud;
+            hud.ShowMode(0);
+            hud.SetGhostLabel(app.strings.Ui("edition_tag", false), app.strings.Ui("edition_tag", true));
+            dioramaRoot.localScale = Vector3.one * (Scale * 0.4f);
+            dioramaRoot.rotation = Quaternion.identity;
+            float dur = 2.2f;
+            for (float t = 0f; t < dur; t += Time.deltaTime)
+            {
+                float k = Mathf.SmoothStep(0.4f, 1f, t / dur);
+                dioramaRoot.localScale = Vector3.one * (Scale * k);
+                yield return null;
+            }
+            dioramaRoot.localScale = Vector3.one * Scale;
+            app.narration.PlayCues(app.strings.intro);
+            // light the corners one by one while narration runs
+            float step = Mathf.Max(0.6f, app.narration.TotalIntroLength() / Mathf.Max(1, beacons.Length));
+            float next = 1.5f;
+            float timer = 0f;
+            for (int i = 0; i < beacons.Length; i++)
+            {
+                while (timer < next) { timer += Time.deltaTime; yield return null; }
+                next += step;
+                if (beacons[i] != null) beacons[i].SetVisible(true);
+            }
+        }
+    }
+}

@@ -1,0 +1,53 @@
+Shader "GhostLap/Hologram"
+{
+    Properties
+    {
+        _Color ("Color", Color) = (0.25, 0.9, 1.0, 1.0)
+        _Intensity ("Intensity", Range(0, 6)) = 1.8
+        _ScanSpeed ("ScanSpeed", Range(0, 30)) = 8
+        _ScanDensity ("ScanDensity", Range(5, 400)) = 80
+        _Flicker ("Flicker", Range(0, 1)) = 0.12
+    }
+    SubShader
+    {
+        Tags { "Queue" = "Transparent" "RenderType" = "Transparent" "IgnoreProjector" = "True" }
+        Pass
+        {
+            Blend SrcAlpha One
+            ZWrite Off
+            Cull Off
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #include "UnityCG.cginc"
+
+            fixed4 _Color;
+            float _Intensity, _ScanSpeed, _ScanDensity, _Flicker;
+
+            struct v2f { float4 pos : SV_POSITION; float3 world : TEXCOORD0; float3 normal : TEXCOORD1; };
+
+            v2f vert(appdata_base v)
+            {
+                v2f o;
+                o.pos = UnityObjectToClipPos(v.vertex);
+                o.world = mul(unity_ObjectToWorld, v.vertex).xyz;
+                o.normal = UnityObjectToWorldNormal(v.normal);
+                return o;
+            }
+
+            fixed4 frag(v2f i) : SV_Target
+            {
+                float3 viewDir = normalize(_WorldSpaceCameraPos - i.world);
+                float fres = pow(1.0 - saturate(abs(dot(normalize(i.normal), viewDir))), 2.0);
+                float scan = 0.5 + 0.5 * sin(i.world.y * _ScanDensity - _Time.y * _ScanSpeed);
+                float flick = 1.0 - _Flicker * (0.5 + 0.5 * sin(_Time.y * 47.0 + i.world.x * 3.0));
+                float glow = (0.30 + 0.85 * fres + 0.22 * scan) * flick;
+                fixed4 c;
+                c.rgb = _Color.rgb * _Intensity * glow;
+                c.a = saturate(0.45 + 0.55 * fres);
+                return c;
+            }
+            ENDCG
+        }
+    }
+}

@@ -1,0 +1,17 @@
+{
+    "name": "GhostLap.Runtime",
+    "rootNamespace": "GhostLap",
+    "references": [
+        "Unity.TextMeshPro",
+        "Rokid.Unity.XR"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

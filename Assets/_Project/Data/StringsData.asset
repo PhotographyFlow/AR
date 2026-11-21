@@ -1,0 +1,362 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c8c148d5c3e23704f99b8f0445c11e9e, type: 3}
+  m_Name: StringsData
+  m_EditorClassIdentifier: 
+  titleZh: "\u5E7D\u7075\u5708\u901F"
+  titleEn: Ghost Lap
+  subtitleZh: "\u4E1C\u671B\u6D0B\u4F20\u5947"
+  subtitleEn: Legends of the Guia
+  intro:
+  - id: intro_01
+    zh: "\u6B22\u8FCE\u6765\u5230\u6FB3\u95E8\u4E1C\u671B\u6D0B\u8D5B\u9053\uFF1A6.120\u516C\u91CC\uFF0C\u987A\u65F6\u9488\u884C\u8FDB\u7684\u8857\u9053\u8D5B\u5708\u3002"
+    en: "Welcome to the Guia Circuit, Macau: six-point-one-two kilometres, run clockwise
+      \u2014 one of the most famous street circuits in the world."
+    vo: {fileID: 8300000, guid: c9fa920e75bbf3646be2019c0baf18b5, type: 3}
+    voLen: 8.536802
+  - id: intro_02
+    zh: "1954\u5E74\uFF0C\u4E09\u4F4D\u8F66\u8FF7\u5728\u5496\u5561\u9986\u91CC\u6784\u60F3\u51FA\u5BFB\u5B9D\u5F0F\u7684\u57CE\u5E02\u5DE1\u6E38\u3002"
+    en: In 1954, three local enthusiasts dreamed up a treasure-hunt-style city tour
+      over coffee at the Riviera hotel.
+    vo: {fileID: 8300000, guid: de4f4c0534483224b816c068672167ec, type: 3}
+    voLen: 7.877211
+  - id: intro_03
+    zh: "\u9999\u6E2F\u6C7D\u8F66\u4F1A\u770B\u8FC7\u8DEF\u7EBF\u8BF4\uFF1A\u8FD9\u50CF\u6781\u4E86\u6469\u7EB3\u54E5\u3002\u540C\u5E7410\u6708\uFF0C\u9996\u5C4A\u5927\u8D5B\u53D1\u8F66\u3002"
+    en: 'The Hong Kong Automobile Club saw the route and said: it was just like Monaco.
+      The first Grand Prix followed that October.'
+    vo: {fileID: 8300000, guid: 6bbb8ca598c9a4b40b7c72995868c622, type: 3}
+    voLen: 7.897324
+  - id: intro_04
+    zh: "\u8D5B\u9053\u7ED5\u4E1C\u671B\u6D0B\u5C71\u800C\u5EFA\uFF0C20\u4F59\u4E2A\u5F2F\uFF0C\u843D\u5DEE\u8D85\u8FC730\u7C73\u3002"
+    en: "The circuit wraps around Guia Hill \u2014 more than twenty corners, over
+      thirty metres of elevation change."
+    vo: {fileID: 8300000, guid: b45f34213f8ecae4e80e107e3a367ded, type: 3}
+    voLen: 7.2235374
+  - id: intro_05
+    zh: "\u9ED1\u9EC4\u62A4\u680F\u5305\u88F9\u5168\u7A0B\uFF0C\u51E0\u4E4E\u6CA1\u6709\u7F13\u51B2\uFF0C\u6700\u7A84\u59047\u7C73\u2014\u2014\u4EBA\u79F0\u201C\u4E1C\u65B9\u6469\u7EB3\u54E5\u201D\u3002"
+    en: Black-and-yellow barriers guard every metre with almost no run-off; at its
+      narrowest, just seven metres. The Monaco of the East.
+    vo: {fileID: 8300000, guid: 20fa392a77ac67a488a2e5f79aeb0cc2, type: 3}
+    voLen: 9.348526
+  - id: intro_06
+    zh: "\u8461\u4EAC\u5F2F\u524D\u7684\u76F4\u8DEF\uFF0CF3\u5C3E\u901F\u8D85\u8FC7260km/h\u3002"
+    en: On the straight before Lisboa, Formula 3 cars exceed 260 km/h.
+    vo: {fileID: 8300000, guid: b03c2e26e3972204391282761c5ca9f0, type: 3}
+    voLen: 7.685896
+  - id: intro_07
+    zh: "1983\u5E74\uFF0C\u9996\u5C4A\u51A0\u519B\u662F\u585E\u7EB3\uFF1B\u6B64\u540E\u8212\u9A6C\u8D6B\u5144\u5F1F\u3001\u5E93\u7279\u54C8\u5FB7\u3001\u4F50\u85E4\u7422\u78E8\u5148\u540E\u767B\u9876\u3002"
+    en: The first Formula 3 winner, in 1983, was Ayrton Senna; after him the Schumacher
+      brothers, David Coulthard and Takuma Sato all conquered Macau.
+    vo: {fileID: 8300000, guid: 3482b96b6549b024099a98233e713a4f, type: 3}
+    voLen: 9.121338
+  - id: intro_08
+    zh: "1990\u5E74\uFF0C\u8212\u9A6C\u8D6B\u4E0E\u54C8\u57FA\u5B81\u5728\u8461\u4EAC\u5F2F\u76F8\u649E\uFF0C\u5199\u4E0B\u6700\u8457\u540D\u7684\u4E00\u9875\u3002"
+    en: "In 1990, the collision between Michael Schumacher and Mika H\xE4kkinen at
+      Lisboa wrote this circuit's most famous page."
+    vo: {fileID: 8300000, guid: a9e47ba672814b94b9b8266c36f4d173, type: 3}
+    voLen: 8.471814
+  - id: intro_09
+    zh: "\u672C\u5468\uFF0C\u7B2C73\u5C4A\u6FB3\u95E8\u683C\u5170\u62AB\u6CBB\u5927\u8D5B\u8F66\u6B63\u5728\u4E3E\u884C\u3002\u4F20\u5947\uFF0C\u4ECD\u5728\u7EE7\u7EED\u3002"
+    en: This week, the 73rd Macau Grand Prix is running here again. The legend goes
+      on.
+    vo: {fileID: 8300000, guid: 3fe80f95a5563c9479c42da6ad6d52c8, type: 3}
+    voLen: 8.077959
+  corners:
+  - id: corner_01
+    order: 1
+    nameZh: "\u6C34\u5858\u5F2F"
+    nameEn: Reservoir Bend
+    namePt: 
+    blurbZh: "\u7D27\u90BB\u683C\u5170\u62AB\u6CBB\u5927\u53A6\uFF0C\u662F\u63A5\u56DE\u4E3B\u76F4\u8DEF\u524D\u7684\u6700\u540E\u4E00\u4E2A\u5DE6\u5F2F\u3002"
+    blurbEn: A left-hander beside the Grand Prix Building, feeding back onto the
+      main straight.
+    theater: 0
+  - id: corner_02
+    order: 2
+    nameZh: "\u4E1C\u65B9\u5F2F"
+    nameEn: Mandarin Oriental Bend
+    namePt: Curva do Hotel Mandarim
+    blurbZh: "\u4E3B\u76F4\u8DEF\u672B\u7AEF\u7684\u9AD8\u901F\u53F3\u5F2F\uFF0C\u5168\u573A\u6700\u5BBD\u5904\u7EA613.8\u7C73\uFF1B1990\u5E74\u65F6\u540D\u4E3A\u6E38\u8247\u4F1A\u5F2F\u3002"
+    blurbEn: A fast right at the end of the main straight, the circuit's widest point;
+      in 1990 it was named Yacht Club Bend.
+    theater: 0
+  - id: corner_03
+    order: 3
+    nameZh: "\u8461\u4EAC\u5F2F"
+    nameEn: Lisboa Bend
+    namePt: Curva do Hotel Lisboa
+    blurbZh: "\u91CD\u5239\u8D85\u8F66\u4E3B\u6218\u573A\uFF1A1993\u5E74\u7531\u949D\u89D2\u6539\u4E3A\u9510\u89D2\uFF1B2018\u5E74Sophia
+      Fl\xF6rsch\u5728\u6B64\u4EE5276km/h\u6D4B\u901F\u6BB5\u98DE\u8DC3\u62A4\u680F\u3002"
+    blurbEn: "The great braking duel: reshaped from obtuse to sharp in 1993, so today's
+      geometry differs from 1990; in 2018 Sophia Fl\xF6rsch flew over the barrier
+      here at 276 km/h."
+    theater: 1
+  - id: corner_04
+    order: 4
+    nameZh: "\u52A0\u601D\u680F\u722C\u5761"
+    nameEn: "S\xE3o Francisco Hill"
+    namePt: "Subida de S\xE3o Francisco"
+    blurbZh: "\u8461\u4EAC\u5F2F\u540E\u7684\u4E0A\u5761\u8DEF\u6BB5\uFF0C\u76F8\u5BF9\u5F00\u9614\uFF0C\u662F\u5168\u5708\u5C11\u6709\u7684\u5168\u6CB9\u95E8\u5FEB\u901F\u6BB5\u3002"
+    blurbEn: After Lisboa the track climbs; this stretch opens out into one of the
+      few fast, full-throttle sections of the lap.
+    theater: 0
+  - id: corner_05
+    order: 5
+    nameZh: "\u5CAD\u5357\u5F2F"
+    nameEn: Lingnan Bend
+    namePt: 
+    blurbZh: "\u4EE5\u5CAD\u5357\u4E2D\u5B66\u547D\u540D\u7684\u534A\u5706\u5F2F\uFF0C\u5C71\u4E18\u8DEF\u6BB5\u4E0A\u7684\u4E00\u9053\u957F\u5F27\u3002"
+    blurbEn: A semicircular bend named after Lingnan College, a long arc in the hillside
+      section.
+    theater: 0
+  - id: corner_06
+    order: 6
+    nameZh: "\u712F\u516C\u4EAD\u53CC\u5F2F"
+    nameEn: "Twin 90\xB0 Bends"
+    namePt: 
+    blurbZh: "\u712F\u516C\u4EAD\u65C1\u4E24\u4E2A\u8FDE\u7EED\u768490\u5EA6\u5F2F\uFF0C\u5168\u5708\u7684\u8282\u594F\u5728\u8FD9\u4E00\u6BB5\u53D8\u5F97\u7EC6\u788E\u3002"
+    blurbEn: Two consecutive right-angle bends beside the pavilion, where the lap's
+      rhythm turns choppy.
+    theater: 0
+  - id: corner_07
+    order: 7
+    nameZh: "\u4EA7\u623F\u5F2F"
+    nameEn: Maternity Bend
+    namePt: Curva da Maternidade
+    blurbZh: "\u4E2D\u6587\u522B\u540D\u706B\u836F\u5C40\u5F2F\uFF1B\u8461\u6587\u540D\u610F\u4E3A\u4EA7\u623F\u5F2F\u2014\u2014\u540C\u4E00\u9053\u5F2F\uFF0C\u4E24\u79CD\u540D\u5B57\u3002"
+    blurbEn: "Called the Powder Magazine bend in Chinese; its Portuguese name means
+      Maternity \u2014 one corner, two names."
+    theater: 0
+  - id: corner_08
+    order: 8
+    nameZh: "\u5B64\u72EC\u5F2F\u6BB5"
+    nameEn: Solitude Esses
+    namePt: 
+    blurbZh: "\u5916\u53F7\u528F\u72D7\u73AF\uFF1A\u8D34\u7740\u60AC\u5D16\u7684\u9AD8\u901F\u8FDE\u7EED\u5DE6\u53F3\u5F2F\uFF0C\u51E0\u4E4E\u6BEB\u65E0\u7F13\u51B2\uFF0C\u662F\u5168\u5708\u6700\u5B64\u72EC\u7684\u8DEF\u6BB5\u3002"
+    blurbEn: "The seaside esses: fast, narrow left-right sweeps hugging the cliff,
+      with no run-off \u2014 the loneliest stretch of the lap."
+    theater: 0
+  - id: corner_09
+    order: 9
+    nameZh: "\u7F8E\u9AD8\u53D1\u5939\u5F2F"
+    nameEn: Melco Hairpin
+    namePt: Curva do Melco
+    blurbZh: "\u5168\u573A\u6700\u7A84\u6700\u6162\u5904\uFF1A\u4EC57\u7C73\u5BBD\u7684\u4E00\u6321\u53D1\u5939\u5F2F\uFF0C\u4E5F\u662F\u8457\u540D\u7684\u5192\u9669\u665A\u5239\u8D85\u8F66\u70B9\u3002"
+    blurbEn: 'The narrowest and slowest point: a 7-metre first-gear hairpin, and
+      a famous spot for late-braking gambles.'
+    theater: 0
+  - id: corner_10
+    order: 10
+    nameZh: "\u5510\u5A1C\u739B\u4E3D\u4E9A\u5F2F"
+    nameEn: Dona Maria Bend
+    namePt: Curva Dona Maria
+    blurbZh: "\u4E0B\u5761\u53F3\u5F2F\uFF0C\u4ECE\u5C71\u4E18\u4E00\u8DEF\u4FEF\u964D\uFF0C\u56DE\u5230\u6C34\u5858\u5317\u89D2\u3002"
+    blurbEn: A downhill right-hander, dropping from the hillside back toward the
+      reservoir's north tip.
+    theater: 0
+  - id: corner_11
+    order: 11
+    nameZh: "\u6F01\u7FC1\u5F2F"
+    nameEn: Fisherman's Bend
+    namePt: 
+    blurbZh: "\u522B\u540D\u6C34\u5858\u5317\u89D2\u5F2F\uFF0C\u6CBF\u6C34\u5858\u8FB9\u7F18\u5212\u51FA\u4E00\u9053\u5F27\u7EBF\uFF0C\u51C6\u5907\u8FCE\u63A5\u6700\u540E\u4E24\u4E2A\u5F2F\u3002"
+    blurbEn: Also called Reservoir North Corner, an arc along the reservoir edge
+      before the final two bends.
+    theater: 0
+  - id: corner_12
+    order: 12
+    nameZh: "R \u5F2F"
+    nameEn: R Bend
+    namePt: 
+    blurbZh: "\u522B\u540D\u6C99\u6C60\u5F2F\u3001\u51B2\u7EBF\u5F2F\u2014\u2014\u8FDB\u4E3B\u76F4\u8DEF\u524D\u6700\u540E\u7684\u53F3\u5F2F\uFF0C\u4E0E\u6C34\u5858\u5F2F\u7684\u547D\u540D\u7565\u6709\u91CD\u53E0\u3002"
+    blurbEn: 'Also called Sandpit Bend or Finish-line Bend: the last right-hander
+      before the main straight.'
+    theater: 0
+  lisboaBeats:
+  - id: b01
+    zh: "1990\u5E74\u7B2C37\u5C4A\u6FB3\u95E8\u683C\u5170\u62AB\u6CBB\uFF0CF3\u4E4B\u4E89\u662F\u4E00\u573A\u4E24\u56DE\u5408\u7684\u68CB\u5C40\uFF1A\u540415\u5708\uFF0C\u6309\u7D2F\u8BA1\u65F6\u95F4\u6392\u540D\u3002\u54C8\u57FA\u5B81\uFF082\u53F7
+      Ralt RT34-Mugen-Honda\uFF0CMarlboro Team Theodore/WSR\uFF09\u9996\u56DE\u5408\u53D6\u80DC\uFF0C\u7D2F\u8BA1\u9886\u51482.66\u79D2\u2014\u2014\u7B2C2\u56DE\u5408\uFF0C\u4ED6\u53EA\u8981\u8DDF\u4F4F\u8EAB\u540E\u7684\u8212\u9A6C\u8D6B\u51B2\u7EBF\uFF0C\u51A0\u519B\u5C31\u662F\u4ED6\u7684\u3002"
+    en: "The 37th Macau Grand Prix, 25 November 1990. The Formula 3 title was a game
+      of two legs: fifteen laps each, classified on aggregate time. Mika H\xE4kkinen's
+      No.2 Ralt RT34-Mugen-Honda (Marlboro Team Theodore/WSR) had won Leg 1 and led
+      the aggregate by 2.66 seconds \u2014 in Leg 2, crossing the line behind Michael
+      Schumacher would still make him champion."
+    vo: {fileID: 8300000, guid: 0ca3a9ff9ed30544790eb6bdceee306c, type: 3}
+    voLen: 22.805035
+  - id: b02
+    zh: "\u7B2C2\u56DE\u5408\u6700\u540E\u4E00\u5708\u3002\u8212\u9A6C\u8D6B\u9886\u5148\uFF0C\u54C8\u57FA\u5B81\u7D27\u54AC\u5C3E\u6D41\u3002\u4E24\u8F66\u8D8A\u8FC7\u65E7\u7EF4\u4FEE\u533A\uFF0C\u5728\u4E1C\u65B9\u5F2F\u53CC\u53CC\u6D88\u5931\u4E8E\u89C6\u91CE\u3002\u76F4\u8DEF\u4E0A\uFF0C\u54C8\u57FA\u5B81\u62BD\u5934\u53D1\u8D77\u653B\u51FB\u2014\u2014\u4ED6\u8BF4\uFF0C\u8F66\u901F\u63A5\u8FD1240km/h\u3002"
+    en: "Final lap of Leg 2. Schumacher leads, H\xE4kkinen glued to his slipstream.
+      They pass the old paddock and vanish from view at the Oriental Bend. On the
+      straight, H\xE4kkinen pulls out of the tow to attack \u2014 at, by his own
+      account, nearly 240 km/h."
+    vo: {fileID: 8300000, guid: da8b01091413b134a8471ee162e2ccef, type: 3}
+    voLen: 23.394966
+  - id: b03
+    zh: "\u8461\u4EAC\u5F2F\u3002\u91CD\u5239\u4E4B\u524D\uFF0C\u8212\u9A6C\u8D6B\u5148\u5411\u5DE6\u53D8\u7EBF\u9632\u5B88\uFF0C\u518D\u5207\u56DE\u53F3\u4FA7\u5165\u5F2F\u7EBF\u3002\u54C8\u57FA\u5B81\u5239\u8F66\u665A\u4E86\u4E00\u6B65\uFF0C\u524D\u7FFC\u649E\u4E0A\u96F7\u7EB3\u5FB7\u7684\u8F66\u5C3E\u2014\u2014\u53F3\u4FA7\u5E95\u7FFC\u65AD\u88C2\uFF0C\u5C3E\u7FFC\u7FD8\u8D77\u7EA630\xB0\u3002\u54C8\u57FA\u5B81\u53CD\u5F39\u649E\u4E0A\u5DE6\u4FA7\u62A4\u680F\uFF0C\u9000\u8D5B\u3002\u540D\u8A00\u6D41\u4F20\u81F3\u4ECA\uFF1A\u201C\u6211\u4EE5\u4E3A\u6211\u8981\u6B7B\u4E86\u3002\u201D"
+    en: "Lisboa. Under braking, Schumacher moves left to defend, then darts back
+      right for his line. H\xE4kkinen brakes a fraction too late: his front wing
+      strikes the Reynard's tail \u2014 the right underside breaks away, the rear
+      wing kicked up about 30 degrees. H\xE4kkinen glances off the left barrier and
+      is out. His words went down in history: 'I thought I was going to die.'"
+    vo: {fileID: 8300000, guid: ab99e7b9bdf89d544b8e1bec6c3a1c61, type: 3}
+    voLen: 24.915827
+  - id: b04
+    zh: "\u8212\u9A6C\u8D6B\u62D6\u7740\u53D7\u635F\u7684\u5C3E\u7FFC\uFF0C\u4EE5\u7EA68\u79D2\u7684\u4F18\u52BF\u8D62\u4E0B\u7B2C2\u56DE\u5408\uFF0C\u5E76\u51ED\u7D2F\u8BA1\u6210\u7EE9\u593A\u5F97\u5927\u8D5B\u603B\u51A0\u519B\u3002\u6CA1\u6709\u8C03\u67E5\uFF0C\u4E5F\u6CA1\u6709\u5904\u7F5A\u3002\u90A3\u4E00\u811A\u5239\u8F66\u662F\u5426\u6709\u610F\u4E3A\u4E4B\uFF0C\u4E89\u8BBA\u6301\u7EED\u81F3\u4ECA\uFF0C\u4ECE\u672A\u6709\u5B9A\u8BBA\u3002"
+    en: "Schumacher, trailing a damaged rear wing, still won Leg 2 by about eight
+      seconds \u2014 and with it the Grand Prix on aggregate. No inquiry, no penalty.
+      Whether that touch of the brakes was deliberate has been argued ever since,
+      and never settled."
+    vo: {fileID: 8300000, guid: af67a1f338c864d4c969c64f8cb87d8f, type: 3}
+    voLen: 21.877098
+  - id: b05
+    zh: "\u8FD9\u573A\u5BF9\u51B3\uFF0C\u540E\u6765\u88AB\u89C6\u4E3A\u4E24\u4EBA\u5341\u5E74F1\u6069\u6028\u7684\u8D77\u70B9\u3002\u4ECA\u5929\u7684\u8461\u4EAC\u5F2F\u7ECF\u8FC7\u6539\u9020\uFF0C\u51E0\u4F55\u5DF2\u4E0D\u540C\u4E8E\u5F53\u5E74\uFF0C\u770B\u53F0\u4ECD\u5728\u539F\u5730\u3002\u6BCF\u5E7411\u6708\uFF0C\u4E1C\u671B\u6D0B\u5C71\u4E0A\u5F15\u64CE\u58F0\u518D\u8D77\u2014\u2014\u4F20\u5947\uFF0C\u4ECD\u5728\u7EE7\u7EED\u3002"
+    en: "That duel is now seen as the opening chapter of the two men's decade-long
+      Formula 1 rivalry. Today's Lisboa has been reshaped and its geometry is no
+      longer that of 1990 \u2014 but the grandstands remain. Every November, engines
+      return to Guia Hill. The legend goes on."
+    vo: {fileID: 8300000, guid: 701eb2eca7e9d464fb8ad1d524f4df35, type: 3}
+    voLen: 22.417755
+  aftermath:
+    titleZh: "\u8D5B\u540E\u4F59\u6CE2"
+    titleEn: Aftermath
+    linesZh:
+    - "\u603B\u6210\u7EE9\u524D\u4E09\uFF1A\u8212\u9A6C\u8D6B\u3001\u8428\u6D1B\u3001\u57C3\u5C14\u6587\u3002\u54C8\u57FA\u5B811990\u5E74\u552F\u4E00\u4E00\u6B21\u51FA\u6218\u6FB3\u95E8\uFF0C\u7EC8\u5176\u751F\u6DAF\u672A\u80FD\u8D62\u4E0B\u8FD9\u5EA7\u5927\u8D5B\u3002"
+    - "1990\u5E74\u8BA1\u65F6\u6570\u636E\uFF1A\u54C8\u57FA\u5B81\u6746\u4F4D2:20.88\u3001\u7B2C2\u56DE\u5408\u6700\u5FEB\u57082:20.81\uFF1B\u8212\u9A6C\u8D6B\u7B2C1\u56DE\u5408\u6700\u5FEB\u57082:21.19\u3002"
+    - "\u5982\u4ECAF3\u8D5B\u9053\u5708\u901F\u7EAA\u5F55\u662F2:06.257\uFF08\u5E03\u6717\u5B81\uFF0C2023\u5E74\uFF09\u2014\u2014\u6BD41990\u5E74\u7684\u6746\u4F4D\u5FEB\u4E86\u7EA614.6\u79D2\u3002"
+    linesEn:
+    - "Final podium: Schumacher, Salo, Irvine. H\xE4kkinen raced Macau only once,
+      in 1990, and never won the Grand Prix."
+    - "The 1990 timings: pole 2:20.88 and Leg 2 fastest lap 2:20.81 to H\xE4kkinen;
+      Schumacher's Leg 1 fastest lap was 2:21.19."
+    - Today's F3 lap record, 2:06.257 by Luke Browning in 2023, is some 14.6 seconds
+      faster than the 1990 pole.
+  factTagsZh:
+  - "1990-11-25 \xB7 \u7B2C37\u5C4A\u6FB3\u95E8\u683C\u5170\u62AB\u6CBB"
+  - "\u54C8\u57FA\u5B81 #2 \xB7 Ralt RT34-Mugen-Honda \xB7 Marlboro Team Theodore/WSR"
+  - "\u8212\u9A6C\u8D6B #3 \xB7 Reynard 903-Volkswagen \xB7 WTS Racing"
+  - "\u4E24\u56DE\u5408\u540415\u5708 \xB7 \u6309\u7D2F\u8BA1\u65F6\u95F4\u6392\u540D"
+  - "Leg1 \u540E\u54C8\u57FA\u5B81\u7D2F\u8BA1\u9886\u5148 2.66 \u79D2"
+  - "\u6746\u4F4D 2:20.88 \xB7 Leg2 \u6700\u5FEB\u5708 2:20.81 \xB7 Leg1 \u6700\u5FEB\u5708\u8212\u9A6C\u8D6B
+    2:21.19"
+  factTagsEn:
+  - "25 Nov 1990 \xB7 37th Macau Grand Prix"
+  - "H\xE4kkinen #2 \xB7 Ralt RT34-Mugen-Honda \xB7 Marlboro Team Theodore/WSR"
+  - "Schumacher #3 \xB7 Reynard 903-Volkswagen \xB7 WTS Racing"
+  - "Two 15-lap legs \xB7 classified on aggregate time"
+  - "H\xE4kkinen led the aggregate by 2.66s after Leg 1"
+  - "Pole 2:20.88 \xB7 Leg 2 fastest lap 2:20.81 \xB7 Leg 1 fastest lap Schumacher
+    2:21.19"
+  lisboaCardZh: "1990\u5E7411\u670825\u65E5\uFF0C\u6700\u540E\u4E00\u5708\uFF0C\u6700\u540E\u4E00\u811A\u91CD\u5239\u3002\u7D2F\u8BA1\u53EA\u5DEE2.66\u79D2\u7684\u4E24\u4E2A\u4EBA\uFF0C\u5728\u8461\u4EAC\u5F2F\u8FCE\u5934\u76F8\u649E\u2014\u2014F3\u5386\u53F2\u4E0A\u6700\u8457\u540D\u7684\u4E00\u649E\uFF0C\u4E5F\u662F\u4E00\u6BB5\u5341\u5E74\u5BBF\u654C\u6069\u6028\u7684\u8D77\u70B9\u3002"
+  lisboaCardEn: "25 November 1990, last lap, last braking zone. Two men separated
+    by 2.66 seconds on aggregate meet at Lisboa \u2014 the most famous collision
+    in Formula 3 history, and the start of a decade-long rivalry."
+  guide:
+  - id: st1
+    nameZh: "\u8461\u4EAC\u5F2F\u770B\u53F0A"
+    nameEn: Lisboa Grandstand A
+    descZh: "\u5168\u8D5B\u9053\u4EC5\u6709\u7684\u4E24\u4E2A\u770B\u53F0\u4E4B\u4E00\uFF0C\u6B63\u5BF9\u91CD\u5239\u8D85\u8F66\u70B9\uFF0C1990\u5E74\u4E8B\u4EF6\u7684\u6700\u8FD1\u89C2\u4F17\u5E2D\u3002"
+    descEn: "One of only two grandstands on the circuit, facing the big braking zone
+      \u2014 the closest seats to the 1990 incident."
+  - id: st2
+    nameZh: "\u4E1C\u65B9\u5F2F"
+    nameEn: Mandarin Oriental Bend
+    descZh: "\u4E3B\u76F4\u8DEF\u672B\u7AEF\u7684\u9AD8\u901F\u53F3\u5F2F\uFF0C\u5168\u573A\u6700\u5BBD\u5904\uFF1B1990\u5E74\u65F6\u540D\u4E3A\u6E38\u8247\u4F1A\u5F2F\u3002"
+    descEn: "The fast right at the end of the main straight, the circuit's widest
+      point \u2014 called Yacht Club Bend in 1990."
+  - id: st3
+    nameZh: "\u6C34\u5858\u53D1\u5939\u5F2F"
+    nameEn: Reservoir Hairpin
+    descZh: "\u5168\u573A\u6700\u7A84\u5904\u4EC57\u7C73\uFF0C\u4E00\u6321\u901A\u8FC7\u7684\u53D1\u5939\u5F2F\uFF0C\u5192\u9669\u665A\u5239\u7684\u8D85\u8F66\u70B9\u3002"
+    descEn: 'The narrowest point of the lap at 7 metres: a first-gear hairpin, and
+      a classic spot for a risky late-braking pass.'
+  - id: st4
+    nameZh: "\u6F01\u7FC1\u5F2F"
+    nameEn: Fisherman's Bend
+    descZh: "\u522B\u540D\u6C34\u5858\u5317\u89D2\u5F2F\uFF0C\u6CBF\u6C34\u5858\u8FB9\u7F18\u7684\u5F27\u7EBF\uFF0C\u901A\u5411\u4E3B\u76F4\u8DEF\u524D\u7684\u6700\u540E\u4E24\u4E2A\u5F2F\u3002"
+    descEn: An arc along the reservoir's northern tip, leading into the final pair
+      of bends before the main straight.
+  - id: st5
+    nameZh: "\u4E3B\u770B\u53F0\xB7\u5927\u76F4\u8DEF"
+    nameEn: Main Grandstand & Main Straight
+    descZh: "\u8D77\u7EC8\u70B9\u6240\u5728\uFF0C1993\u5E74\u8D77\u4F4D\u4E8E\u53CB\u8C0A\u9A6C\u8DEF\u5927\u770B\u53F0\u4E0E\u683C\u5170\u62AB\u6CBB\u5927\u53A6\u524D\u3002"
+    descEn: Start and finish since 1993, before the main grandstand on Avenida da
+      Amizade and the Grand Prix Building.
+  - id: st6
+    nameZh: "\u4E1C\u671B\u6D0B\u706F\u5854"
+    nameEn: Guia Lighthouse
+    descZh: "\u4E1C\u671B\u6D0B\u5C71\u7684\u706F\u5854\uFF0C\u8D5B\u9053\u540D\u79F0\u7684\u7531\u6765\uFF0C\u4FEF\u77B0\u5168\u573A\u5168\u666F\u7684\u4F4D\u7F6E\u3002"
+    descEn: "The lighthouse crowning Guia Hill, the circuit's namesake \u2014 the
+      spot to take in the whole lap."
+  ui:
+  - key: start
+    zh: "\u5F00\u59CB\u4F53\u9A8C"
+    en: Start
+  - key: recenter
+    zh: "\u56DE\u6B63\u89C6\u89D2"
+    en: Recenter
+  - key: speed
+    zh: "\u8F66\u901F"
+    en: SPEED
+  - key: throttle
+    zh: "\u6CB9\u95E8"
+    en: THROTTLE
+  - key: brake
+    zh: "\u5239\u8F66"
+    en: BRAKE
+  - key: lap_time
+    zh: "\u5708\u901F"
+    en: LAP TIME
+  - key: ghost_label
+    zh: "1990 \u6746\u4F4D\u5708\u901F 2:20.88 \xB7 \u54C8\u57FA\u5B81 Ralt-Mugen"
+    en: "1990 pole 2:20.88 \xB7 H\xE4kkinen Ralt-Mugen"
+  - key: select_hint
+    zh: "\u5C04\u7EBF\u6307\u5411\u5F2F\u9053\u5149\u67F1\uFF0C\u6263\u6273\u673A\u9009\u62E9"
+    en: Point the ray at a corner beacon and pull the trigger
+  - key: enter_theater
+    zh: "\u8FDB\u5165\u8461\u4EAC\u5F2F\u5267\u573A"
+    en: Enter Lisboa Theater
+  - key: back
+    zh: "\u8FD4\u56DE"
+    en: Back
+  - key: replay
+    zh: "\u91CD\u653E"
+    en: Replay
+  - key: slowmo
+    zh: "\u6162\u653E"
+    en: Slow-mo
+  - key: drag_time
+    zh: "\u5DE6\u53F3\u6ED1\u52A8\uFF1A\u65F6\u95F4\u8F74"
+    en: 'Drag: timeline'
+  - key: drag_view
+    zh: "\u4E0A\u4E0B\u6ED1\u52A8\uFF1A\u65CB\u8F6C\u6C99\u76D8"
+    en: 'Drag: orbit diorama'
+  - key: guide
+    zh: "\u8D5B\u9053\u5F15\u5BFC"
+    en: Track Guide
+  - key: next_station
+    zh: "\u4E0B\u4E00\u7AD9"
+    en: 
+  - key: next
+    zh: 
+    en: Next
+  - key: arrived
+    zh: "\u6211\u5230\u4E86"
+    en: I'm here
+  - key: safety
+    zh: "\u62A4\u680F\u533A\u57DF\xB7\u8BF7\u52FF\u8D8A\u8FC7"
+    en: "Barrier zone \xB7 do not cross"
+  - key: edition_tag
+    zh: "\u7B2C73\u5C4A\u6FB3\u95E8\u683C\u5170\u62AB\u6CBB\u5927\u8D5B\u8F66"
+    en: 73rd Macau Grand Prix
+  - key: record_tag
+    zh: "F3 \u5708\u901F\u7EAA\u5F55 2:06.257 (2023)"
+    en: F3 lap record 2:06.257 (2023)
