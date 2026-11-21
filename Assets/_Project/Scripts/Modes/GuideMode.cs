@@ -38,13 +38,14 @@ namespace GhostLap
                 var b = Instantiate(beaconPrefab);
                 b.transform.SetParent(dioramaRoot, false);
                 b.transform.localPosition = StationPos(st.id, track, sf, lighthouse);
-                b.Build(fake, app.pillarMat, app.labelMat, app.uiFont, false);
+                b.Build(fake, app.pillarMat, app.uiFont, false);
                 var idx = i;
                 b.target.onClick.AddListener(() => SelectStation(idx));
                 stations[i] = b;
             }
             BuildFences();
             if (fenceGo != null) fenceGo.SetActive(false);
+            foreach (var b in stations) if (b != null) b.SetVisible(false);   // hidden until guide mode
         }
 
         Vector3 StationPos(string id, TrackCenterline track, Vector3 sf, Vector3 lighthouse)

@@ -35,7 +35,7 @@ namespace GhostLap
                 var b = Instantiate(beaconPrefab);
                 b.transform.SetParent(dioramaRoot, false);
                 b.transform.localPosition = track.points[track.cornerIndices[i]];
-                b.Build(data, app.pillarMat, app.labelMat, app.uiFont, data.theater);
+                b.Build(data, app.pillarMat, app.uiFont, data.theater);
                 b.target.onClick.AddListener(() => OnBeacon(b));
                 beacons[i] = b;
             }
@@ -52,10 +52,11 @@ namespace GhostLap
         /// <summary>Resize beacons so pillars stand ~heightWorld meters in world space.</summary>
         void SetBeaconWorldHeight(float pillarWorld, float labelWorld)
         {
+            if (beacons == null) return;
             foreach (var b in beacons)
             {
                 if (b == null) continue;
-                float k = pillarWorld / b.height;
+                float k = pillarWorld / Mathf.Max(0.01f, b.height);
                 b.transform.localScale = new Vector3(k, k, k);
             }
         }
@@ -66,13 +67,34 @@ namespace GhostLap
             dioramaRoot.localScale = Vector3.one * Scale;
             Vector3 head = app.cameraHead != null ? app.cameraHead.position : Vector3.zero;
             Vector3 fwd = Vector3.ProjectOnPlane(headYaw * Vector3.forward, Vector3.up).normalized;
-            dioramaRoot.position = head + fwd * ViewDistance - dioramaRoot.rotation * (Scale * trackCenter);
+            // slightly below eye level, like looking onto a table
+            dioramaRoot.position = head + fwd * ViewDistance + Vector3.down * 0.35f - dioramaRoot.rotation * (Scale * trackCenter);
+        }
+
+        void Update()
+        {
+            if (app == null || app.hud == null || ghost == null) return;
+            if (app.State == AppState.Overview || app.State == AppState.Intro)
+            {
+                app.hud.SetSpeed(ghost.SpeedKmh, ghost.ax, ghost.ay);
+                app.hud.SetLap(ghost.time);
+            }
         }
 
         public void Enter()
         {
+            if (!BeaconsBuilt && app != null) Init();   // defensive: Start may have failed earlier
+            var head = app.cameraHead;
+            Quaternion yaw = head != null ? Quaternion.Euler(0f, head.eulerAngles.y, 0f) : Quaternion.identity;
+            PlaceInFront(yaw);
             SetBeaconWorldHeight(0.85f, 0.5f);
-            foreach (var b in beacons) if (b != null) b.SetVisible(true);
+            if (beacons != null) foreach (var b in beacons) if (b != null) b.SetVisible(true);
+            if (dioramaRoot != null)
+                foreach (var n in new[] { "NeonCenterline", "NeonEdgeLeft", "NeonEdgeRight" })
+                {
+                    var t = dioramaRoot.Find(n);
+                    if (t != null) t.gameObject.SetActive(true);
+                }
             if (carMesh != null) carMesh.SetActive(false);
             if (trail != null) trail.enabled = true;
             if (ghost != null) { ghost.Playing = true; ghost.TimeScale = 1f; }
@@ -90,8 +112,8 @@ namespace GhostLap
 
         void OnBeacon(Beacon b)
         {
-            app.hud.ShowCornerCard(b.corner, app.strings, false);
-            if (b.corner.theater) app.hud.enterTheaterBtn.onClick.AddListener(EnterTheater);
+            app.hud.ShowCornerCard(b.corner, false);
+            // the "enter theater" button's persistent listener (AppController.ToTheater) is wired by the scene builder
         }
 
         void EnterTheater() => app.ToTheater();
@@ -102,6 +124,9 @@ namespace GhostLap
             var hud = app.hud;
             hud.ShowMode(0);
             hud.SetGhostLabel(app.strings.Ui("edition_tag", false), app.strings.Ui("edition_tag", true));
+            var head = app.cameraHead;
+            Quaternion yaw = head != null ? Quaternion.Euler(0f, head.eulerAngles.y, 0f) : Quaternion.identity;
+            PlaceInFront(yaw);
             dioramaRoot.localScale = Vector3.one * (Scale * 0.4f);
             dioramaRoot.rotation = Quaternion.identity;
             float dur = 2.2f;

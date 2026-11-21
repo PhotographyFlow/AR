@@ -1,6 +1,5 @@
 using System.Collections;
 using UnityEngine;
-using TMPro;
 
 namespace GhostLap
 {
@@ -35,22 +34,22 @@ namespace GhostLap
         public Material fenceMat;
         public Material hologramA;   // Schumacher cyan
         public Material hologramB;   // Häkkinen red
-        public TMP_FontAsset uiFont;
+        public Font uiFont;          // embedded CJK font for legacy UI Text
 
         public AppState State { get; private set; } = AppState.Intro;
 
         void Awake()
         {
             I = this;
-            if (input == null)
-                input = Application.isEditor ? (IUXInput)new EditorInput(Camera.main) : new RokidInput();
-            if (raySelector == null) raySelector = GetComponentInChildren<RaySelector>();
-            raySelector.input = input;
-            if (hud == null) hud = GetComponentInChildren<HudController>();
         }
 
         void Start()
         {
+            if (input == null)
+                input = Application.isEditor && Camera.main != null ? (IUXInput)new EditorInput(Camera.main) : new RokidInput();
+            if (raySelector == null) raySelector = GetComponentInChildren<RaySelector>();
+            raySelector.input = input;
+            if (hud == null) hud = GetComponentInChildren<HudController>();
             overview.Init();
             theater.Init();
             guide.Init();

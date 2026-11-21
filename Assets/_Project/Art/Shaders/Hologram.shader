@@ -13,7 +13,7 @@ Shader "GhostLap/Hologram"
         Tags { "Queue" = "Transparent" "RenderType" = "Transparent" "IgnoreProjector" = "True" }
         Pass
         {
-            Blend SrcAlpha One
+            Blend SrcAlpha OneMinusSrcAlpha
             ZWrite Off
             Cull Off
             CGPROGRAM
@@ -41,10 +41,10 @@ Shader "GhostLap/Hologram"
                 float fres = pow(1.0 - saturate(abs(dot(normalize(i.normal), viewDir))), 2.0);
                 float scan = 0.5 + 0.5 * sin(i.world.y * _ScanDensity - _Time.y * _ScanSpeed);
                 float flick = 1.0 - _Flicker * (0.5 + 0.5 * sin(_Time.y * 47.0 + i.world.x * 3.0));
-                float glow = (0.30 + 0.85 * fres + 0.22 * scan) * flick;
+                float glow = (0.55 + 0.75 * fres + 0.20 * scan) * flick;
                 fixed4 c;
                 c.rgb = _Color.rgb * _Intensity * glow;
-                c.a = saturate(0.45 + 0.55 * fres);
+                c.a = saturate(0.75 + 0.25 * fres);
                 return c;
             }
             ENDCG

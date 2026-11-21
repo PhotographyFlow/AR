@@ -37,7 +37,8 @@ namespace GhostLap
         {
             if (car == null || car.track == null) return;
             float tailS = car.arcS - lengthMeters;
-            // resample track behind the car
+            // the mesh hangs under the car: build verts in CAR-LOCAL space (track coords minus car origin)
+            Vector3 origin = car.track.GetPosition(car.arcS);
             history.Clear();
             for (int i = 0; i <= segments; i++)
             {
@@ -53,8 +54,9 @@ namespace GhostLap
                 Vector3 side = Vector3.Cross(Vector3.up, pt.t).normalized;
                 float f = i / (float)segments;          // 0 tail → 1 head
                 float w = Mathf.Lerp(widthEnd, widthStart, f) * 0.5f;
-                verts[2 * i] = pt.p - side * w;
-                verts[2 * i + 1] = pt.p + side * w;
+                Vector3 local = pt.p - origin;
+                verts[2 * i] = local - side * w;
+                verts[2 * i + 1] = local + side * w;
                 uvs[2 * i] = new Vector2(0f, f);
                 uvs[2 * i + 1] = new Vector2(1f, f);
                 if (i < segments)

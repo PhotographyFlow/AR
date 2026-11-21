@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Newtonsoft.Json.Linq;
@@ -115,11 +116,65 @@ namespace GhostLap.EditorTools
                 if (File.Exists(essentials)) AssetDatabase.ImportPackage(essentials, false);
                 else Debug.LogWarning("[GhostLap] TMP essentials package not found at " + essentials);
             }
-            var tmp = TMP_FontAsset.CreateFontAsset(font, 90, 9, UnityEngine.TextCore.LowLevel.GlyphRenderMode.SDFAA, 1024, 1024, AtlasPopulationMode.Dynamic, true);
-            tmp.name = "SimHei SDF Dynamic";
+            // embed font data so dynamic glyph loading works on device
+            var ttfImporter = AssetImporter.GetAtPath(FontTtf) as TrueTypeFontImporter;
+            if (ttfImporter != null && !ttfImporter.includeFontData)
+            {
+                ttfImporter.includeFontData = true;
+                ttfImporter.SaveAndReimport();
+            }
+            var tmp = TMP_FontAsset.CreateFontAsset(font, 64, 6, UnityEngine.TextCore.LowLevel.GlyphRenderMode.SDFAA, 2048, 2048, AtlasPopulationMode.Static, true);
+            tmp.name = "SimHei SDF Static";
+
+            // Collect every character the app can ever show and bake a static atlas
+            var chars = new HashSet<char>();
+            foreach (char c in "0123456789.:km/h·—、（）()[]-% G")
+                chars.Add(c);
+            try
+            {
+                var root = JObject.Parse(File.ReadAllText(ContentJson));
+                CollectStrings(root, chars);
+                if (File.Exists("F:/AR/Tools/Content/VO/vo_script.txt"))
+                    foreach (char c in File.ReadAllText("F:/AR/Tools/Content/VO/vo_script.txt"))
+                        if (!char.IsWhiteSpace(c)) chars.Add(c);
+            }
+            catch (System.Exception e) { Debug.LogWarning("[GhostLap] char collection failed: " + e.Message); }
+            var charStr = new string(chars.ToArray());
+            string missing;
+            if (!tmp.TryAddCharacters(charStr, out missing))
+                Debug.LogWarning($"[GhostLap] font missing {missing?.Length ?? 0} chars: {(missing ?? "").Substring(0, Math.Min(60, missing?.Length ?? 0))}");
+            tmp.ReadFontAssetDefinition();
             AssetDatabase.CreateAsset(tmp, FontAssetPath);
+            // persist atlas textures + material as sub-assets, otherwise they vanish on reload
+            if (tmp.atlasTextures != null)
+            {
+                for (int i = 0; i < tmp.atlasTextures.Length; i++)
+                {
+                    tmp.atlasTextures[i].name = tmp.name + " Atlas " + i;
+                    AssetDatabase.AddObjectToAsset(tmp.atlasTextures[i], tmp);
+                }
+            }
+            if (tmp.material != null)
+            {
+                tmp.material.name = tmp.name + " Material";
+                AssetDatabase.AddObjectToAsset(tmp.material, tmp);
+            }
             AssetDatabase.SaveAssets();
-            Debug.Log("[GhostLap] CJK font asset created: " + FontAssetPath);
+            Debug.Log($"[GhostLap] CJK font asset created: {FontAssetPath} glyphs={tmp.glyphTable.Count} atlas={tmp.atlasTextures?.Length ?? 0} chars requested={chars.Count}");
+        }
+
+        static void CollectStrings(JToken token, HashSet<char> into)
+        {
+            if (token.Type == JTokenType.String)
+            {
+                foreach (char c in token.Value<string>())
+                    if (!char.IsWhiteSpace(c)) into.Add(c);
+                return;
+            }
+            if (token is JObject obj)
+                foreach (var prop in obj) CollectStrings(prop.Value, into);
+            if (token is JArray arr)
+                foreach (var item in arr) CollectStrings(item, into);
         }
 
         // ---------- 09 Scene ----------
@@ -129,7 +184,7 @@ namespace GhostLap.EditorTools
             var track = AssetDatabase.LoadAssetAtPath<TrackCenterline>(GhostLapTrackPipeline.CenterlineAsset);
             var clip = AssetDatabase.LoadAssetAtPath<TelemetryClip>(GhostLapTrackPipeline.TelemetryAsset);
             var strings = AssetDatabase.LoadAssetAtPath<StringsData>(StringsAssetPath);
-            var font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(FontAssetPath);
+            var font = AssetDatabase.LoadAssetAtPath<Font>(FontTtf);
             var carMesh = AssetDatabase.LoadAssetAtPath<Mesh>(MeshDir + "/Car_Mesh.asset");
             if (track == null || clip == null || strings == null || font == null || carMesh == null)
             {
@@ -139,10 +194,24 @@ namespace GhostLap.EditorTools
 
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
-            // Head rig
-            var camGo = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener), typeof(EditorHeadRotator));
+            // Head rig — Rokid RKCameraRig (head tracking + stereo on device), EditorHeadRotator for PC preview
+            var rigPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Packages/com.rokid.xr.unity/Runtime/Resources/Prefabs/BaseSetting/RKCameraRig.prefab");
+            GameObject camGo;
+            Camera cam;
+            if (rigPrefab != null)
+            {
+                camGo = (GameObject)PrefabUtility.InstantiatePrefab(rigPrefab);
+                camGo.name = "Main Camera";
+            }
+            else
+            {
+                Debug.LogWarning("[GhostLap] RKCameraRig prefab not found — falling back to plain camera");
+                camGo = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener));
+            }
             camGo.tag = "MainCamera";
-            var cam = camGo.GetComponent<Camera>();
+            cam = camGo.GetComponent<Camera>();
+            if (cam == null) cam = camGo.AddComponent<Camera>();
+            if (camGo.GetComponent<AudioListener>() == null) camGo.AddComponent<AudioListener>();
             cam.fieldOfView = 50f;
             cam.nearClipPlane = 0.03f;
             cam.farClipPlane = 900f;
@@ -151,6 +220,7 @@ namespace GhostLap.EditorTools
             cam.allowHDR = false;
             cam.allowMSAA = false;
             camGo.transform.position = new Vector3(0f, 1.6f, 0f);
+            camGo.AddComponent<EditorHeadRotator>();
 
             // Root
             var root = new GameObject("GhostLapRoot");
@@ -180,8 +250,7 @@ namespace GhostLap.EditorTools
                 mr.sharedMaterial = mat;
                 mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 mr.receiveShadows = false;
-                go.transform.SetParent(diorama.transform, false);
-                go.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);   // env frame: heights on Z → Unity Y up
+                go.transform.SetParent(diorama.transform, false);   // bucket meshes already real-meter Unity frame
             }
 
             // Neon track visuals
@@ -193,8 +262,8 @@ namespace GhostLap.EditorTools
             // Materials
             var holoShader = Shader.Find("GhostLap/Hologram");
             var neonShader = Shader.Find("GhostLap/NeonRibbon");
-            var holoA = new Material(holoShader); holoA.color = new Color(0.25f, 0.92f, 1f, 1f);
-            var holoB = new Material(holoShader); holoB.color = new Color(1f, 0.32f, 0.22f, 1f);
+            var holoA = new Material(holoShader); holoA.color = new Color(0.25f, 0.92f, 1f, 1f); holoA.SetFloat("_Intensity", 3.2f);
+            var holoB = new Material(holoShader); holoB.color = new Color(1f, 0.32f, 0.22f, 1f); holoB.SetFloat("_Intensity", 3.2f);
             var pillarMat = new Material(neonShader); pillarMat.color = new Color(0.35f, 0.85f, 1f); pillarMat.SetFloat("_Intensity", 1.6f);
             var theaterPillar = new Material(neonShader); theaterPillar.color = new Color(1f, 0.5f, 0.2f); theaterPillar.SetFloat("_Intensity", 1.6f);
             var fenceMat = new Material(neonShader); fenceMat.color = new Color(1f, 0.8f, 0.1f); fenceMat.SetFloat("_Intensity", 1.8f);
@@ -202,8 +271,9 @@ namespace GhostLap.EditorTools
             var trailB = new Material(neonShader); trailB.color = new Color(1f, 0.35f, 0.25f); trailB.SetFloat("_Intensity", 1.8f);
 
             // Cars
-            var carA = MakeCar(diorama.transform, "CarA", carMesh, holoA, trailA, track, clip);
-            var carB = MakeCar(diorama.transform, "CarB", carMesh, holoB, trailB, track, clip);
+            var engineClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_Project/Content/Sfx/engine_loop.wav");
+            var carA = MakeCar(diorama.transform, "CarA", carMesh, holoA, trailA, track, clip, engineClip);
+            var carB = MakeCar(diorama.transform, "CarB", carMesh, holoB, trailB, track, clip, engineClip);
             var impact = new GameObject("Impact");
             impact.transform.SetParent(diorama.transform, false);
             impact.AddComponent<ImpactFlash>();
@@ -269,21 +339,27 @@ namespace GhostLap.EditorTools
             return go;
         }
 
-        static GhostCar MakeCar(Transform parent, string name, Mesh mesh, Material holo, Material trailMat, TrackCenterline track, TelemetryClip clip)
+        static GhostCar MakeCar(Transform parent, string name, Mesh mesh, Material holo, Material trailMat, TrackCenterline track, TelemetryClip clip, AudioClip engineClip)
         {
             var root = new GameObject(name);
             root.transform.SetParent(parent, false);
             var gc = root.AddComponent<GhostCar>();
             gc.track = track; gc.clip = clip;
+            gc.trackRoot = parent;   // track coords are diorama-local
             var tr = root.AddComponent<TrailRibbon>();
             tr.material = trailMat;
+            var ga = root.AddComponent<GhostAudio>();
+            var src = root.AddComponent<AudioSource>();
+            src.clip = engineClip;
+            ga.source = src;
+            ga.car = gc;
             var meshGo = new GameObject("Mesh", typeof(MeshFilter), typeof(MeshRenderer));
             meshGo.GetComponent<MeshFilter>().sharedMesh = mesh;
             var mr = meshGo.GetComponent<MeshRenderer>();
             mr.sharedMaterial = holo;
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             meshGo.transform.SetParent(root.transform, false);
-            meshGo.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);   // car FBX: height on Z → Unity Y up
+            // car FBX imports already Unity-oriented (Y up, length on Z)
             return gc;
         }
 
@@ -320,172 +396,4 @@ namespace GhostLap.EditorTools
         }
     }
 
-    /// <summary>World-space HUD construction (all widgets in code, wired into HudController).</summary>
-    public static class HudBuilder
-    {
-        static void DestroyImmediate(UnityEngine.Object o) => UnityEngine.Object.DestroyImmediate(o);
-
-        public static HudController Build(Transform head, TMP_FontAsset font, StringsData strings, AppController app, TheaterMode theater, GuideMode guide)
-        {
-            var canvasGo = new GameObject("HUDCanvas", typeof(Canvas));
-            var canvas = canvasGo.GetComponent<Canvas>();
-            canvas.renderMode = RenderMode.WorldSpace;
-            canvas.worldCamera = head.GetComponent<Camera>();
-            var rt = canvasGo.GetComponent<RectTransform>();
-            rt.sizeDelta = new Vector2(1600, 900);
-            canvasGo.transform.localScale = Vector3.one * 0.001f;
-            canvasGo.transform.SetParent(head, false);
-            canvasGo.transform.localPosition = new Vector3(0f, -0.30f, 3.4f);
-            canvasGo.transform.localRotation = Quaternion.identity;
-            var hud = canvasGo.AddComponent<HudController>();
-            Color cyan = new Color(0.45f, 0.95f, 1f);
-            Color white = new Color(0.95f, 0.97f, 1f);
-            Color dim = new Color(0.75f, 0.82f, 0.9f);
-
-            var overview = Panel(canvasGo.transform, "OverviewPanel");
-            hud.overviewPanel = overview;
-            hud.titleChip = Text(overview.transform, "Title", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-700, -150), new Vector2(700, -90), 44, cyan, "GhostLap");
-            hud.titleChip.text = $"{strings.titleZh} · {strings.subtitleZh}   <size=60%>{strings.titleEn} · {strings.subtitleEn}</size>";
-            hud.ghostLabel = Text(overview.transform, "GhostLabel", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-700, -230), new Vector2(700, -160), 52, new Color(1f, 0.8f, 0.3f), "");
-            hud.speedNum = Text(overview.transform, "Speed", new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(70, 130), new Vector2(430, 340), 130, white, "0");
-            Text(overview.transform, "Kmh", new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(300, 130), new Vector2(460, 200), 40, dim, "km/h");
-            hud.latG = Text(overview.transform, "LatG", new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(70, 70), new Vector2(430, 130), 44, cyan, "0.0 G");
-            hud.throttleBar = Bar(overview.transform, "Throttle", new Vector2(70, 46), 260f, new Color(0.2f, 1f, 0.45f));
-            hud.brakeBar = Bar(overview.transform, "Brake", new Vector2(70, 14), 260f, new Color(1f, 0.25f, 0.2f));
-            hud.lapTime = Text(overview.transform, "LapTime", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-260, 120), new Vector2(260, 260), 72, white, "00:00.00");
-            hud.hintZh = Text(overview.transform, "HintZh", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-700, 320), new Vector2(700, 380), 36, cyan, "");
-            hud.hintEn = Text(overview.transform, "HintEn", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-700, 390), new Vector2(700, 440), 26, dim, "");
-            hud.subtitleZh = Text(canvasGo.transform, "SubZh", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-760, 480), new Vector2(760, 560), 48, white, "");
-            hud.subtitleEn = Text(canvasGo.transform, "SubEn", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-760, 560), new Vector2(760, 620), 30, dim, "");
-
-            // corner card
-            var card = Panel(canvasGo.transform, "CornerCard");
-            card.SetActive(false);
-            hud.cornerCardPanel = card;
-            hud.cardNameZh = Text(card.transform, "NameZh", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(30, -160), new Vector2(-30, -60), 62, new Color(1f, 0.85f, 0.4f), "");
-            hud.cardNameEn = Text(card.transform, "NameEn", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(30, -210), new Vector2(-30, -165), 40, white, "");
-            hud.cardNamePt = Text(card.transform, "NamePt", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(30, -260), new Vector2(-30, -215), 30, dim, "");
-            hud.cardBlurbZh = Text(card.transform, "BlurbZh", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(30, -330), new Vector2(-30, -90), 34, cyan, "");
-            hud.cardBlurbEn = Text(card.transform, "BlurbEn", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(30, -470), new Vector2(-30, -340), 26, dim, "");
-            var cardRect = card.GetComponent<RectTransform>();
-            cardRect.anchorMin = new Vector2(1f, 0.5f); cardRect.anchorMax = new Vector2(1f, 0.5f);
-            cardRect.sizeDelta = new Vector2(430, 520); cardRect.anchoredPosition = new Vector2(-260, 0);
-            var enterBtn = Button(card.transform, "EnterTheater", "进入葡京弯剧场", new Vector2(-200, -560), new Vector2(200, -480), font);
-            hud.enterTheaterBtn = enterBtn; hud.enterTheaterBtnGo = enterBtn.gameObject;
-            UnityEventTools.AddPersistentListener(enterBtn.onClick, new UnityEngine.Events.UnityAction(app.ToTheater));
-
-            // theater panel
-            var theaterP = Panel(canvasGo.transform, "TheaterPanel");
-            hud.theaterPanel = theaterP;
-            hud.beatTitle = Text(theaterP.transform, "BeatTitle", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-700, -150), new Vector2(700, -80), 56, new Color(1f, 0.7f, 0.35f), "");
-            hud.factChips = Text(theaterP.transform, "FactChips", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-700, -230), new Vector2(700, -165), 32, cyan, "");
-            hud.timelineFill = Bar(theaterP.transform, "TimelineFill", new Vector2(500, 60), 600f, cyan);
-            hud.timelineLabel = Text(theaterP.transform, "TimelineLabel", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(420, 60), new Vector2(700, 130), 30, dim, "0.0s");
-            var replayBtn = Button(theaterP.transform, "Replay", "重放 Replay", new Vector2(-620, 40), new Vector2(-380, 130), font);
-            var slowBtn = Button(theaterP.transform, "Slowmo", "慢放 Slow-mo", new Vector2(-370, 40), new Vector2(-130, 130), font);
-            var backBtn = Button(theaterP.transform, "Back", "返回 Back", new Vector2(120, 40), new Vector2(360, 130), font);
-            hud.replayBtn = replayBtn; hud.slowmoBtn = slowBtn; hud.theaterBackBtn = backBtn;
-            UnityEventTools.AddPersistentListener(backBtn.onClick, new UnityEngine.Events.UnityAction(app.ToOverview));
-            UnityEventTools.AddPersistentListener(replayBtn.onClick, new UnityEngine.Events.UnityAction(theater.Replay));
-            UnityEventTools.AddPersistentListener(slowBtn.onClick, new UnityEngine.Events.UnityAction(theater.ToggleSlowMo));
-
-            // aftermath
-            var after = Panel(canvasGo.transform, "AftermathPanel");
-            after.SetActive(false);
-            hud.aftermathPanel = after;
-            var aRect = after.GetComponent<RectTransform>();
-            aRect.anchorMin = new Vector2(0.5f, 0.5f); aRect.anchorMax = new Vector2(0.5f, 0.5f);
-            aRect.sizeDelta = new Vector2(760, 560); aRect.anchoredPosition = new Vector2(0, 40);
-            hud.aftermathTitle = Text(after.transform, "Title", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(30, -110), new Vector2(-30, -20), 52, new Color(1f, 0.8f, 0.35f), "");
-            hud.aftermathTextZh = Text(after.transform, "BodyZh", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(30, -280), new Vector2(-30, -130), 34, white, "");
-            hud.aftermathTextEn = Text(after.transform, "BodyEn", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(30, -420), new Vector2(-30, -290), 26, dim, "");
-
-            // guide panel
-            var guideP = Panel(canvasGo.transform, "GuidePanel");
-            hud.guidePanel = guideP;
-            hud.stationName = Text(guideP.transform, "StationName", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-700, -150), new Vector2(700, -80), 56, cyan, "");
-            hud.stationDesc = Text(guideP.transform, "StationDesc", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-700, -260), new Vector2(700, -160), 34, white, "");
-            hud.compassArrow = Bar(guideP.transform, "CompassArrow", new Vector2(450, 300), 300f, new Color(1f, 0.85f, 0.3f));
-            hud.stationDist = Text(guideP.transform, "Dist", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-200, -320), new Vector2(200, -270), 34, dim, "");
-            var arrivedBtn = Button(guideP.transform, "Arrived", "下一站 Next", new Vector2(-200, 40), new Vector2(200, 130), font);
-            var gBackBtn = Button(guideP.transform, "GuideBack", "返回 Back", new Vector2(120, 160), new Vector2(360, 250), font);
-            hud.arrivedBtn = arrivedBtn; hud.guideBackBtn = gBackBtn;
-            UnityEventTools.AddPersistentListener(arrivedBtn.onClick, new UnityEngine.Events.UnityAction(guide.NextStation));
-            UnityEventTools.AddPersistentListener(gBackBtn.onClick, new UnityEngine.Events.UnityAction(app.FromGuideToOverview));
-
-            // intro panel
-            var introP = Panel(canvasGo.transform, "IntroPanel");
-            hud.introPanel = introP;
-            var bigTitle = Text(introP.transform, "BigTitle", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-700, 60), new Vector2(700, 220), 110, cyan, "");
-            bigTitle.text = $"{strings.titleZh} · {strings.subtitleZh}";
-            var sub = Text(introP.transform, "BigSub", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-700, -40), new Vector2(700, 40), 46, white, "");
-            sub.text = $"{strings.titleEn} · {strings.subtitleEn}";
-            var tag = Text(introP.transform, "Tag", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-700, -140), new Vector2(700, -70), 34, new Color(1f, 0.8f, 0.3f), "");
-            tag.text = strings.Ui("edition_tag", false) + "   " + strings.Ui("edition_tag", true);
-
-            hud.ShowMode(0);
-            return hud;
-        }
-
-        static GameObject Panel(Transform parent, string name)
-        {
-            var go = new GameObject(name, typeof(RectTransform));
-            go.transform.SetParent(parent, false);
-            var rt = (RectTransform)go.transform;
-            rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one;
-            rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
-            return go;
-        }
-
-        static TMP_Text Text(Transform parent, string name, Vector2 aMin, Vector2 aMax, Vector2 oMin, Vector2 oMax, float size, Color color, string initial)
-        {
-            var go = new GameObject(name, typeof(RectTransform));
-            go.transform.SetParent(parent, false);
-            var rt = (RectTransform)go.transform;
-            rt.anchorMin = aMin; rt.anchorMax = aMax;
-            rt.offsetMin = oMin; rt.offsetMax = oMax;
-            var t = go.AddComponent<TextMeshProUGUI>();
-            t.fontSize = size;
-            t.color = color;
-            t.alignment = TextAlignmentOptions.Center;
-            t.enableWordWrapping = true;
-            t.text = initial;
-            t.raycastTarget = false;
-            return t;
-        }
-
-        static RectTransform Bar(Transform parent, string name, Vector2 pos, float width, Color color)
-        {
-            var go = new GameObject(name, typeof(RectTransform), typeof(Image));
-            go.transform.SetParent(parent, false);
-            var rt = (RectTransform)go.transform;
-            rt.anchorMin = new Vector2(0.5f, 0.5f); rt.anchorMax = new Vector2(0.5f, 0.5f);
-            rt.sizeDelta = new Vector2(width, 16f);
-            rt.anchoredPosition = pos;
-            rt.pivot = new Vector2(0f, 0.5f);
-            var img = go.GetComponent<Image>();
-            img.color = color;
-            img.raycastTarget = false;
-            return rt;
-        }
-
-        static ButtonTarget Button(Transform parent, string name, string label, Vector2 min, Vector2 max, TMP_FontAsset font)
-        {
-            var go = new GameObject("Btn_" + name, typeof(RectTransform), typeof(Image), typeof(BoxCollider));
-            go.transform.SetParent(parent, false);
-            var rt = (RectTransform)go.transform;
-            rt.anchorMin = new Vector2(0.5f, 0.5f); rt.anchorMax = new Vector2(0.5f, 0.5f);
-            rt.offsetMin = min; rt.offsetMax = max;
-            var img = go.GetComponent<Image>();
-            img.color = new Color(0.0f, 0.35f, 0.45f, 0.55f);
-            var col = go.GetComponent<BoxCollider>();
-            col.size = new Vector3(max.x - min.x, max.y - min.y, 30f);
-            col.isTrigger = true;
-            var t = Text(go.transform, "Label", Vector2.zero, Vector2.one, new Vector2(8, 8), new Vector2(-8, -8), 34, Color.white, label);
-            t.font = font;
-            var bt = go.AddComponent<ButtonTarget>();
-            bt.highlightUI = img;
-            return bt;
-        }
-    }
 }

@@ -21,7 +21,7 @@ namespace GhostLap.Tests
             return so;
         }
 
-        public static TrackCenterline StraightThenHairpin()
+        public static TrackCenterline StraightThenHairpin(float hairpinRadius = 60f)
         {
             int straight = 600, hair = 150;
             int n = straight + hair;
@@ -30,8 +30,8 @@ namespace GhostLap.Tests
             so.curvature = new float[n];
             float x = 0f;
             for (int i = 0; i < straight; i++) { so.points[i] = new Vector3(x, 0f, 0f); so.curvature[i] = 0f; x += 8f; }
-            // 180° hairpin: half circle radius 60m
-            float r = 60f, step = Mathf.PI * r / hair;
+            // 180° hairpin
+            float r = hairpinRadius;
             float px = so.points[straight - 1].x;
             for (int i = 0; i < hair; i++)
             {
@@ -59,20 +59,21 @@ namespace GhostLap.Tests
         {
             var track = TestTrackFactory.Circle(100f, 800);
             var clip = TelemetryBuilder.Build(track, 15.0f);
-            float vMax = Mathf.Sqrt(21f); // aLatMax / k
+            float vLimit = Mathf.Sqrt(21f / 0.01f); // sqrt(aLatMax / k), k = 1/100
             float maxV = 0f;
             for (int i = 0; i < clip.v.Length; i++) maxV = Mathf.Max(maxV, clip.v[i]);
-            Assert.LessOrEqual(maxV, vMax + 1.5f, "corner speed limit must be respected (aLat ~2.1g)");
+            Assert.LessOrEqual(maxV, vLimit + 1.0f, "corner speed limit must be respected (aLat ~2.1g)");
         }
 
         [Test]
         public void Hairpin_ForcesHeavyBraking()
         {
-            var track = TestTrackFactory.StraightThenHairpin();
-            var clip = TelemetryBuilder.Build(track, 42f);
+            // tight 12 m hairpin: limit speed sqrt(21/0.0833) ≈ 15.9 m/s (1st-gear range)
+            var track = TestTrackFactory.StraightThenHairpin(12f);
+            var clip = TelemetryBuilder.Build(track, 118f);
             float minV = float.MaxValue;
             for (int i = 0; i < clip.v.Length; i++) minV = Mathf.Min(minV, clip.v[i]);
-            Assert.LessOrEqual(minV, 14f, "hairpin apex speed must drop to 1st-gear range");
+            Assert.LessOrEqual(minV, 17f, "hairpin apex speed must drop to low gear range");
             Assert.GreaterOrEqual(minV, 1f, "speed must stay positive");
         }
 

@@ -16,29 +16,36 @@ namespace GhostLap.EditorTools
         public const string MatDir = "Assets/_Project/Art/Materials";
         public const string RoadFbx = TrackDir + "/track_road.fbx";
         public const string EnvFbx = TrackDir + "/guia_env.fbx";
-        public const string CarFbx = TrackDir + "/../Cars/Schumacher.fbx";
+        public const string CarFbx = "Assets/_Project/Art/Cars/Schumacher.fbx";
+        public const string CarFbxHakkinen = "Assets/_Project/Art/Cars/Hakkinen.fbx";
         public const string CenterlineAsset = DataDir + "/TrackCenterline.asset";
         public const string TelemetryAsset = DataDir + "/TelemetryClip.asset";
 
         // ---------- 00a Import scales ----------
+        /// <summary>Asset-mesh verts are baked at fileScale 0.01; FBX node transforms compensate ×100 in scene.
+        /// When reading asset meshes directly, multiply by this to reach real meters.</summary>
+        public const float AssetToMeters = 100f;
+
         [MenuItem("GhostLap/00a Fix FBX Import Scales")]
         public static void EnsureImportScales()
         {
-            // Blender FBX exports with cm unit scale; Unity applies file scale (÷100). Compensate to meters.
-            foreach (var path in new[] { RoadFbx, EnvFbx, CarFbx, TrackDir + "/../Cars/Hakkinen.fbx" })
+            // The original default (useFileScale=true, globalScale=1) yields exact real-meter scene sizes
+            // (verified: env scene footprint 2143m). Restore it everywhere.
+            foreach (var path in new[] { RoadFbx, EnvFbx, CarFbx, CarFbxHakkinen })
             {
                 if (AssetDatabase.LoadAssetAtPath<Object>(path) == null) { Debug.LogWarning("[GhostLap] missing fbx: " + path); continue; }
                 var imp = (ModelImporter)AssetImporter.GetAtPath(path);
                 if (imp == null) continue;
-                if (!Mathf.Approximately(imp.globalScale, 100f))
+                if (!imp.useFileScale || !Mathf.Approximately(imp.globalScale, 1f))
                 {
-                    imp.globalScale = 100f;
+                    imp.useFileScale = true;
+                    imp.globalScale = 1f;
                     imp.SaveAndReimport();
-                    Debug.Log($"[GhostLap] globalScale=100 applied → {path}");
+                    Debug.Log($"[GhostLap] importer restored to fileScale=true/globalScale=1 → {path}");
                 }
             }
             var road = FindRoadMesh();
-            if (road != null) Debug.Log($"[GhostLap] road mesh dims after scale: {road.bounds.size}");
+            if (road != null) Debug.Log($"[GhostLap] road asset verts scale = 1/{AssetToMeters}; dims×{AssetToMeters} = {road.bounds.size * AssetToMeters}");
         }
 
         // ---------- 01 Track data ----------
@@ -109,9 +116,9 @@ namespace GhostLap.EditorTools
             }
             if (acc.Count > 0) centers.Add(Average(acc));
 
-            // env(x, y_north, z_up=0) → Unity(x, up=0, z=-y_north)
+            // env(x, y_north, z_up=0) → Unity(x, up=0, z=-y_north); asset verts are ×0.01 of real meters
             for (int i = 0; i < centers.Count; i++)
-                centers[i] = new Vector3(centers[i].x, 0f, -centers[i].y);
+                centers[i] = new Vector3(centers[i].x * AssetToMeters, 0f, -centers[i].y * AssetToMeters);
 
             totalLen = 0f;
             for (int i = 0; i < centers.Count; i++) totalLen += Vector3.Distance(centers[i], centers[(i + 1) % centers.Count]);
@@ -185,7 +192,7 @@ namespace GhostLap.EditorTools
             var sfMesh = AssetDatabase.LoadAllAssetsAtPath(RoadFbx).OfType<Mesh>().FirstOrDefault(m => m.name.Contains("StartFinish"));
             if (sfMesh != null)
             {
-                Vector3 c = sfMesh.bounds.center;   // env frame (x, y_north, z)
+                Vector3 c = sfMesh.bounds.center * AssetToMeters;   // env frame (x, y_north, z)
                 Vector3 unityC = new Vector3(c.x, 0f, -c.y);
                 int best = 0; float bd = float.MaxValue;
                 for (int i = 0; i < pts.Length; i++)
@@ -276,6 +283,8 @@ namespace GhostLap.EditorTools
                 var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
             try
             {
+                // NOTE: keep the prefab's own node transforms — they carry the fileScale compensation (×100)
+                // and the FBX axis conversion. localToWorldMatrix already maps verts to real-meter Unity space.
                 var buckets = new Dictionary<string, List<CombineInstance>>();
                 var mats = new Dictionary<string, Material>();
                 foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))
@@ -298,7 +307,8 @@ namespace GhostLap.EditorTools
                 {
                     var mesh = new Mesh();
                     mesh.indexFormat = IndexFormat.UInt32;
-                    mesh.CombineMeshes(kv.Value.ToArray(), false, true);
+                    // merge=true → single submesh per bucket; a renderer with one material renders ALL of it
+                    mesh.CombineMeshes(kv.Value.ToArray(), true, true);
                     mesh.RecalculateBounds();
                     string mp = $"{MeshDir}/Env_{kv.Key}.asset";
                     AssetDatabase.CreateAsset(mesh, mp);
@@ -332,7 +342,7 @@ namespace GhostLap.EditorTools
                 case "Road": return new Color(0.10f, 0.10f, 0.11f);
                 case "Barrier": return new Color(1.00f, 0.84f, 0.15f);   // Guia yellow
                 case "Terrain": return new Color(0.30f, 0.38f, 0.30f);
-                default: return new Color(0.85f, 0.83f, 0.78f);
+                default: return new Color(0.55f, 0.54f, 0.52f);
             }
         }
 
@@ -372,8 +382,10 @@ namespace GhostLap.EditorTools
             {
                 var mesh = AssetDatabase.LoadAssetAtPath<Mesh>($"{MeshDir}/{kv}.asset");
                 if (mesh == null) continue;
-                var mf = go.AddComponent<MeshFilter>(); mf.sharedMesh = mesh;
-                var mc = go.AddComponent<MeshCollider>(); mc.sharedMesh = mesh;
+                var child = new GameObject(kv);
+                child.transform.SetParent(go.transform, false);   // bucket meshes are already real-meter Unity frame
+                var mf = child.AddComponent<MeshFilter>(); mf.sharedMesh = mesh;
+                var mc = child.AddComponent<MeshCollider>(); mc.sharedMesh = mesh;
                 added++;
             }
             if (added == 0) { Debug.LogError("[GhostLap] no env bucket meshes — run 03 first"); DestroyImmediate(go); return; }
@@ -469,6 +481,7 @@ namespace GhostLap.EditorTools
             var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
             try
             {
+                // keep prefab node transforms (fileScale compensation + axis conversion baked in matrices)
                 var list = new List<CombineInstance>();
                 foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))
                 {
@@ -482,7 +495,7 @@ namespace GhostLap.EditorTools
                     }
                 }
                 var mesh = new Mesh { indexFormat = IndexFormat.UInt32 };
-                mesh.CombineMeshes(list.ToArray(), false, true);
+                mesh.CombineMeshes(list.ToArray(), true, true);   // single submesh → single hologram material covers all
                 mesh.RecalculateBounds();
                 EnsureDir(MeshDir);
                 AssetDatabase.CreateAsset(mesh, MeshDir + "/Car_Mesh.asset");

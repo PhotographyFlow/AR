@@ -7,6 +7,8 @@ namespace GhostLap
     {
         public TrackCenterline track;
         public TelemetryClip clip;
+        [Tooltip("Transform the track coordinates are expressed in (the diorama root). null = world.")]
+        public Transform trackRoot;
         [Tooltip("Extra height above the road surface (m).")]
         public float rideHeight = 0.35f;
         [HideInInspector] public float time;
@@ -30,11 +32,22 @@ namespace GhostLap
             time = t;
             if (clip == null || track == null) return;
             clip.Sample(t, out arcS, out speed, out ax, out ay);
+            PlaceAtArc(arcS);
+        }
+
+        /// <summary>Place the car at an arc position (track space → world via trackRoot).</summary>
+        public void PlaceAtArc(float s)
+        {
+            arcS = Mathf.Repeat(s, track.totalLength);
             Vector3 p = track.GetPosition(arcS);
             Vector3 tan = track.GetTangent(arcS);
-            transform.position = p + Vector3.up * rideHeight;
+            Vector3 world = trackRoot != null ? trackRoot.TransformPoint(p + Vector3.up * rideHeight) : p + Vector3.up * rideHeight;
+            transform.position = world;
             if (tan.sqrMagnitude > 0.001f)
-                transform.rotation = Quaternion.LookRotation(tan, Vector3.up);
+            {
+                Quaternion rot = Quaternion.LookRotation(tan, Vector3.up);
+                transform.rotation = trackRoot != null ? trackRoot.rotation * rot : rot;
+            }
         }
 
         public float SpeedKmh => speed * 3.6f;

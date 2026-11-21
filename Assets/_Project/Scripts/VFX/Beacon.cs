@@ -1,9 +1,8 @@
 using UnityEngine;
-using TMPro;
 
 namespace GhostLap
 {
-    /// <summary>Corner hotspot: neon pillar + world-space bilingual label + selectable target.</summary>
+    /// <summary>Corner hotspot: neon pillar + world-space bilingual label (TextMesh) + selectable target.</summary>
     public class Beacon : MonoBehaviour
     {
         public StringsData.Corner corner;
@@ -11,10 +10,9 @@ namespace GhostLap
         public float pillarRadius = 0.55f;
         [HideInInspector] public ButtonTarget target;
         Transform pillar;
-        TextMeshPro label;
-        Billboard bb;
+        TextMesh label;
 
-        public void Build(StringsData.Corner data, Material pillarMat, Material labelMat, TMP_FontAsset font, bool isTheater)
+        public void Build(StringsData.Corner data, Material pillarMat, Font cjkFont, bool isTheater)
         {
             corner = data;
             // pillar
@@ -43,22 +41,25 @@ namespace GhostLap
             target = disc.AddComponent<ButtonTarget>();
             target.highlight = dr;
 
-            // label
+            // label (legacy TextMesh renders CJK reliably via the embedded font)
             var lgo = new GameObject("Label_" + data.id);
             lgo.transform.SetParent(transform, false);
-            label = lgo.AddComponent<TextMeshPro>();
-            label.font = font;
-            label.fontSharedMaterial = labelMat;
+            label = lgo.AddComponent<TextMesh>();
+            label.font = cjkFont;
+            label.fontSize = 96;
+            label.characterSize = 0.1f;
+            label.anchor = TextAnchor.MiddleCenter;
+            label.alignment = TextAlignment.Center;
+            label.richText = true;
             label.text = isTheater
-                ? $"{data.nameZh}\n<size=42%>{data.nameEn}</size>\n<size=36%><i>{data.namePt}</i></size>"
-                : $"{data.nameZh}\n<size=52%>{data.nameEn}</size>";
-            label.fontSize = 4.5f;
-            label.alignment = TextAlignmentOptions.Center;
-            label.rectTransform.sizeDelta = new Vector2(14f, 6f);
+                ? $"<size=60>{data.nameEn}</size>\n{data.nameZh}"
+                : $"{data.nameZh}\n<size=60>{data.nameEn}</size>";
             label.color = isTheater ? new Color(1f, 0.55f, 0.25f) : new Color(0.55f, 0.95f, 1f);
-            label.fontStyle = FontStyles.Bold;
-            label.transform.localPosition = new Vector3(0f, height + 2.2f, 0f);
-            bb = lgo.AddComponent<Billboard>();
+            var lmr = lgo.GetComponent<MeshRenderer>();
+            if (lmr != null && label.font != null) lmr.sharedMaterial = label.font.material;
+            lmr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            lgo.AddComponent<Billboard>();
+            lgo.transform.localPosition = new Vector3(0f, height + 3.5f, 0f);
         }
 
         public void SetVisible(bool v)

@@ -2,13 +2,15 @@ using UnityEngine;
 
 namespace GhostLap
 {
-    /// <summary>PC preview input: mouse aims the ray, left click selects, right-drag = touchpad swipe, Backspace/Q = back.</summary>
+    /// <summary>PC preview input: mouse aims the ray, left click selects, right-drag = touchpad swipe, B/Q/Esc = back.</summary>
     public class EditorInput : IUXInput
     {
         readonly Camera cam;
         Vector2 drag;
 
         public EditorInput(Camera cam) { this.cam = cam; }
+
+        Camera ActiveCam => cam != null ? cam : Camera.main;
 
         public bool SelectPressed => Input.GetMouseButtonDown(0);
         public bool BackPressed => Input.GetKeyDown(KeyCode.B) || Input.GetKeyDown(KeyCode.Q) || Input.GetKeyDown(KeyCode.Escape);
@@ -27,8 +29,9 @@ namespace GhostLap
 
         public Ray GetRay()
         {
-            if (cam == null) return new Ray(Vector3.zero, Vector3.forward);
-            return cam.ScreenPointToRay(Input.mousePosition);
+            var c = ActiveCam;
+            if (c == null) return new Ray(Vector3.zero, Vector3.forward);
+            return c.ScreenPointToRay(Input.mousePosition);
         }
     }
 }

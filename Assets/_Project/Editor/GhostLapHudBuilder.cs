@@ -1,0 +1,176 @@
+using UnityEditor;
+using UnityEditor.Events;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace GhostLap.EditorTools
+{
+    /// <summary>World-space HUD construction (legacy UI Text + embedded CJK font), wired into HudController.</summary>
+    public static class HudBuilder
+    {
+        public static HudController Build(Transform head, Font font, StringsData strings, AppController app, TheaterMode theater, GuideMode guide)
+        {
+            var canvasGo = new GameObject("HUDCanvas", typeof(Canvas));
+            var canvas = canvasGo.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.WorldSpace;
+            canvas.worldCamera = head.GetComponent<Camera>();
+            var rt = canvasGo.GetComponent<RectTransform>();
+            rt.sizeDelta = new Vector2(1600, 900);
+            canvasGo.transform.localScale = Vector3.one * 0.001f;
+            canvasGo.transform.SetParent(head, false);
+            canvasGo.transform.localPosition = new Vector3(0f, -0.30f, 3.4f);
+            canvasGo.transform.localRotation = Quaternion.identity;
+            var hud = canvasGo.AddComponent<HudController>();
+            Color cyan = new Color(0.45f, 0.95f, 1f);
+            Color white = new Color(0.95f, 0.97f, 1f);
+            Color dim = new Color(0.75f, 0.82f, 0.9f);
+
+            var overview = Panel(canvasGo.transform, "OverviewPanel");
+            hud.overviewPanel = overview;
+            hud.titleChip = Text(overview.transform, "Title", font, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-700, -150), new Vector2(700, -90), 44, cyan, "");
+            hud.titleChip.text = $"{strings.titleZh} · {strings.subtitleZh}   <size=30>{strings.titleEn} · {strings.subtitleEn}</size>";
+            hud.ghostLabel = Text(overview.transform, "GhostLabel", font, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-700, -230), new Vector2(700, -160), 50, new Color(1f, 0.8f, 0.3f), "");
+            hud.speedNum = Text(overview.transform, "Speed", font, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(70, 130), new Vector2(430, 340), 130, white, "0");
+            Text(overview.transform, "Kmh", font, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(300, 130), new Vector2(460, 200), 40, dim, "km/h");
+            hud.latG = Text(overview.transform, "LatG", font, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(70, 70), new Vector2(430, 130), 44, cyan, "0.0 G");
+            hud.throttleBar = Bar(overview.transform, "Throttle", new Vector2(70, 46), 260f, new Color(0.2f, 1f, 0.45f));
+            hud.brakeBar = Bar(overview.transform, "Brake", new Vector2(70, 14), 260f, new Color(1f, 0.25f, 0.2f));
+            hud.lapTime = Text(overview.transform, "LapTime", font, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-260, 120), new Vector2(260, 260), 72, white, "00:00.00");
+            hud.hintZh = Text(overview.transform, "HintZh", font, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-700, 320), new Vector2(700, 380), 36, cyan, "");
+            hud.hintEn = Text(overview.transform, "HintEn", font, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-700, 390), new Vector2(700, 440), 26, dim, "");
+            hud.subtitleZh = Text(canvasGo.transform, "SubZh", font, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-760, 480), new Vector2(760, 560), 48, white, "");
+            hud.subtitleEn = Text(canvasGo.transform, "SubEn", font, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-760, 560), new Vector2(760, 620), 30, dim, "");
+
+            // corner card
+            var card = Panel(canvasGo.transform, "CornerCard");
+            card.SetActive(false);
+            hud.cornerCardPanel = card;
+            hud.cardNameZh = Text(card.transform, "NameZh", font, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(30, -160), new Vector2(-30, -60), 62, new Color(1f, 0.85f, 0.4f), "");
+            hud.cardNameEn = Text(card.transform, "NameEn", font, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(30, -210), new Vector2(-30, -165), 40, white, "");
+            hud.cardNamePt = Text(card.transform, "NamePt", font, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(30, -260), new Vector2(-30, -215), 30, dim, "");
+            hud.cardBlurbZh = Text(card.transform, "BlurbZh", font, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(30, -330), new Vector2(-30, -90), 34, cyan, "");
+            hud.cardBlurbEn = Text(card.transform, "BlurbEn", font, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(30, -470), new Vector2(-30, -340), 26, dim, "");
+            var cardRect = card.GetComponent<RectTransform>();
+            cardRect.anchorMin = new Vector2(1f, 0.5f); cardRect.anchorMax = new Vector2(1f, 0.5f);
+            cardRect.sizeDelta = new Vector2(430, 520); cardRect.anchoredPosition = new Vector2(-260, 0);
+            var enterBtn = Button(card.transform, "EnterTheater", "进入葡京弯剧场", new Vector2(-200, -560), new Vector2(200, -480), font);
+            hud.enterTheaterBtn = enterBtn; hud.enterTheaterBtnGo = enterBtn.gameObject;
+            UnityEventTools.AddPersistentListener(enterBtn.onClick, new UnityEngine.Events.UnityAction(app.ToTheater));
+
+            // theater panel
+            var theaterP = Panel(canvasGo.transform, "TheaterPanel");
+            hud.theaterPanel = theaterP;
+            hud.beatTitle = Text(theaterP.transform, "BeatTitle", font, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-700, -150), new Vector2(700, -80), 56, new Color(1f, 0.7f, 0.35f), "");
+            hud.factChips = Text(theaterP.transform, "FactChips", font, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-700, -230), new Vector2(700, -165), 32, cyan, "");
+            hud.timelineFill = Bar(theaterP.transform, "TimelineFill", new Vector2(500, 60), 600f, cyan);
+            hud.timelineLabel = Text(theaterP.transform, "TimelineLabel", font, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(420, 60), new Vector2(700, 130), 30, dim, "0.0s");
+            var replayBtn = Button(theaterP.transform, "Replay", "重放 Replay", new Vector2(-620, 40), new Vector2(-380, 130), font);
+            var slowBtn = Button(theaterP.transform, "Slowmo", "慢放 Slow-mo", new Vector2(-370, 40), new Vector2(-130, 130), font);
+            var backBtn = Button(theaterP.transform, "Back", "返回 Back", new Vector2(120, 40), new Vector2(360, 130), font);
+            hud.replayBtn = replayBtn; hud.slowmoBtn = slowBtn; hud.theaterBackBtn = backBtn;
+            UnityEventTools.AddPersistentListener(backBtn.onClick, new UnityEngine.Events.UnityAction(app.ToOverview));
+            UnityEventTools.AddPersistentListener(replayBtn.onClick, new UnityEngine.Events.UnityAction(theater.Replay));
+            UnityEventTools.AddPersistentListener(slowBtn.onClick, new UnityEngine.Events.UnityAction(theater.ToggleSlowMo));
+
+            // aftermath
+            var after = Panel(canvasGo.transform, "AftermathPanel");
+            after.SetActive(false);
+            hud.aftermathPanel = after;
+            var aRect = after.GetComponent<RectTransform>();
+            aRect.anchorMin = new Vector2(0.5f, 0.5f); aRect.anchorMax = new Vector2(0.5f, 0.5f);
+            aRect.sizeDelta = new Vector2(760, 560); aRect.anchoredPosition = new Vector2(0, 40);
+            hud.aftermathTitle = Text(after.transform, "Title", font, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(30, -110), new Vector2(-30, -20), 52, new Color(1f, 0.8f, 0.35f), "");
+            hud.aftermathTextZh = Text(after.transform, "BodyZh", font, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(30, -280), new Vector2(-30, -130), 34, white, "");
+            hud.aftermathTextEn = Text(after.transform, "BodyEn", font, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(30, -420), new Vector2(-30, -290), 26, dim, "");
+
+            // guide panel
+            var guideP = Panel(canvasGo.transform, "GuidePanel");
+            hud.guidePanel = guideP;
+            hud.stationName = Text(guideP.transform, "StationName", font, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-700, -150), new Vector2(700, -80), 56, cyan, "");
+            hud.stationDesc = Text(guideP.transform, "StationDesc", font, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-700, -260), new Vector2(700, -160), 34, white, "");
+            hud.compassArrow = Bar(guideP.transform, "CompassArrow", new Vector2(450, 300), 300f, new Color(1f, 0.85f, 0.3f));
+            hud.stationDist = Text(guideP.transform, "Dist", font, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-200, -320), new Vector2(200, -270), 34, dim, "");
+            var arrivedBtn = Button(guideP.transform, "Arrived", "下一站 Next", new Vector2(-200, 40), new Vector2(200, 130), font);
+            var gBackBtn = Button(guideP.transform, "GuideBack", "返回 Back", new Vector2(120, 160), new Vector2(360, 250), font);
+            hud.arrivedBtn = arrivedBtn; hud.guideBackBtn = gBackBtn;
+            UnityEventTools.AddPersistentListener(arrivedBtn.onClick, new UnityEngine.Events.UnityAction(guide.NextStation));
+            UnityEventTools.AddPersistentListener(gBackBtn.onClick, new UnityEngine.Events.UnityAction(app.FromGuideToOverview));
+
+            // intro panel
+            var introP = Panel(canvasGo.transform, "IntroPanel");
+            hud.introPanel = introP;
+            var bigTitle = Text(introP.transform, "BigTitle", font, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-700, 60), new Vector2(700, 220), 110, cyan, "");
+            bigTitle.text = $"{strings.titleZh} · {strings.subtitleZh}";
+            var sub = Text(introP.transform, "BigSub", font, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-700, -40), new Vector2(700, 40), 46, white, "");
+            sub.text = $"{strings.titleEn} · {strings.subtitleEn}";
+            var tag = Text(introP.transform, "Tag", font, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-700, -140), new Vector2(700, -70), 34, new Color(1f, 0.8f, 0.3f), "");
+            tag.text = strings.Ui("edition_tag", false) + "   " + strings.Ui("edition_tag", true);
+
+            hud.ShowMode(0);
+            return hud;
+        }
+
+        static GameObject Panel(Transform parent, string name)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one;
+            rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
+            return go;
+        }
+
+        static Text Text(Transform parent, string name, Font font, Vector2 aMin, Vector2 aMax, Vector2 oMin, Vector2 oMax, float size, Color color, string initial)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = aMin; rt.anchorMax = aMax;
+            rt.offsetMin = oMin; rt.offsetMax = oMax;
+            var t = go.AddComponent<Text>();
+            t.font = font;
+            t.fontSize = (int)size;
+            t.color = color;
+            t.alignment = TextAnchor.MiddleCenter;
+            t.horizontalOverflow = HorizontalWrapMode.Wrap;
+            t.verticalOverflow = VerticalWrapMode.Overflow;
+            t.text = initial;
+            t.raycastTarget = false;
+            t.supportRichText = true;
+            return t;
+        }
+
+        static RectTransform Bar(Transform parent, string name, Vector2 pos, float width, Color color)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image));
+            go.transform.SetParent(parent, false);
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = new Vector2(0.5f, 0.5f); rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.sizeDelta = new Vector2(width, 16f);
+            rt.anchoredPosition = pos;
+            rt.pivot = new Vector2(0f, 0.5f);
+            var img = go.GetComponent<Image>();
+            img.color = color;
+            img.raycastTarget = false;
+            return rt;
+        }
+
+        static ButtonTarget Button(Transform parent, string name, string label, Vector2 min, Vector2 max, Font font)
+        {
+            var go = new GameObject("Btn_" + name, typeof(RectTransform), typeof(Image), typeof(BoxCollider));
+            go.transform.SetParent(parent, false);
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = new Vector2(0.5f, 0.5f); rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.offsetMin = min; rt.offsetMax = max;
+            var img = go.GetComponent<Image>();
+            img.color = new Color(0.0f, 0.35f, 0.45f, 0.55f);
+            var col = go.GetComponent<BoxCollider>();
+            col.size = new Vector3(max.x - min.x, max.y - min.y, 30f);
+            col.isTrigger = true;
+            Text(go.transform, "Label", font, Vector2.zero, Vector2.one, new Vector2(8, 8), new Vector2(-8, -8), 34, Color.white, label);
+            var bt = go.AddComponent<ButtonTarget>();
+            bt.highlightUI = img;
+            return bt;
+        }
+    }
+}

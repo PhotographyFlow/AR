@@ -6,7 +6,7 @@ namespace GhostLap
     /// <summary>A world-space ray target: collider + hover highlight + click callback. Works with any IUXInput ray.</summary>
     public class ButtonTarget : MonoBehaviour
     {
-        public UnityEngine.Events.UnityEvent onClick;
+        public UnityEngine.Events.UnityEvent onClick = new UnityEngine.Events.UnityEvent();
         public Renderer highlight;
         public UnityEngine.UI.Graphic highlightUI;   // UGUI buttons
         public Color idleColor = new Color(0.1f, 0.5f, 0.7f, 0.5f);

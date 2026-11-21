@@ -1,32 +1,32 @@
 using UnityEngine;
-using TMPro;
+using UnityEngine.UI;
 
 namespace GhostLap
 {
-    /// <summary>Head-locked bilingual HUD. Widgets are created by the scene builder; this class drives them.</summary>
+    /// <summary>Head-locked bilingual HUD (legacy UI Text + embedded CJK font). Widgets are created by the scene builder.</summary>
     public class HudController : MonoBehaviour
     {
         [Header("Panels")]
         public GameObject overviewPanel, theaterPanel, guidePanel, cornerCardPanel, aftermathPanel, introPanel;
 
         [Header("Shared")]
-        public TMP_Text subtitleZh, subtitleEn, hintZh, hintEn, titleChip;
+        public Text subtitleZh, subtitleEn, hintZh, hintEn, titleChip;
 
         [Header("Overview")]
-        public TMP_Text speedNum, latG, lapTime, ghostLabel;
+        public Text speedNum, latG, lapTime, ghostLabel;
         public RectTransform throttleBar, brakeBar;
-        public TMP_Text cardNameZh, cardNameEn, cardNamePt, cardBlurbZh, cardBlurbEn;
+        public Text cardNameZh, cardNameEn, cardNamePt, cardBlurbZh, cardBlurbEn;
         public ButtonTarget enterTheaterBtn;
         public GameObject enterTheaterBtnGo;
 
         [Header("Theater")]
-        public TMP_Text beatTitle, factChips, timelineLabel;
+        public Text beatTitle, factChips, timelineLabel;
         public RectTransform timelineFill;
         public ButtonTarget replayBtn, slowmoBtn, theaterBackBtn;
-        public TMP_Text aftermathTextZh, aftermathTextEn, aftermathTitle;
+        public Text aftermathTextZh, aftermathTextEn, aftermathTitle;
 
         [Header("Guide")]
-        public TMP_Text stationName, stationDesc, stationDist;
+        public Text stationName, stationDesc, stationDist;
         public RectTransform compassArrow;
         public ButtonTarget arrivedBtn, guideBackBtn;
 
@@ -79,10 +79,10 @@ namespace GhostLap
 
         public void SetGhostLabel(string zh, string en)
         {
-            if (ghostLabel) ghostLabel.text = zh;   // zh primary; en in tooltip line
+            if (ghostLabel) ghostLabel.text = zh;
         }
 
-        public void ShowCornerCard(StringsData.Corner c, StringsData strings, bool en)
+        public void ShowCornerCard(StringsData.Corner c, bool en)
         {
             if (cornerCardPanel == null) return;
             cornerCardPanel.SetActive(true);

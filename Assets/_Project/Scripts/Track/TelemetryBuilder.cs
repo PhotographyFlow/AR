@@ -41,7 +41,7 @@ namespace GhostLap
                 if (total > targetLap) scLo = sc; else scHi = sc;   // too slow → raise the scale
             }
 
-            return Resample(best, kAbs, step, dt, bestT);
+            return Resample(best, kAbs, step, dt, track.totalLength, bestT);
         }
 
         static float Accel(float v, float powerOverMass, float aAccMax)
@@ -80,13 +80,13 @@ namespace GhostLap
             return t;
         }
 
-        static TelemetryClip Resample(float[] v, float[] kAbs, float step, float dt, float total)
+        static TelemetryClip Resample(float[] v, float[] kAbs, float step, float dt, float totalArc, float lapSeconds)
         {
             int n = v.Length;
-            int count = Mathf.CeilToInt(total / dt) + 1;
+            int count = Mathf.CeilToInt(lapSeconds / dt) + 1;
             var clip = ScriptableObject.CreateInstance<TelemetryClip>();
             clip.dt = dt;
-            clip.lapTime = total;
+            clip.lapTime = lapSeconds;
             clip.t = new float[count]; clip.s = new float[count];
             clip.v = new float[count]; clip.ax = new float[count]; clip.ay = new float[count];
 
@@ -100,26 +100,26 @@ namespace GhostLap
                 while (true)
                 {
                     int j = (seg + 1) % n;
-                    float avg = 0.5f * Mathf.Max(0.5f, (v[seg] + v[j]) * 0.5f);
+                    float avg = Mathf.Max(0.5f, (v[seg] + v[j]) * 0.5f);
                     float dtSeg = step / avg;
-                    if (tAcc + dtSeg >= tTarget || seg >= n) break;
+                    if (tAcc + dtSeg >= tTarget || seg >= n - 1) break;
                     tAcc += dtSeg;
                     s += step;
                     seg++;
                 }
                 int jn = (seg + 1) % n;
-                float avgN = 0.5f * Mathf.Max(0.5f, (v[seg] + v[jn]) * 0.5f);
+                float avgN = Mathf.Max(0.5f, (v[seg] + v[jn]) * 0.5f);
                 float dtSegN = step / avgN;
                 float f = Mathf.Clamp01((tTarget - tAcc) / Mathf.Max(1e-4f, dtSegN));
                 float vNow = Mathf.Lerp(v[seg], v[jn], f);
                 clip.t[i] = tTarget;
-                clip.s[i] = Mathf.Min(s + f * step, total);
+                clip.s[i] = Mathf.Min(s + f * step, totalArc);
                 clip.v[i] = vNow;
                 float axSeg = (v[jn] * v[jn] - v[seg] * v[seg]) / (2f * step);
                 clip.ax[i] = axSeg;
                 clip.ay[i] = vNow * vNow * kAbs[seg];
             }
-            clip.s[count - 1] = total;   // ensure exact coverage for TimeAtS
+            clip.s[count - 1] = totalArc;   // ensure exact coverage for TimeAtS
             return clip;
         }
     }
