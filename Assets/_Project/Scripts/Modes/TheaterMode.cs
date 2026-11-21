@@ -148,7 +148,7 @@ namespace GhostLap
 
             // ---------- Phase A: staging (cars parked on the approach, in view) ----------
             PlayBeat(0);
-            SetCarsArc(sContact - 15f, 26f, sContact - 35f, 26f);
+            SetCarsArc(sContact - 8f, 26f, sContact - 22f, 26f);
             Debug.Log($"[Theater] phase A begin sContact={sContact:F0} carA={carA.transform.localPosition.ToString("F1")}");
             float timer = 0f;
             while (timer < phaseASeconds)
@@ -368,17 +368,17 @@ namespace GhostLap
                 float k = Mathf.SmoothStep(0f, 1f, t / dur);
                 float s = Mathf.Exp(Mathf.Lerp(Mathf.Log(s0), Mathf.Log(targetScale), k));
                 float dist = Mathf.Lerp(OverviewMode.ViewDistance, targetDist, k);
-                float down = Mathf.Lerp(0.35f, 1.2f, k);          // slight vantage lift
+                float down = Mathf.Lerp(0.35f, 0.5f, k);          // keep eyes just above the road
                 Vector3 anchor = head + fwd * dist + Vector3.down * down;
                 dioramaRoot.localScale = Vector3.one * s;
                 dioramaRoot.rotation = R;
-                dioramaRoot.position = anchor - R * (s * anchorLocal);
+                dioramaRoot.position = anchor - R * (s * anchorLocal) + R * Vector3.right * (3.5f * s);   // shift to the road's outer side, clear of the barrier line
                 yield return null;
             }
             dioramaRoot.localScale = Vector3.one * targetScale;
             dioramaRoot.rotation = R;
             Vector3 finalHead = app.cameraHead != null ? app.cameraHead.position : Vector3.zero;
-            dioramaRoot.position = finalHead + fwd * targetDist + Vector3.down * 1.2f - R * (targetScale * anchorLocal);
+            dioramaRoot.position = finalHead + fwd * targetDist + Vector3.down * 0.5f - R * (targetScale * anchorLocal) + R * Vector3.right * (3.5f * targetScale);
         }
     }
 }

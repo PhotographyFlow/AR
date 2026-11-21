@@ -15,8 +15,8 @@ namespace GhostLap.EditorTools
             canvas.renderMode = RenderMode.WorldSpace;
             canvas.worldCamera = head.GetComponent<Camera>();
             var rt = canvasGo.GetComponent<RectTransform>();
-            rt.sizeDelta = new Vector2(1600, 900);
-            canvasGo.transform.localScale = Vector3.one * 0.001f;
+            rt.sizeDelta = new Vector2(3200, 1800);
+            canvasGo.transform.localScale = Vector3.one * 0.0005f;
             canvasGo.transform.SetParent(head, false);
             canvasGo.transform.localPosition = new Vector3(0f, -0.30f, 3.4f);
             canvasGo.transform.localRotation = Quaternion.identity;
@@ -38,6 +38,7 @@ namespace GhostLap.EditorTools
             hud.lapTime = Text(overview.transform, "LapTime", font, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-260, 120), new Vector2(260, 260), 72, white, "00:00.00");
             hud.hintZh = Text(overview.transform, "HintZh", font, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-700, 320), new Vector2(700, 380), 36, cyan, "");
             hud.hintEn = Text(overview.transform, "HintEn", font, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-700, 390), new Vector2(700, 440), 26, dim, "");
+            TextBacking(canvasGo.transform, "SubBacking", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-780, 470), new Vector2(780, 630));
             hud.subtitleZh = Text(canvasGo.transform, "SubZh", font, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-760, 480), new Vector2(760, 560), 48, white, "");
             hud.subtitleEn = Text(canvasGo.transform, "SubEn", font, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-760, 560), new Vector2(760, 620), 30, dim, "");
 
@@ -60,6 +61,7 @@ namespace GhostLap.EditorTools
             // theater panel
             var theaterP = Panel(canvasGo.transform, "TheaterPanel");
             hud.theaterPanel = theaterP;
+            TextBacking(theaterP.transform, "TheaterTopBacking", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-720, -240), new Vector2(720, -70));
             hud.beatTitle = Text(theaterP.transform, "BeatTitle", font, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-700, -150), new Vector2(700, -80), 56, new Color(1f, 0.7f, 0.35f), "");
             hud.factChips = Text(theaterP.transform, "FactChips", font, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-700, -230), new Vector2(700, -165), 32, cyan, "");
             hud.timelineFill = Bar(theaterP.transform, "TimelineFill", new Vector2(500, 60), 600f, cyan);
@@ -117,6 +119,19 @@ namespace GhostLap.EditorTools
             var rt = (RectTransform)go.transform;
             rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one;
             rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
+            return go;
+        }
+
+        static GameObject TextBacking(Transform parent, string name, Vector2 aMin, Vector2 aMax, Vector2 oMin, Vector2 oMax)
+        {
+            var go = new GameObject(name + "_Backing", typeof(RectTransform), typeof(Image));
+            go.transform.SetParent(parent, false);
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = aMin; rt.anchorMax = aMax;
+            rt.offsetMin = oMin; rt.offsetMax = oMax;
+            var img = go.GetComponent<Image>();
+            img.color = new Color(0f, 0f, 0f, 0.5f);   // thin dark strip: OST-legible text over bright walls
+            img.raycastTarget = false;
             return go;
         }
 
