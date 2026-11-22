@@ -90,6 +90,11 @@ namespace GhostLap.EditorTools
                 Debug.Log($"[GhostLap] centerline snapped: avg move {moved:F2} m ({envMesh.name}, {envMesh.vertexCount} verts)");
                 SmoothClosed(pts);   // 3-tap moving average, loop stays closed
                 SmoothClosed(pts);   // second pass: kill snap wiggles that inflate curvature
+                // NN snapping hugs road EDGES (curbs, seawall) — pull each point to the
+                // lateral center of the road surface instead, so the line rides the lane.
+                CenterlineLateralCentering(pts, envMesh);
+                CenterlineLateralCentering(pts, envMesh);
+                SmoothClosed(pts);
             }
             else
             {
@@ -384,6 +389,93 @@ namespace GhostLap.EditorTools
             var src = pts.ToArray();
             for (int i = 0; i < n; i++)
                 pts[i] = (src[(i - 1 + n) % n] + src[i] + src[(i + 1) % n]) / 3f;
+        }
+
+        /// <summary>Pull the line toward the lateral center of the road surface: for each
+        /// point, take road-cloud verts within 15 m XZ / 5 m Y, compute the median signed
+        /// lateral offset relative to the point's tangent, and shift onto it (clamped).
+        /// NN snapping alone rides road EDGES — curbs, seawalls — this re-centers the
+        /// line in the driving lane. Clamped per pass so it can never jump.</summary>
+        static void CenterlineLateralCentering(List<Vector3> pts, Mesh road)
+        {
+            var verts = road.vertices;
+            var grid = new Dictionary<Vector2Int, List<int>>();
+            for (int i = 0; i < verts.Length; i++)
+            {
+                var c = new Vector2Int(Mathf.FloorToInt(verts[i].x / 8f), Mathf.FloorToInt(verts[i].z / 8f));
+                if (!grid.TryGetValue(c, out var l)) grid[c] = l = new List<int>();
+                l.Add(i);
+            }
+            for (int pass = 0; pass < 2; pass++)
+            {
+                var src = pts.ToArray();
+                int n = src.Length;
+                for (int p = 0; p < n; p++)
+                {
+                    var prev = src[(p - 1 + n) % n];
+                    var next = src[(p + 1) % n];
+                    var t = next - prev;
+                    t.y = 0f;
+                    if (t.sqrMagnitude < 1e-6f) continue;
+                    t.Normalize();
+                    var right = new Vector3(t.z, 0f, -t.x);   // cross(up, t)
+                    int cx = Mathf.FloorToInt(src[p].x / 8f), cz = Mathf.FloorToInt(src[p].z / 8f);
+                    var lat = new List<float>(16);
+                    for (int dx = -2; dx <= 2; dx++)
+                        for (int dz = -2; dz <= 2; dz++)
+                        {
+                            if (!grid.TryGetValue(new Vector2Int(cx + dx, cz + dz), out var l)) continue;
+                            foreach (int i in l)
+                            {
+                                var d = verts[i] - src[p];
+                                float dy = Mathf.Abs(d.y);
+                                d.y = 0f;
+                                if (d.magnitude > 15f || dy > 5f) continue;
+                                lat.Add(UnityEngine.Vector3.Dot(d, right));
+                            }
+                        }
+                    if (lat.Count < 4) continue;
+                    lat.Sort();
+                    float median = lat[lat.Count / 2];
+                    float shift = Mathf.Clamp(median, -6f, 6f);
+                    pts[p] = src[p] + right * shift;
+                }
+            }
+        }
+
+        /// <summary>Dump the centerline points and the road-surface cloud to JSON for
+        /// offline overlay verification (same meter frame as the scene).</summary>
+        public static void DumpCenterlineAndRoad()
+        {
+            var track = AssetDatabase.LoadAssetAtPath(GhostLapTrackPipeline.CenterlineAsset, typeof(TrackCenterline)) as TrackCenterline;
+            var sb = new System.Text.StringBuilder();
+            sb.Append("{\"centerline\":[");
+            if (track != null && track.points != null)
+            {
+                for (int i = 0; i < track.points.Length; i++)
+                {
+                    if (i > 0) sb.Append(",");
+                    var p = track.points[i];
+                    sb.Append($"[{p.x.ToString(System.Globalization.CultureInfo.InvariantCulture)},{p.y.ToString(System.Globalization.CultureInfo.InvariantCulture)},{p.z.ToString(System.Globalization.CultureInfo.InvariantCulture)}]");
+                }
+            }
+            sb.Append("],\"road\":[");
+            var meshes = AssetDatabase.LoadAllAssetsAtPath(EnvRoadCatsFbx);
+            bool first = true;
+            foreach (var o in meshes)
+            {
+                if (!(o is Mesh m) || m.vertexCount < 1000) continue;
+                var v = m.vertices;
+                for (int i = 0; i < v.Length; i++)
+                {
+                    if (!first) sb.Append(",");
+                    first = false;
+                    sb.Append($"[{v[i].x.ToString(System.Globalization.CultureInfo.InvariantCulture)},{v[i].y.ToString(System.Globalization.CultureInfo.InvariantCulture)},{v[i].z.ToString(System.Globalization.CultureInfo.InvariantCulture)}]");
+                }
+            }
+            sb.Append("]}");
+            File.WriteAllText("F:/AR/Tools/Convert/cl_dump.json", sb.ToString());
+            Debug.Log("[GhostLap] dumped centerline+road to F:/AR/Tools/Convert/cl_dump.json");
         }
 
         // ---------- 02 Telemetry ----------
