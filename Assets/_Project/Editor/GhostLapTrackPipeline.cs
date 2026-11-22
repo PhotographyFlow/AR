@@ -211,10 +211,25 @@ namespace GhostLap.EditorTools
             }
         }
 
+
+        /// <summary>Editor entry: recompute curvature/length for the current points
+        /// (used by the manual Line Editor after point edits).</summary>
+        public static void RecomputeCenterlineDerived()
+        {
+            var track = AssetDatabase.LoadAssetAtPath<TrackCenterline>(CenterlineAsset);
+            if (track == null || track.points == null || track.points.Length == 0) { Debug.LogError("[GhostLap] centerline asset missing"); return; }
+            var pts = new List<Vector3>(track.points);
+            var curv = ComputeCurvature(pts, out float total);
+            track.curvature = curv;
+            track.totalLength = total;
+            EditorUtility.SetDirty(track);
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[GhostLap] curvature recomputed: len {total:F1} m, {pts.Count} pts");
+        }
+
         static float[] ComputeCurvature(List<Vector3> pts, out float total)
         {
-            int n = pts.Count;
-            var k = new float[n];
+            int n = pts.Count;            var k = new float[n];
             total = 0f;
             for (int i = 0; i < n; i++)
             {
