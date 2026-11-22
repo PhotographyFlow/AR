@@ -239,58 +239,34 @@ namespace GhostLap.EditorTools
             // Diorama
             var diorama = new GameObject("Diorama");
             diorama.transform.SetParent(root.transform, false);
-            var atlasMeshes = new List<Mesh>();
-            var atlasTextures = new List<Texture2D>();
-            for (int a = 0; a < 3; a++)
+            var directPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(GhostLapTrackPipeline.EnvCatsFbx)
+                ?? AssetDatabase.LoadAssetAtPath<GameObject>(GhostLapTrackPipeline.EnvTex2Fbx);
+            if (directPrefab != null)
             {
-                var msh = AssetDatabase.LoadAssetAtPath<Mesh>($"{MeshDir}/Env_Atlas{a}.asset");
-                var tex = AssetDatabase.LoadAssetAtPath<Texture2D>($"{GhostLapTrackPipeline.TrackDir}/guia_atlas_{a}.png");
-                if (msh != null && tex != null) { atlasMeshes.Add(msh); atlasTextures.Add(tex); }
-            }
-            var greyMesh = AssetDatabase.LoadAssetAtPath<Mesh>(MeshDir + "/Env_VCGrey.asset");
-            if (atlasMeshes.Count > 0)
-            {
-                // ORIGINAL textured city — original textures packed into atlases (2-3 draw calls)
-                for (int a = 0; a < atlasMeshes.Count; a++)
+                // CATS-merged textured city (438 materials, single draw call per material) with
+                // fallback to the original textured model, original tiled UVs — direct instantiation
+                var envGo = (GameObject)PrefabUtility.InstantiatePrefab(directPrefab);
+                envGo.name = "Env_Direct";
+                envGo.transform.SetParent(diorama.transform, false);
+                int rc = 0, dm = 0;
+                foreach (var mr in envGo.GetComponentsInChildren<MeshRenderer>(true))
                 {
-                    var matA = new Material(Shader.Find("GhostLap/UnlitTextureBoost"));
-                    matA.mainTexture = atlasTextures[a];
-                    matA.SetFloat("_Boost", 1.6f);
-                    MakeEnvGO(diorama.transform, "Env_Atlas" + a, atlasMeshes[a], matA);
+                    mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    mr.receiveShadows = false;
+                    rc++;
+                    foreach (var m2 in mr.sharedMaterials) if (m2 == null) dm++;
                 }
-                if (greyMesh != null)
-                {
-                    var matVc = new Material(Shader.Find("GhostLap/VertexColorUnlit"));
-                    matVc.SetFloat("_Boost", 1.5f);
-                    MakeEnvGO(diorama.transform, "Env_VCGrey", greyMesh, matVc);
-                }
+                Debug.Log($"[GhostLap] direct env: {rc} renderers, null mats={dm}");
             }
             else
             {
-                var vcMesh = AssetDatabase.LoadAssetAtPath<Mesh>(MeshDir + "/Env_VC.asset");
-                var barMesh = AssetDatabase.LoadAssetAtPath<Mesh>(MeshDir + "/Env_Barrier.asset");
-                if (vcMesh != null)
+                Debug.LogWarning("[GhostLap] direct textured prefab missing — falling back to flat buckets");
+                foreach (var b in new[] { "Env_Road", "Env_Barrier", "Env_Terrain", "Env_Buildings" })
                 {
-                    var matVc = new Material(Shader.Find("GhostLap/VertexColorUnlit"));
-                    matVc.SetFloat("_Boost", 1.5f);
-                    MakeEnvGO(diorama.transform, "Env_VC", vcMesh, matVc);
-                    if (barMesh != null)
-                    {
-                        var matBar = new Material(Shader.Find("Unlit/Color"));
-                        matBar.color = new Color(1.00f, 0.84f, 0.15f);
-                        MakeEnvGO(diorama.transform, "Env_Barrier", barMesh, matBar);
-                    }
-                }
-                else
-                {
-                    Debug.LogWarning("[GhostLap] textured/VC env missing — falling back to flat buckets");
-                    foreach (var b in new[] { "Env_Road", "Env_Barrier", "Env_Terrain", "Env_Buildings" })
-                    {
-                        var mesh = AssetDatabase.LoadAssetAtPath<Mesh>($"{MeshDir}/{b}.asset");
-                        var mat = AssetDatabase.LoadAssetAtPath<Material>($"{MatDir}/{b}.mat");
-                        if (mesh == null || mat == null) { Debug.LogWarning("[GhostLap] env bucket missing: " + b); continue; }
-                        MakeEnvGO(diorama.transform, b, mesh, mat);
-                    }
+                    var mesh = AssetDatabase.LoadAssetAtPath<Mesh>($"{MeshDir}/{b}.asset");
+                    var mat = AssetDatabase.LoadAssetAtPath<Material>($"{MatDir}/{b}.mat");
+                    if (mesh == null || mat == null) { Debug.LogWarning("[GhostLap] env bucket missing: " + b); continue; }
+                    MakeEnvGO(diorama.transform, b, mesh, mat);
                 }
             }
 

@@ -19,6 +19,8 @@ namespace GhostLap.EditorTools
         public const string EnvTexFbx = TrackDir + "/guia_env_tex.fbx";
         public const string EnvTex2Fbx = TrackDir + "/guia_env_tex2.fbx";
         public const string EnvVcFbx = TrackDir + "/guia_env_vc.fbx";
+        public const string EnvCombinedFbx = TrackDir + "/guia_combined.fbx";
+        public const string EnvCatsFbx = TrackDir + "/guia_cats.fbx";
         public const string CarFbx = "Assets/_Project/Art/Cars/Schumacher.fbx";
         public const string CarFbxHakkinen = "Assets/_Project/Art/Cars/Hakkinen.fbx";
         public const string CenterlineAsset = DataDir + "/TrackCenterline.asset";
@@ -34,7 +36,7 @@ namespace GhostLap.EditorTools
         {
             // The original default (useFileScale=true, globalScale=1) yields exact real-meter scene sizes
             // (verified: env scene footprint 2143m). Restore it everywhere.
-            foreach (var path in new[] { RoadFbx, EnvFbx, EnvTexFbx, EnvTex2Fbx, EnvVcFbx, CarFbx, CarFbxHakkinen })
+            foreach (var path in new[] { RoadFbx, EnvFbx, EnvTexFbx, EnvTex2Fbx, EnvVcFbx, EnvCombinedFbx, EnvCatsFbx, CarFbx, CarFbxHakkinen })
             {
                 if (AssetDatabase.LoadAssetAtPath<Object>(path) == null) { Debug.LogWarning("[GhostLap] missing fbx: " + path); continue; }
                 var imp = (ModelImporter)AssetImporter.GetAtPath(path);
@@ -456,6 +458,133 @@ namespace GhostLap.EditorTools
         }
 
         // ---------- 03c Vertex-color env ----------
+        // ---------- 03e Texture-array env (ORIGINAL textures, original tiled UVs) ----------
+        [MenuItem("GhostLap/03e Build Texture Array Env")]
+        public static void BuildTextureArrayEnv()
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(EnvTex2Fbx);
+            if (prefab == null) { Debug.LogError("[GhostLap] textured2 env fbx not imported: " + EnvTex2Fbx); return; }
+
+            const int ArrSize = 256;
+            const int MaxSlices = 255;
+
+            var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+            try
+            {
+                // gather submeshes + their textures; measure tri weight for the slice priority
+                var entries = new List<(Mesh mesh, Matrix4x4 xf, Texture2D tex, int tris)>();  // one per submesh
+                foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))
+                {
+                    var r = mf.GetComponent<MeshRenderer>();
+                    if (r == null || mf.sharedMesh == null) continue;
+                    var shared = r.sharedMaterials;
+                    for (int s = 0; s < mf.sharedMesh.subMeshCount && s < shared.Length; s++)
+                    {
+                        var mat = shared[s];
+                        var tex = mat != null ? mat.mainTexture as Texture2D : null;
+                        var sub = ExtractSubmesh(mf.sharedMesh, s, null, null);
+                        entries.Add((sub, mf.transform.localToWorldMatrix, tex, sub.triangles.Length / 3));
+                    }
+                }
+                Debug.Log($"[GhostLap] texarray submeshes={entries.Count}, total tris={entries.Sum(e => e.tris)}");
+
+                // distinct textures sorted by total tri weight desc → top MaxSlices get REAL texture slices
+                var texTris = new Dictionary<long, int>();
+                var texFirst = new Dictionary<long, Texture2D>();
+                foreach (var e in entries)
+                {
+                    if (e.tex == null) continue;
+                    long key = e.tex.GetInstanceID();
+                    texTris[key] = texTris.TryGetValue(key, out var v) ? v + e.tris : e.tris;
+                    texFirst[key] = e.tex;
+                }
+                var ordered = texTris.OrderByDescending(kv => kv.Value).Take(MaxSlices).ToList();
+                var sliceOfTex = new Dictionary<long, int>();
+                for (int i = 0; i < ordered.Count; i++) sliceOfTex[ordered[i].Key] = i;
+
+                // build the Texture2DArray: blit each texture into a 256×256 slice
+                var arr = new Texture2DArray(ArrSize, ArrSize, Mathf.Max(1, ordered.Count), TextureFormat.RGBA32, true);
+                for (int i = 0; i < ordered.Count; i++)
+                {
+                    var srcTex = texFirst[ordered[i].Key];
+                    var rt = RenderTexture.GetTemporary(ArrSize, ArrSize, 0, RenderTextureFormat.ARGB32);
+                    var prev = RenderTexture.active;
+                    Graphics.Blit(srcTex, rt);
+                    RenderTexture.active = rt;
+                    var tmp = new Texture2D(ArrSize, ArrSize, TextureFormat.RGBA32, false);
+                    tmp.ReadPixels(new Rect(0, 0, ArrSize, ArrSize), 0, 0);
+                    tmp.Apply();
+                    RenderTexture.active = prev;
+                    arr.SetPixels32(tmp.GetPixels32(), i);
+                    DestroyImmediate(tmp);
+                    RenderTexture.ReleaseTemporary(rt);
+                }
+                arr.Apply(true, false);
+                AssetDatabase.CreateAsset(arr, MeshDir + "/Env_TexArrayArr.asset");
+                Debug.Log($"[GhostLap] texture array created: {ordered.Count} slices @ {ArrSize}px");
+
+                // route submeshes: textured (slice via vertex r) / barrier (flat yellow, textured barrier excluded) / vcolor rest
+                var texGroups = new List<List<CombineInstance>>();   // group per slice-batch of 255
+                var vcList = new List<CombineInstance>();
+                var vcColors = new List<Color>();
+                var barList = new List<CombineInstance>();
+                foreach (var e in entries)
+                {
+                    if (e.tex != null && sliceOfTex.TryGetValue(e.tex.GetInstanceID(), out int slice))
+                    {
+                        PaintVertexColor(e.mesh, new Color(slice / 255f, 0f, 0f, 1f));
+                        int batch = slice / 255;
+                        while (texGroups.Count <= batch) texGroups.Add(new List<CombineInstance>());
+                        texGroups[batch].Add(new CombineInstance { mesh = e.mesh, transform = e.xf });
+                        continue;
+                    }
+                    var col = e.tex != null ? AvgTexColor(e.tex) : new Color(0.7f, 0.7f, 0.7f, 1f);
+                    PaintVertexColor(e.mesh, col);
+                    vcList.Add(new CombineInstance { mesh = e.mesh, transform = e.xf });
+                }
+
+                // combine textured batches (each ≤255 slices ✓ one draw call per batch)
+                var texMeshNames = new List<string>();
+                for (int b = 0; b < texGroups.Count; b++)
+                {
+                    if (texGroups[b].Count == 0) continue;
+                    var combined = new Mesh { indexFormat = IndexFormat.UInt32 };
+                    combined.CombineMeshes(texGroups[b].ToArray(), true, true);
+                    combined.RecalculateBounds();
+                    string n = b == 0 ? "Env_TexArray" : "Env_TexArray" + b;
+                    AssetDatabase.CreateAsset(combined, MeshDir + $"/{n}.asset");
+                    texMeshNames.Add(n);
+                    Debug.Log($"[GhostLap] {n}: {texGroups[b].Count} parts, tris {combined.triangles.Length / 3}");
+                }
+                if (vcList.Count > 0)
+                {
+                    var vcm = new Mesh { indexFormat = IndexFormat.UInt32 };
+                    vcm.CombineMeshes(vcList.ToArray(), true, true);
+                    vcm.RecalculateBounds();
+                    AssetDatabase.CreateAsset(vcm, MeshDir + "/Env_VCGrey.asset");
+                    Debug.Log($"[GhostLap] Env_VC: {vcList.Count} parts, tris {vcm.triangles.Length / 3}");
+                }
+                if (barList.Count > 0)
+                {
+                    var bm4 = new Mesh { indexFormat = IndexFormat.UInt32 };
+                    bm4.CombineMeshes(barList.ToArray(), true, true);
+                    bm4.RecalculateBounds();
+                    AssetDatabase.CreateAsset(bm4, MeshDir + "/Env_Barrier.asset");
+                    Debug.Log($"[GhostLap] Env_Barrier: {barList.Count} parts, tris {bm4.triangles.Length / 3}");
+                }
+
+                // wire the material for the scene builder
+                var arrMat = new Material(Shader.Find("GhostLap/TexArrayUnlit"));
+                arrMat.SetTexture("_Arr", arr);
+                arrMat.SetFloat("_Boost", 1.35f);
+                AssetDatabase.CreateAsset(arrMat, MatDir + "/Env_TexArray.mat");
+            }
+            finally { DestroyImmediate(go); }
+            AssetDatabase.SaveAssets();
+        }
+
+        static CombineInstance CI(Mesh m) => new CombineInstance { mesh = m, transform = Matrix4x4.identity };
+
         [MenuItem("GhostLap/03c Build VC Env")]
         public static void BuildVcEnv()
         {
@@ -688,6 +817,48 @@ namespace GhostLap.EditorTools
             m.SetColors(cols);
         }
 
+        // ---------- 03f SMC combined env (user's Material-Combiner result) ----------
+        [MenuItem("GhostLap/03f Build Combined Env")]
+        public static void BuildCombinedEnv()
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(EnvCombinedFbx);
+            if (prefab == null) { Debug.LogError("[GhostLap] combined env fbx not imported: " + EnvCombinedFbx); return; }
+
+            var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+            try
+            {
+                // bake the FIRST mesh through its node transform (x100 fileScale compensation + axis fix)
+                var mf = go.GetComponentInChildren<MeshFilter>(true);
+                if (mf == null || mf.sharedMesh == null) { Debug.LogError("[GhostLap] no mesh in combined fbx"); return; }
+                var src = mf.sharedMesh;
+                var l2w = mf.transform.localToWorldMatrix;
+                var baked = new Mesh { indexFormat = IndexFormat.UInt32 };
+                baked.vertices = src.vertices.Select(v => l2w.MultiplyPoint3x4(v)).ToArray();
+                var nrm = src.normals;
+                if (nrm != null && nrm.Length == src.vertexCount)
+                    baked.normals = nrm.Select(n => l2w.MultiplyVector(n).normalized).ToArray();
+                baked.uv = src.uv;
+                baked.triangles = src.triangles;
+                baked.RecalculateBounds();
+                EnsureDir(MeshDir);
+                AssetDatabase.CreateAsset(baked, MeshDir + "/Env_Combined.asset");
+                Debug.Log($"[GhostLap] Env_Combined: tris {baked.triangles.Length / 3}, bounds {baked.bounds.size}, center {baked.bounds.center}");
+            }
+            finally { DestroyImmediate(go); }
+            AssetDatabase.SaveAssets();
+        }
+
+        // ---------- 03g Direct textured env (original model, original 751 materials) ----------
+        [MenuItem("GhostLap/03g Build Direct Env")]
+        public static void BuildDirectEnv()
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(EnvTex2Fbx);
+            if (prefab == null) { Debug.LogError("[GhostLap] textured2 env fbx not imported: " + EnvTex2Fbx); return; }
+            // nothing to build — the scene builder instantiates the FBX prefab DIRECTLY,
+            // keeping all 751 original materials + textures (1 material = 1 texture, tiled UVs intact)
+            Debug.Log("[GhostLap] direct env: use prefab as-is (751 materials, tiled UVs intact)");
+        }
+
         // ---------- 03 Env buckets ----------
         [MenuItem("GhostLap/03 Build Env Buckets")]
         public static void BuildEnvBuckets()
@@ -796,7 +967,7 @@ namespace GhostLap.EditorTools
             if (track == null) { Debug.LogError("[GhostLap] run 01 first"); return; }
             var go = new GameObject("GhostLap_ElevBake_Temp");
             int added = 0;
-            foreach (var kv in new[] { "Env_Atlas0", "Env_Atlas1", "Env_Atlas2", "Env_VCGrey", "Env_Barrier" })
+            foreach (var kv in new[] { "Env_Combined", "Env_TexArray", "Env_VCGrey" })
             {
                 var mesh = AssetDatabase.LoadAssetAtPath<Mesh>($"{MeshDir}/{kv}.asset");
                 if (mesh == null) continue;   // add EVERY available env mesh as a raycast target
