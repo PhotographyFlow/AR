@@ -21,6 +21,7 @@ namespace GhostLap.EditorTools
         public const string EnvVcFbx = TrackDir + "/guia_env_vc.fbx";
         public const string EnvCombinedFbx = TrackDir + "/guia_combined.fbx";
         public const string EnvCatsFbx = TrackDir + "/guia_cats.fbx";
+        public const string EnvRoadCatsFbx = TrackDir + "/road_cats.fbx";
         public const string CarFbx = "Assets/_Project/Art/Cars/Schumacher.fbx";
         public const string CarFbxHakkinen = "Assets/_Project/Art/Cars/Hakkinen.fbx";
         public const string CenterlineAsset = DataDir + "/TrackCenterline.asset";
@@ -306,13 +307,19 @@ namespace GhostLap.EditorTools
             return best;
         }
 
-        /// <summary>Env mesh used to snap the centerline: vertex-colour env first, road bucket fallback.</summary>
+        /// <summary>Env mesh used to snap the centerline: CATS road-surface cloud first
+        /// (road+lane-marking faces only — no seawalls/railings), then the legacy road bucket.</summary>
         static Mesh LoadEnvSnapMesh()
         {
+            foreach (var o in AssetDatabase.LoadAllAssetsAtPath(EnvRoadCatsFbx))
+            {
+                var m = o as Mesh;
+                if (m != null && m.vertexCount > 1000) return m;
+            }
             // snap to ROAD vertices only — the full-city cloud would wobble the line onto buildings
-            var m = AssetDatabase.LoadAssetAtPath<Mesh>(MeshDir + "/Env_Road.asset");
-            if (m == null) m = AssetDatabase.LoadAssetAtPath<Mesh>(MeshDir + "/Env_VC.asset");
-            return m;
+            var m2 = AssetDatabase.LoadAssetAtPath<Mesh>(MeshDir + "/Env_Road.asset");
+            if (m2 == null) m2 = AssetDatabase.LoadAssetAtPath<Mesh>(MeshDir + "/Env_VC.asset");
+            return m2;
         }
 
         /// <summary>Snap each point to the nearest env vertex in XZ (Y kept at 0 — elevation baked later).
