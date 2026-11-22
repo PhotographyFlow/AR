@@ -16,9 +16,9 @@ namespace GhostLap.EditorTools
             canvas.worldCamera = head.GetComponent<Camera>();
             var rt = canvasGo.GetComponent<RectTransform>();
             rt.sizeDelta = new Vector2(3200, 1800);
-            canvasGo.transform.localScale = Vector3.one * 0.0005f;
+            canvasGo.transform.localScale = Vector3.one * 0.000294f;
             canvasGo.transform.SetParent(head, false);
-            canvasGo.transform.localPosition = new Vector3(0f, -0.30f, 3.4f);
+            canvasGo.transform.localPosition = new Vector3(0f, -0.26f, 2.0f);
             canvasGo.transform.localRotation = Quaternion.identity;
             var hud = canvasGo.AddComponent<HudController>();
             Color cyan = new Color(0.45f, 0.95f, 1f);

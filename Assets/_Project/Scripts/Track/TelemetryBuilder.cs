@@ -17,8 +17,13 @@ namespace GhostLap
             float step = track.Step;
             float[] kAbs = new float[n];
             for (int i = 0; i < n; i++) kAbs[i] = Mathf.Abs(track.curvature[i]);
+            // light curvature smoothing: snap noise must not throttle the speed profile
+            var ks = new float[n];
+            for (int i = 0; i < n; i++)
+                ks[i] = 0.25f * kAbs[(i - 1 + n) % n] + 0.5f * kAbs[i] + 0.25f * kAbs[(i + 1) % n];
+            kAbs = ks;
 
-            float scLo = 0.55f, scHi = 1.35f;
+            float scLo = 0.55f, scHi = 1.6f;
             float bestT = -1f;
             float[] best = null;
             for (int iter = 0; iter < 34; iter++)

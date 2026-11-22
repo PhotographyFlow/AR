@@ -239,18 +239,59 @@ namespace GhostLap.EditorTools
             // Diorama
             var diorama = new GameObject("Diorama");
             diorama.transform.SetParent(root.transform, false);
-            foreach (var b in new[] { "Env_Road", "Env_Barrier", "Env_Terrain", "Env_Buildings" })
+            var atlasMeshes = new List<Mesh>();
+            var atlasTextures = new List<Texture2D>();
+            for (int a = 0; a < 3; a++)
             {
-                var mesh = AssetDatabase.LoadAssetAtPath<Mesh>($"{MeshDir}/{b}.asset");
-                var mat = AssetDatabase.LoadAssetAtPath<Material>($"{MatDir}/{b}.mat");
-                if (mesh == null || mat == null) { Debug.LogWarning("[GhostLap] env bucket missing: " + b); continue; }
-                var go = new GameObject(b, typeof(MeshFilter), typeof(MeshRenderer));
-                go.GetComponent<MeshFilter>().sharedMesh = mesh;
-                var mr = go.GetComponent<MeshRenderer>();
-                mr.sharedMaterial = mat;
-                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                mr.receiveShadows = false;
-                go.transform.SetParent(diorama.transform, false);   // bucket meshes already real-meter Unity frame
+                var msh = AssetDatabase.LoadAssetAtPath<Mesh>($"{MeshDir}/Env_Atlas{a}.asset");
+                var tex = AssetDatabase.LoadAssetAtPath<Texture2D>($"{GhostLapTrackPipeline.TrackDir}/guia_atlas_{a}.png");
+                if (msh != null && tex != null) { atlasMeshes.Add(msh); atlasTextures.Add(tex); }
+            }
+            var greyMesh = AssetDatabase.LoadAssetAtPath<Mesh>(MeshDir + "/Env_VCGrey.asset");
+            if (atlasMeshes.Count > 0)
+            {
+                // ORIGINAL textured city — original textures packed into atlases (2-3 draw calls)
+                for (int a = 0; a < atlasMeshes.Count; a++)
+                {
+                    var matA = new Material(Shader.Find("GhostLap/UnlitTextureBoost"));
+                    matA.mainTexture = atlasTextures[a];
+                    matA.SetFloat("_Boost", 1.6f);
+                    MakeEnvGO(diorama.transform, "Env_Atlas" + a, atlasMeshes[a], matA);
+                }
+                if (greyMesh != null)
+                {
+                    var matVc = new Material(Shader.Find("GhostLap/VertexColorUnlit"));
+                    matVc.SetFloat("_Boost", 1.5f);
+                    MakeEnvGO(diorama.transform, "Env_VCGrey", greyMesh, matVc);
+                }
+            }
+            else
+            {
+                var vcMesh = AssetDatabase.LoadAssetAtPath<Mesh>(MeshDir + "/Env_VC.asset");
+                var barMesh = AssetDatabase.LoadAssetAtPath<Mesh>(MeshDir + "/Env_Barrier.asset");
+                if (vcMesh != null)
+                {
+                    var matVc = new Material(Shader.Find("GhostLap/VertexColorUnlit"));
+                    matVc.SetFloat("_Boost", 1.5f);
+                    MakeEnvGO(diorama.transform, "Env_VC", vcMesh, matVc);
+                    if (barMesh != null)
+                    {
+                        var matBar = new Material(Shader.Find("Unlit/Color"));
+                        matBar.color = new Color(1.00f, 0.84f, 0.15f);
+                        MakeEnvGO(diorama.transform, "Env_Barrier", barMesh, matBar);
+                    }
+                }
+                else
+                {
+                    Debug.LogWarning("[GhostLap] textured/VC env missing — falling back to flat buckets");
+                    foreach (var b in new[] { "Env_Road", "Env_Barrier", "Env_Terrain", "Env_Buildings" })
+                    {
+                        var mesh = AssetDatabase.LoadAssetAtPath<Mesh>($"{MeshDir}/{b}.asset");
+                        var mat = AssetDatabase.LoadAssetAtPath<Material>($"{MatDir}/{b}.mat");
+                        if (mesh == null || mat == null) { Debug.LogWarning("[GhostLap] env bucket missing: " + b); continue; }
+                        MakeEnvGO(diorama.transform, b, mesh, mat);
+                    }
+                }
             }
 
             // Neon track visuals
@@ -323,6 +364,17 @@ namespace GhostLap.EditorTools
             Debug.Log("[GhostLap] Main scene built and saved: " + ScenePath);
         }
 
+        static void MakeEnvGO(Transform parent, string name, Mesh mesh, Material mat)
+        {
+            var go = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
+            go.GetComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.GetComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            go.transform.SetParent(parent, false);   // meshes are real-meter Unity frame
+        }
+
         static GameObject Ribbon(Transform parent, string meshName, Color color, float intensity)
         {
             var mesh = AssetDatabase.LoadAssetAtPath<Mesh>($"{MeshDir}/{meshName}.asset");
@@ -388,6 +440,9 @@ namespace GhostLap.EditorTools
             BuildFont();
             GhostLapTrackPipeline.BuildTelemetry();
             GhostLapTrackPipeline.BuildEnvBuckets();
+            GhostLapTrackPipeline.BuildTexturedEnv();
+            GhostLapTrackPipeline.BuildVcEnv();
+            GhostLapTrackPipeline.BuildAtlasEnv();
             GhostLapTrackPipeline.BakeElevation();
             GhostLapTrackPipeline.BuildRibbons();
             GhostLapTrackPipeline.BuildCarMesh();

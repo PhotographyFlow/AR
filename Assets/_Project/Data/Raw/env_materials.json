@@ -1,0 +1,3757 @@
+[
+ {
+  "index": 0,
+  "name": "ID128.001",
+  "is_barrier": false
+ },
+ {
+  "index": 1,
+  "name": "ID7.001",
+  "is_barrier": false
+ },
+ {
+  "index": 2,
+  "name": "door03b.001",
+  "is_barrier": false
+ },
+ {
+  "index": 3,
+  "name": "macau_windows_76.001",
+  "is_barrier": false
+ },
+ {
+  "index": 4,
+  "name": "macau_windows_05.001",
+  "is_barrier": false
+ },
+ {
+  "index": 5,
+  "name": "door03.001",
+  "is_barrier": false
+ },
+ {
+  "index": 6,
+  "name": "fix10_build_25.001",
+  "is_barrier": false
+ },
+ {
+  "index": 7,
+  "name": "macau_windows_s74.001",
+  "is_barrier": false
+ },
+ {
+  "index": 8,
+  "name": "macau_high_12.001",
+  "is_barrier": false
+ },
+ {
+  "index": 9,
+  "name": "w14b.001",
+  "is_barrier": false
+ },
+ {
+  "index": 10,
+  "name": "pt_glass.001",
+  "is_barrier": false
+ },
+ {
+  "index": 11,
+  "name": "pt_map_22.001",
+  "is_barrier": false
+ },
+ {
+  "index": 12,
+  "name": "pt_map_2.001",
+  "is_barrier": false
+ },
+ {
+  "index": 13,
+  "name": "glassflex.001",
+  "is_barrier": false
+ },
+ {
+  "index": 14,
+  "name": "macau_casino_11.001",
+  "is_barrier": false
+ },
+ {
+  "index": 15,
+  "name": "macau_windows_s47.001",
+  "is_barrier": false
+ },
+ {
+  "index": 16,
+  "name": "macau_store_02.001",
+  "is_barrier": false
+ },
+ {
+  "index": 17,
+  "name": "water.001",
+  "is_barrier": false
+ },
+ {
+  "index": 18,
+  "name": "road_side01.001",
+  "is_barrier": false
+ },
+ {
+  "index": 19,
+  "name": "fence_support_tr01.001",
+  "is_barrier": true
+ },
+ {
+  "index": 20,
+  "name": "fence_11_v.001",
+  "is_barrier": true
+ },
+ {
+  "index": 21,
+  "name": "fence_l.001",
+  "is_barrier": true
+ },
+ {
+  "index": 22,
+  "name": "fix12_fence_white.001",
+  "is_barrier": true
+ },
+ {
+  "index": 23,
+  "name": "fence_01_b.001",
+  "is_barrier": true
+ },
+ {
+  "index": 24,
+  "name": "rock.001",
+  "is_barrier": false
+ },
+ {
+  "index": 25,
+  "name": "macau_bridge_01.001",
+  "is_barrier": false
+ },
+ {
+  "index": 26,
+  "name": "fix14_build_5.001",
+  "is_barrier": false
+ },
+ {
+  "index": 27,
+  "name": "fix14_build_3.001",
+  "is_barrier": false
+ },
+ {
+  "index": 28,
+  "name": "fix14_build_1.001",
+  "is_barrier": false
+ },
+ {
+  "index": 29,
+  "name": "fix13_build_1.001",
+  "is_barrier": false
+ },
+ {
+  "index": 30,
+  "name": "fix11_build_5.001",
+  "is_barrier": false
+ },
+ {
+  "index": 31,
+  "name": "concrete_04.001",
+  "is_barrier": false
+ },
+ {
+  "index": 32,
+  "name": "macau_dock_02.001",
+  "is_barrier": false
+ },
+ {
+  "index": 33,
+  "name": "pd_concrete_01.001",
+  "is_barrier": false
+ },
+ {
+  "index": 34,
+  "name": "pd_concrete_011.001",
+  "is_barrier": false
+ },
+ {
+  "index": 35,
+  "name": "road_surface_stone.001",
+  "is_barrier": false
+ },
+ {
+  "index": 36,
+  "name": "fence_06.001",
+  "is_barrier": true
+ },
+ {
+  "index": 37,
+  "name": "column.001",
+  "is_barrier": false
+ },
+ {
+  "index": 38,
+  "name": "brick_wall.001",
+  "is_barrier": true
+ },
+ {
+  "index": 39,
+  "name": "fence_05.001",
+  "is_barrier": true
+ },
+ {
+  "index": 40,
+  "name": "concrete_s02.001",
+  "is_barrier": false
+ },
+ {
+  "index": 41,
+  "name": "fix11_build_6.001",
+  "is_barrier": false
+ },
+ {
+  "index": 42,
+  "name": "blkandyellowbarrier.001",
+  "is_barrier": true
+ },
+ {
+  "index": 43,
+  "name": "pitwallblank.001",
+  "is_barrier": true
+ },
+ {
+  "index": 44,
+  "name": "pitwalllogo.001",
+  "is_barrier": true
+ },
+ {
+  "index": 45,
+  "name": "PILON.001",
+  "is_barrier": false
+ },
+ {
+  "index": 46,
+  "name": "KERBS.001",
+  "is_barrier": false
+ },
+ {
+  "index": 47,
+  "name": "fix10_build_4.001",
+  "is_barrier": false
+ },
+ {
+  "index": 48,
+  "name": "fix12_fence_02.001",
+  "is_barrier": true
+ },
+ {
+  "index": 49,
+  "name": "grass_2.001",
+  "is_barrier": false
+ },
+ {
+  "index": 50,
+  "name": "mus03.001",
+  "is_barrier": false
+ },
+ {
+  "index": 51,
+  "name": "mus02.001",
+  "is_barrier": false
+ },
+ {
+  "index": 52,
+  "name": "pink_roof.001",
+  "is_barrier": false
+ },
+ {
+  "index": 53,
+  "name": "macau_bridge_02.001",
+  "is_barrier": false
+ },
+ {
+  "index": 54,
+  "name": "macau_bridge_02tile.001",
+  "is_barrier": false
+ },
+ {
+  "index": 55,
+  "name": "wall_08.001",
+  "is_barrier": true
+ },
+ {
+  "index": 56,
+  "name": "wall_05.001",
+  "is_barrier": true
+ },
+ {
+  "index": 57,
+  "name": "macau_windows_34.001",
+  "is_barrier": false
+ },
+ {
+  "index": 58,
+  "name": "hp03c.001",
+  "is_barrier": false
+ },
+ {
+  "index": 59,
+  "name": "hp03a.001",
+  "is_barrier": false
+ },
+ {
+  "index": 60,
+  "name": "material_#12424.001",
+  "is_barrier": false
+ },
+ {
+  "index": 61,
+  "name": "material_#8455.001",
+  "is_barrier": false
+ },
+ {
+  "index": 62,
+  "name": "road_surface_02.001",
+  "is_barrier": false
+ },
+ {
+  "index": 63,
+  "name": "pt_map_1.001",
+  "is_barrier": false
+ },
+ {
+  "index": 64,
+  "name": "macau_building_china_roof2.001",
+  "is_barrier": false
+ },
+ {
+  "index": 65,
+  "name": "pt_map_24.001",
+  "is_barrier": false
+ },
+ {
+  "index": 66,
+  "name": "pt_map_16.001",
+  "is_barrier": false
+ },
+ {
+  "index": 67,
+  "name": "pt_map_15.001",
+  "is_barrier": false
+ },
+ {
+  "index": 68,
+  "name": "pt_map_13.001",
+  "is_barrier": false
+ },
+ {
+  "index": 69,
+  "name": "pt_map_14.001",
+  "is_barrier": false
+ },
+ {
+  "index": 70,
+  "name": "pt_map_12.001",
+  "is_barrier": false
+ },
+ {
+  "index": 71,
+  "name": "pt_map_17.001",
+  "is_barrier": false
+ },
+ {
+  "index": 72,
+  "name": "pt_map_8.001",
+  "is_barrier": false
+ },
+ {
+  "index": 73,
+  "name": "pt_map_7.001",
+  "is_barrier": false
+ },
+ {
+  "index": 74,
+  "name": "pt_map_3.001",
+  "is_barrier": false
+ },
+ {
+  "index": 75,
+  "name": "macau_store_01.001",
+  "is_barrier": false
+ },
+ {
+  "index": 76,
+  "name": "fix16_build_2.001",
+  "is_barrier": false
+ },
+ {
+  "index": 77,
+  "name": "fix10_build_8.001",
+  "is_barrier": false
+ },
+ {
+  "index": 78,
+  "name": "fix10_build_28.001",
+  "is_barrier": false
+ },
+ {
+  "index": 79,
+  "name": "wall_15.001",
+  "is_barrier": true
+ },
+ {
+  "index": 80,
+  "name": "roof01.001",
+  "is_barrier": false
+ },
+ {
+  "index": 81,
+  "name": "macau_store_s01.001",
+  "is_barrier": false
+ },
+ {
+  "index": 82,
+  "name": "store01.001",
+  "is_barrier": false
+ },
+ {
+  "index": 83,
+  "name": "macau_windows_23.001",
+  "is_barrier": false
+ },
+ {
+  "index": 84,
+  "name": "roof03.001",
+  "is_barrier": false
+ },
+ {
+  "index": 85,
+  "name": "macau_high_02.001",
+  "is_barrier": false
+ },
+ {
+  "index": 86,
+  "name": "macau_high_01.001",
+  "is_barrier": false
+ },
+ {
+  "index": 87,
+  "name": "wall17.001",
+  "is_barrier": true
+ },
+ {
+  "index": 88,
+  "name": "macau_building_glazedtile_01.001",
+  "is_barrier": false
+ },
+ {
+  "index": 89,
+  "name": "wall16.001",
+  "is_barrier": true
+ },
+ {
+  "index": 90,
+  "name": "roof02.001",
+  "is_barrier": false
+ },
+ {
+  "index": 91,
+  "name": "stores_01.001",
+  "is_barrier": false
+ },
+ {
+  "index": 92,
+  "name": "high01.001",
+  "is_barrier": false
+ },
+ {
+  "index": 93,
+  "name": "macau_building_china_roof.001",
+  "is_barrier": false
+ },
+ {
+  "index": 94,
+  "name": "grdr02.001",
+  "is_barrier": false
+ },
+ {
+  "index": 95,
+  "name": "fence09.001",
+  "is_barrier": true
+ },
+ {
+  "index": 96,
+  "name": "border_small.001",
+  "is_barrier": false
+ },
+ {
+  "index": 97,
+  "name": "macau_casino_02.001",
+  "is_barrier": false
+ },
+ {
+  "index": 98,
+  "name": "macau_casino_08.001",
+  "is_barrier": false
+ },
+ {
+  "index": 99,
+  "name": "fix10_build_36.001",
+  "is_barrier": false
+ },
+ {
+  "index": 100,
+  "name": "fix10_build_13.001",
+  "is_barrier": false
+ },
+ {
+  "index": 101,
+  "name": "high03.001",
+  "is_barrier": false
+ },
+ {
+  "index": 102,
+  "name": "macau_windows_06b.001",
+  "is_barrier": false
+ },
+ {
+  "index": 103,
+  "name": "macau_windows_56.001",
+  "is_barrier": false
+ },
+ {
+  "index": 104,
+  "name": "macau_windows_01.001",
+  "is_barrier": false
+ },
+ {
+  "index": 105,
+  "name": "macau_high_03.001",
+  "is_barrier": false
+ },
+ {
+  "index": 106,
+  "name": "macau_high_31.001",
+  "is_barrier": false
+ },
+ {
+  "index": 107,
+  "name": "macau_windows_39.001",
+  "is_barrier": false
+ },
+ {
+  "index": 108,
+  "name": "macau_windows_38.001",
+  "is_barrier": false
+ },
+ {
+  "index": 109,
+  "name": "high03b.001",
+  "is_barrier": false
+ },
+ {
+  "index": 110,
+  "name": "56A_GLASS_MAT.001",
+  "is_barrier": false
+ },
+ {
+  "index": 111,
+  "name": "fix19_build_3.001",
+  "is_barrier": false
+ },
+ {
+  "index": 112,
+  "name": "macau_windows_81.001",
+  "is_barrier": false
+ },
+ {
+  "index": 113,
+  "name": "hp_05a.001",
+  "is_barrier": false
+ },
+ {
+  "index": 114,
+  "name": "macau_windows_72b.001",
+  "is_barrier": false
+ },
+ {
+  "index": 115,
+  "name": "macau_windows_54.001",
+  "is_barrier": false
+ },
+ {
+  "index": 116,
+  "name": "macau_windows_72.001",
+  "is_barrier": false
+ },
+ {
+  "index": 117,
+  "name": "hp03b.001",
+  "is_barrier": false
+ },
+ {
+  "index": 118,
+  "name": "macau_windows_43.001",
+  "is_barrier": false
+ },
+ {
+  "index": 119,
+  "name": "fix19_build_4.001",
+  "is_barrier": false
+ },
+ {
+  "index": 120,
+  "name": "fix10_build_7.001",
+  "is_barrier": false
+ },
+ {
+  "index": 121,
+  "name": "fix10_build_12.001",
+  "is_barrier": false
+ },
+ {
+  "index": 122,
+  "name": "fix10_build_29.001",
+  "is_barrier": false
+ },
+ {
+  "index": 123,
+  "name": "fix10_build_27.001",
+  "is_barrier": false
+ },
+ {
+  "index": 124,
+  "name": "macau_windows_03.001",
+  "is_barrier": false
+ },
+ {
+  "index": 125,
+  "name": "macau_windows_03b.001",
+  "is_barrier": false
+ },
+ {
+  "index": 126,
+  "name": "macau_windows_60b.001",
+  "is_barrier": false
+ },
+ {
+  "index": 127,
+  "name": "macau_windows_79.001",
+  "is_barrier": false
+ },
+ {
+  "index": 128,
+  "name": "macau_windows_46.001",
+  "is_barrier": false
+ },
+ {
+  "index": 129,
+  "name": "macau_windows_50.001",
+  "is_barrier": false
+ },
+ {
+  "index": 130,
+  "name": "macau_windows_80.001",
+  "is_barrier": false
+ },
+ {
+  "index": 131,
+  "name": "macau_windows_s46.001",
+  "is_barrier": false
+ },
+ {
+  "index": 132,
+  "name": "macau_windows_18e.001",
+  "is_barrier": false
+ },
+ {
+  "index": 133,
+  "name": "macau_windows_21.001",
+  "is_barrier": false
+ },
+ {
+  "index": 134,
+  "name": "macau_windows_20b.001",
+  "is_barrier": false
+ },
+ {
+  "index": 135,
+  "name": "macau_windows_20.001",
+  "is_barrier": false
+ },
+ {
+  "index": 136,
+  "name": "macau_windows_18c.001",
+  "is_barrier": false
+ },
+ {
+  "index": 137,
+  "name": "macau_windows_s65.001",
+  "is_barrier": false
+ },
+ {
+  "index": 138,
+  "name": "macau_building_hp_01.001",
+  "is_barrier": false
+ },
+ {
+  "index": 139,
+  "name": "macau_windows_12.001",
+  "is_barrier": false
+ },
+ {
+  "index": 140,
+  "name": "material_#343.001",
+  "is_barrier": false
+ },
+ {
+  "index": 141,
+  "name": "macau_windows_06c.001",
+  "is_barrier": false
+ },
+ {
+  "index": 142,
+  "name": "fix5_build_8.001",
+  "is_barrier": false
+ },
+ {
+  "index": 143,
+  "name": "fix5_build_5.001",
+  "is_barrier": false
+ },
+ {
+  "index": 144,
+  "name": "fix5_build_3.001",
+  "is_barrier": false
+ },
+ {
+  "index": 145,
+  "name": "fix8_build_2.001",
+  "is_barrier": false
+ },
+ {
+  "index": 146,
+  "name": "fix8_build_3.001",
+  "is_barrier": false
+ },
+ {
+  "index": 147,
+  "name": "fix16_build_3.001",
+  "is_barrier": false
+ },
+ {
+  "index": 148,
+  "name": "fix11_build_11.001",
+  "is_barrier": false
+ },
+ {
+  "index": 149,
+  "name": "fix18_build_3.001",
+  "is_barrier": false
+ },
+ {
+  "index": 150,
+  "name": "fix18_build_7.001",
+  "is_barrier": false
+ },
+ {
+  "index": 151,
+  "name": "fix10_build_10.001",
+  "is_barrier": false
+ },
+ {
+  "index": 152,
+  "name": "macau_windows_s19.001",
+  "is_barrier": false
+ },
+ {
+  "index": 153,
+  "name": "macau_windows_s02.001",
+  "is_barrier": false
+ },
+ {
+  "index": 154,
+  "name": "macau_windows_02.001",
+  "is_barrier": false
+ },
+ {
+  "index": 155,
+  "name": "macau_windows_36.001",
+  "is_barrier": false
+ },
+ {
+  "index": 156,
+  "name": "macau_windows_s01.001",
+  "is_barrier": false
+ },
+ {
+  "index": 157,
+  "name": "macau_windows_11.001",
+  "is_barrier": false
+ },
+ {
+  "index": 158,
+  "name": "macau_windows_14b.001",
+  "is_barrier": false
+ },
+ {
+  "index": 159,
+  "name": "macau_windows_58.001",
+  "is_barrier": false
+ },
+ {
+  "index": 160,
+  "name": "macau_windows_69.001",
+  "is_barrier": false
+ },
+ {
+  "index": 161,
+  "name": "macau_windows_49.001",
+  "is_barrier": false
+ },
+ {
+  "index": 162,
+  "name": "macau_windows_s44.001",
+  "is_barrier": false
+ },
+ {
+  "index": 163,
+  "name": "macau_windows_macau_windows_79.001",
+  "is_barrier": false
+ },
+ {
+  "index": 164,
+  "name": "macau_casino_2c.001",
+  "is_barrier": false
+ },
+ {
+  "index": 165,
+  "name": "macau_casino_2a.001",
+  "is_barrier": false
+ },
+ {
+  "index": 166,
+  "name": "macau_casino_3a.001",
+  "is_barrier": false
+ },
+ {
+  "index": 167,
+  "name": "macau_windows_s20.001",
+  "is_barrier": false
+ },
+ {
+  "index": 168,
+  "name": "pink_wall_3.001",
+  "is_barrier": true
+ },
+ {
+  "index": 169,
+  "name": "macau_hospital_01.001",
+  "is_barrier": false
+ },
+ {
+  "index": 170,
+  "name": "macau_windows_13.001",
+  "is_barrier": false
+ },
+ {
+  "index": 171,
+  "name": "macau_windows_s28.001",
+  "is_barrier": false
+ },
+ {
+  "index": 172,
+  "name": "macau_store_06.001",
+  "is_barrier": false
+ },
+ {
+  "index": 173,
+  "name": "macau_windows_31.001",
+  "is_barrier": false
+ },
+ {
+  "index": 174,
+  "name": "macau_windows_32.001",
+  "is_barrier": false
+ },
+ {
+  "index": 175,
+  "name": "macau_building_china_e.001",
+  "is_barrier": false
+ },
+ {
+  "index": 176,
+  "name": "macau_yellow_01.001",
+  "is_barrier": false
+ },
+ {
+  "index": 177,
+  "name": "macau_yellow_02.001",
+  "is_barrier": false
+ },
+ {
+  "index": 178,
+  "name": "macau_windows_75.001",
+  "is_barrier": false
+ },
+ {
+  "index": 179,
+  "name": "macau_windows_74.001",
+  "is_barrier": false
+ },
+ {
+  "index": 180,
+  "name": "macau_windows_73.001",
+  "is_barrier": false
+ },
+ {
+  "index": 181,
+  "name": "macau_windows_11b.001",
+  "is_barrier": false
+ },
+ {
+  "index": 182,
+  "name": "macau_windows_s57.001",
+  "is_barrier": false
+ },
+ {
+  "index": 183,
+  "name": "macau_windows_s61.001",
+  "is_barrier": false
+ },
+ {
+  "index": 184,
+  "name": "macau_windows_08.001",
+  "is_barrier": false
+ },
+ {
+  "index": 185,
+  "name": "macau_windows_04.001",
+  "is_barrier": false
+ },
+ {
+  "index": 186,
+  "name": "macau_windows_78.001",
+  "is_barrier": false
+ },
+ {
+  "index": 187,
+  "name": "macau_windows_77.001",
+  "is_barrier": false
+ },
+ {
+  "index": 188,
+  "name": "macau_windows_48.001",
+  "is_barrier": false
+ },
+ {
+  "index": 189,
+  "name": "wall04.001",
+  "is_barrier": true
+ },
+ {
+  "index": 190,
+  "name": "wall14s.001",
+  "is_barrier": true
+ },
+ {
+  "index": 191,
+  "name": "macau_windows_71.001",
+  "is_barrier": false
+ },
+ {
+  "index": 192,
+  "name": "macau_windows_16.001",
+  "is_barrier": false
+ },
+ {
+  "index": 193,
+  "name": "houses06.001",
+  "is_barrier": false
+ },
+ {
+  "index": 194,
+  "name": "houses05.001",
+  "is_barrier": false
+ },
+ {
+  "index": 195,
+  "name": "houses01.001",
+  "is_barrier": false
+ },
+ {
+  "index": 196,
+  "name": "macau_windows_12b.001",
+  "is_barrier": false
+ },
+ {
+  "index": 197,
+  "name": "material_#12425.001",
+  "is_barrier": false
+ },
+ {
+  "index": 198,
+  "name": "material_#8048.001",
+  "is_barrier": false
+ },
+ {
+  "index": 199,
+  "name": "material_#8418.001",
+  "is_barrier": false
+ },
+ {
+  "index": 200,
+  "name": "macau_casino_03.001",
+  "is_barrier": false
+ },
+ {
+  "index": 201,
+  "name": "macau_windows_s12.001",
+  "is_barrier": false
+ },
+ {
+  "index": 202,
+  "name": "macau_windows_68.001",
+  "is_barrier": false
+ },
+ {
+  "index": 203,
+  "name": "macau_casino_04.001",
+  "is_barrier": false
+ },
+ {
+  "index": 204,
+  "name": "macau_casino_01.001",
+  "is_barrier": false
+ },
+ {
+  "index": 205,
+  "name": "pink_wall_2.001",
+  "is_barrier": true
+ },
+ {
+  "index": 206,
+  "name": "pink_wall.001",
+  "is_barrier": true
+ },
+ {
+  "index": 207,
+  "name": "macau_windows_19a.001",
+  "is_barrier": false
+ },
+ {
+  "index": 208,
+  "name": "macau_windows_19b.001",
+  "is_barrier": false
+ },
+ {
+  "index": 209,
+  "name": "macau_building_uno_01.001",
+  "is_barrier": false
+ },
+ {
+  "index": 210,
+  "name": "macau_windows_51.001",
+  "is_barrier": false
+ },
+ {
+  "index": 211,
+  "name": "macau_windows_37.001",
+  "is_barrier": false
+ },
+ {
+  "index": 212,
+  "name": "macau_windows_35.001",
+  "is_barrier": false
+ },
+ {
+  "index": 213,
+  "name": "macau_windows_s27.001",
+  "is_barrier": false
+ },
+ {
+  "index": 214,
+  "name": "macau_windows_s25.001",
+  "is_barrier": false
+ },
+ {
+  "index": 215,
+  "name": "road_side02.001",
+  "is_barrier": false
+ },
+ {
+  "index": 216,
+  "name": "FBX_MATERIAL.001",
+  "is_barrier": false
+ },
+ {
+  "index": 217,
+  "name": "sc_build_1.001",
+  "is_barrier": false
+ },
+ {
+  "index": 218,
+  "name": "logo_macau_sponsors.001",
+  "is_barrier": false
+ },
+ {
+  "index": 219,
+  "name": "logo_cannon.001",
+  "is_barrier": false
+ },
+ {
+  "index": 220,
+  "name": "logos01.001",
+  "is_barrier": false
+ },
+ {
+  "index": 221,
+  "name": "logo_race_hard.001",
+  "is_barrier": false
+ },
+ {
+  "index": 222,
+  "name": "logoyoko.001",
+  "is_barrier": false
+ },
+ {
+  "index": 223,
+  "name": "sign_chevrolet.001",
+  "is_barrier": false
+ },
+ {
+  "index": 224,
+  "name": "build_1_l2.001",
+  "is_barrier": false
+ },
+ {
+  "index": 225,
+  "name": "signs1.001",
+  "is_barrier": false
+ },
+ {
+  "index": 226,
+  "name": "macau_building_pink_08.001",
+  "is_barrier": false
+ },
+ {
+  "index": 227,
+  "name": "spec_fence.001",
+  "is_barrier": true
+ },
+ {
+  "index": 228,
+  "name": "macau_building_china_01.001",
+  "is_barrier": false
+ },
+ {
+  "index": 229,
+  "name": "fence_10.001",
+  "is_barrier": true
+ },
+ {
+  "index": 230,
+  "name": "flags.001",
+  "is_barrier": false
+ },
+ {
+  "index": 231,
+  "name": "macau_race_post.001",
+  "is_barrier": false
+ },
+ {
+  "index": 232,
+  "name": "material_#9501.001",
+  "is_barrier": false
+ },
+ {
+  "index": 233,
+  "name": "macau_freedom_tile.001",
+  "is_barrier": false
+ },
+ {
+  "index": 234,
+  "name": "wall_27s.001",
+  "is_barrier": true
+ },
+ {
+  "index": 235,
+  "name": "wall_16s.001",
+  "is_barrier": true
+ },
+ {
+  "index": 236,
+  "name": "wall08s.001",
+  "is_barrier": true
+ },
+ {
+  "index": 237,
+  "name": "wall09s.001",
+  "is_barrier": true
+ },
+ {
+  "index": 238,
+  "name": "wall_11s.001",
+  "is_barrier": true
+ },
+ {
+  "index": 239,
+  "name": "wall_12s.001",
+  "is_barrier": true
+ },
+ {
+  "index": 240,
+  "name": "wall10s.001",
+  "is_barrier": true
+ },
+ {
+  "index": 241,
+  "name": "macau_windows_s42.001",
+  "is_barrier": false
+ },
+ {
+  "index": 242,
+  "name": "macau_windows_s41.001",
+  "is_barrier": false
+ },
+ {
+  "index": 243,
+  "name": "macau_windows_s43.001",
+  "is_barrier": false
+ },
+ {
+  "index": 244,
+  "name": "wall_19s.001",
+  "is_barrier": true
+ },
+ {
+  "index": 245,
+  "name": "wall_18s.001",
+  "is_barrier": true
+ },
+ {
+  "index": 246,
+  "name": "wall_17s.001",
+  "is_barrier": true
+ },
+ {
+  "index": 247,
+  "name": "wall_20s.001",
+  "is_barrier": true
+ },
+ {
+  "index": 248,
+  "name": "china_c.001",
+  "is_barrier": false
+ },
+ {
+  "index": 249,
+  "name": "china_a.001",
+  "is_barrier": false
+ },
+ {
+  "index": 250,
+  "name": "china_b.001",
+  "is_barrier": false
+ },
+ {
+  "index": 251,
+  "name": "concrete_05s.001",
+  "is_barrier": false
+ },
+ {
+  "index": 252,
+  "name": "road_surface_asphalt.001",
+  "is_barrier": false
+ },
+ {
+  "index": 253,
+  "name": "road_surface01.001",
+  "is_barrier": false
+ },
+ {
+  "index": 254,
+  "name": "silver_fl.001",
+  "is_barrier": false
+ },
+ {
+  "index": 255,
+  "name": "pitlanelights_fl.001",
+  "is_barrier": false
+ },
+ {
+  "index": 256,
+  "name": "curituba_building_jaggies_01.001",
+  "is_barrier": false
+ },
+ {
+  "index": 257,
+  "name": "curituba_building_graying_02.001",
+  "is_barrier": false
+ },
+ {
+  "index": 258,
+  "name": "curituba_building_graying_0.001",
+  "is_barrier": false
+ },
+ {
+  "index": 259,
+  "name": "curituba_building_concrete_01.001",
+  "is_barrier": false
+ },
+ {
+  "index": 260,
+  "name": "pit_fconcrete_99.001",
+  "is_barrier": false
+ },
+ {
+  "index": 261,
+  "name": "obj_toolbox1.001",
+  "is_barrier": false
+ },
+ {
+  "index": 262,
+  "name": "roadpitin.001",
+  "is_barrier": false
+ },
+ {
+  "index": 263,
+  "name": "pt_map_31.001",
+  "is_barrier": false
+ },
+ {
+  "index": 264,
+  "name": "pt_map_26.001",
+  "is_barrier": false
+ },
+ {
+  "index": 265,
+  "name": "pt_map_27.001",
+  "is_barrier": false
+ },
+ {
+  "index": 266,
+  "name": "pt_map_19.001",
+  "is_barrier": false
+ },
+ {
+  "index": 267,
+  "name": "pt_map_20.001",
+  "is_barrier": false
+ },
+ {
+  "index": 268,
+  "name": "pt_map_21.001",
+  "is_barrier": false
+ },
+ {
+  "index": 269,
+  "name": "pt_map_18.001",
+  "is_barrier": false
+ },
+ {
+  "index": 270,
+  "name": "pt_map_10.001",
+  "is_barrier": false
+ },
+ {
+  "index": 271,
+  "name": "pt_map_9.001",
+  "is_barrier": false
+ },
+ {
+  "index": 272,
+  "name": "pt_map_4.001",
+  "is_barrier": false
+ },
+ {
+  "index": 273,
+  "name": "pt_map_6.001",
+  "is_barrier": false
+ },
+ {
+  "index": 274,
+  "name": "store20.001",
+  "is_barrier": false
+ },
+ {
+  "index": 275,
+  "name": "macau_windows_47.001",
+  "is_barrier": false
+ },
+ {
+  "index": 276,
+  "name": "ped_10.001",
+  "is_barrier": false
+ },
+ {
+  "index": 277,
+  "name": "ped_9.001",
+  "is_barrier": false
+ },
+ {
+  "index": 278,
+  "name": "ped_8.001",
+  "is_barrier": false
+ },
+ {
+  "index": 279,
+  "name": "ped_7.001",
+  "is_barrier": false
+ },
+ {
+  "index": 280,
+  "name": "ped_3.001",
+  "is_barrier": false
+ },
+ {
+  "index": 281,
+  "name": "road_side03.001",
+  "is_barrier": false
+ },
+ {
+  "index": 282,
+  "name": "fix6_build_3.001",
+  "is_barrier": false
+ },
+ {
+  "index": 283,
+  "name": "fix6_build_7.001",
+  "is_barrier": false
+ },
+ {
+  "index": 284,
+  "name": "fix6_build_2.001",
+  "is_barrier": false
+ },
+ {
+  "index": 285,
+  "name": "fix6_build_6.001",
+  "is_barrier": false
+ },
+ {
+  "index": 286,
+  "name": "fix6_build_5.001",
+  "is_barrier": false
+ },
+ {
+  "index": 287,
+  "name": "fix6_build_1.001",
+  "is_barrier": false
+ },
+ {
+  "index": 288,
+  "name": "fix6_build_4.001",
+  "is_barrier": false
+ },
+ {
+  "index": 289,
+  "name": "build_2.001",
+  "is_barrier": false
+ },
+ {
+  "index": 290,
+  "name": "build_10.001",
+  "is_barrier": false
+ },
+ {
+  "index": 291,
+  "name": "build_9.001",
+  "is_barrier": false
+ },
+ {
+  "index": 292,
+  "name": "build_6.001",
+  "is_barrier": false
+ },
+ {
+  "index": 293,
+  "name": "build_3.001",
+  "is_barrier": false
+ },
+ {
+  "index": 294,
+  "name": "build_8.001",
+  "is_barrier": false
+ },
+ {
+  "index": 295,
+  "name": "build_5.001",
+  "is_barrier": false
+ },
+ {
+  "index": 296,
+  "name": "build_7.001",
+  "is_barrier": false
+ },
+ {
+  "index": 297,
+  "name": "build_4.001",
+  "is_barrier": false
+ },
+ {
+  "index": 298,
+  "name": "build_12.001",
+  "is_barrier": false
+ },
+ {
+  "index": 299,
+  "name": "fix5_build_4.001",
+  "is_barrier": false
+ },
+ {
+  "index": 300,
+  "name": "fix5_build_2.001",
+  "is_barrier": false
+ },
+ {
+  "index": 301,
+  "name": "fix5_build_6.001",
+  "is_barrier": false
+ },
+ {
+  "index": 302,
+  "name": "fix5_build_11.001",
+  "is_barrier": false
+ },
+ {
+  "index": 303,
+  "name": "fix5_build_10.001",
+  "is_barrier": false
+ },
+ {
+  "index": 304,
+  "name": "fix5_build_9.001",
+  "is_barrier": false
+ },
+ {
+  "index": 305,
+  "name": "fix5_build_1.001",
+  "is_barrier": false
+ },
+ {
+  "index": 306,
+  "name": "store21.001",
+  "is_barrier": false
+ },
+ {
+  "index": 307,
+  "name": "fix4_fix2_build_4.001",
+  "is_barrier": false
+ },
+ {
+  "index": 308,
+  "name": "fix4_fix2_build_6.001",
+  "is_barrier": false
+ },
+ {
+  "index": 309,
+  "name": "fix4_fix2_build_5.001",
+  "is_barrier": false
+ },
+ {
+  "index": 310,
+  "name": "fix4_fix2_build_1.001",
+  "is_barrier": false
+ },
+ {
+  "index": 311,
+  "name": "fix4_fix2_build_2.001",
+  "is_barrier": false
+ },
+ {
+  "index": 312,
+  "name": "fix3_fix2_build_3.001",
+  "is_barrier": false
+ },
+ {
+  "index": 313,
+  "name": "fix3_fix2_build_6.001",
+  "is_barrier": false
+ },
+ {
+  "index": 314,
+  "name": "fix3_fix2_build_5.001",
+  "is_barrier": false
+ },
+ {
+  "index": 315,
+  "name": "fix3_fix2_build_4.001",
+  "is_barrier": false
+ },
+ {
+  "index": 316,
+  "name": "fix3_fix2_build_10.001",
+  "is_barrier": false
+ },
+ {
+  "index": 317,
+  "name": "fix3_fix2_build_23.001",
+  "is_barrier": false
+ },
+ {
+  "index": 318,
+  "name": "fix3_fix2_build_22.001",
+  "is_barrier": false
+ },
+ {
+  "index": 319,
+  "name": "fix3_fix2_build_1.001",
+  "is_barrier": false
+ },
+ {
+  "index": 320,
+  "name": "fix3_fix2_build_21.001",
+  "is_barrier": false
+ },
+ {
+  "index": 321,
+  "name": "fix3_fix2_build_20.001",
+  "is_barrier": false
+ },
+ {
+  "index": 322,
+  "name": "fix3_fix2_build_17.001",
+  "is_barrier": false
+ },
+ {
+  "index": 323,
+  "name": "fix3_fix2_build_19.001",
+  "is_barrier": false
+ },
+ {
+  "index": 324,
+  "name": "fix3_fix2_build_18.001",
+  "is_barrier": false
+ },
+ {
+  "index": 325,
+  "name": "fix3_fix2_build_7.001",
+  "is_barrier": false
+ },
+ {
+  "index": 326,
+  "name": "fix3_fix2_build_8.001",
+  "is_barrier": false
+ },
+ {
+  "index": 327,
+  "name": "fix3_fix2_build_16.001",
+  "is_barrier": false
+ },
+ {
+  "index": 328,
+  "name": "fix3_fix2_build_14.001",
+  "is_barrier": false
+ },
+ {
+  "index": 329,
+  "name": "fix3_fix2_build_15.001",
+  "is_barrier": false
+ },
+ {
+  "index": 330,
+  "name": "fix3_fix2_build_11.001",
+  "is_barrier": false
+ },
+ {
+  "index": 331,
+  "name": "fix3_fix2_build_13.001",
+  "is_barrier": false
+ },
+ {
+  "index": 332,
+  "name": "fix3_fix2_build_12.001",
+  "is_barrier": false
+ },
+ {
+  "index": 333,
+  "name": "fix8_build_4.001",
+  "is_barrier": false
+ },
+ {
+  "index": 334,
+  "name": "fix19_build_1.001",
+  "is_barrier": false
+ },
+ {
+  "index": 335,
+  "name": "fix19_build_5.001",
+  "is_barrier": false
+ },
+ {
+  "index": 336,
+  "name": "fix19_build_2.001",
+  "is_barrier": false
+ },
+ {
+  "index": 337,
+  "name": "fix13_build_3.001",
+  "is_barrier": false
+ },
+ {
+  "index": 338,
+  "name": "fix13_build_2.001",
+  "is_barrier": false
+ },
+ {
+  "index": 339,
+  "name": "fix16_build_1.001",
+  "is_barrier": false
+ },
+ {
+  "index": 340,
+  "name": "fix11_build_2.001",
+  "is_barrier": false
+ },
+ {
+  "index": 341,
+  "name": "fix11_build_3.001",
+  "is_barrier": false
+ },
+ {
+  "index": 342,
+  "name": "fix11_build_14.001",
+  "is_barrier": false
+ },
+ {
+  "index": 343,
+  "name": "fix11_build_4.001",
+  "is_barrier": false
+ },
+ {
+  "index": 344,
+  "name": "fix11_build_15.001",
+  "is_barrier": false
+ },
+ {
+  "index": 345,
+  "name": "fix11_build_1.001",
+  "is_barrier": false
+ },
+ {
+  "index": 346,
+  "name": "fix11_build_10.001",
+  "is_barrier": false
+ },
+ {
+  "index": 347,
+  "name": "fix11_build_9.001",
+  "is_barrier": false
+ },
+ {
+  "index": 348,
+  "name": "fix11_build_12.001",
+  "is_barrier": false
+ },
+ {
+  "index": 349,
+  "name": "fix11_build_13.001",
+  "is_barrier": false
+ },
+ {
+  "index": 350,
+  "name": "fix11_build_8.001",
+  "is_barrier": false
+ },
+ {
+  "index": 351,
+  "name": "fix15_build_6.001",
+  "is_barrier": false
+ },
+ {
+  "index": 352,
+  "name": "fix15_build_5.001",
+  "is_barrier": false
+ },
+ {
+  "index": 353,
+  "name": "fix15_build_4.001",
+  "is_barrier": false
+ },
+ {
+  "index": 354,
+  "name": "fix15_build_2.001",
+  "is_barrier": false
+ },
+ {
+  "index": 355,
+  "name": "fix17_build_1.001",
+  "is_barrier": false
+ },
+ {
+  "index": 356,
+  "name": "fix17_build_2.001",
+  "is_barrier": false
+ },
+ {
+  "index": 357,
+  "name": "fix9_build_4.001",
+  "is_barrier": false
+ },
+ {
+  "index": 358,
+  "name": "fix9_build_5.001",
+  "is_barrier": false
+ },
+ {
+  "index": 359,
+  "name": "fix9_build_1.001",
+  "is_barrier": false
+ },
+ {
+  "index": 360,
+  "name": "fix9_build_3.001",
+  "is_barrier": false
+ },
+ {
+  "index": 361,
+  "name": "fix9_build_2.001",
+  "is_barrier": false
+ },
+ {
+  "index": 362,
+  "name": "fix7_build_2.001",
+  "is_barrier": false
+ },
+ {
+  "index": 363,
+  "name": "fix7_build_1.001",
+  "is_barrier": false
+ },
+ {
+  "index": 364,
+  "name": "fix18_build_5.001",
+  "is_barrier": false
+ },
+ {
+  "index": 365,
+  "name": "fix18_build_4.001",
+  "is_barrier": false
+ },
+ {
+  "index": 366,
+  "name": "fix18_build_1.001",
+  "is_barrier": false
+ },
+ {
+  "index": 367,
+  "name": "fix18_build_2.001",
+  "is_barrier": false
+ },
+ {
+  "index": 368,
+  "name": "fix10_build_2.001",
+  "is_barrier": false
+ },
+ {
+  "index": 369,
+  "name": "fix10_build_38.001",
+  "is_barrier": false
+ },
+ {
+  "index": 370,
+  "name": "fix10_build_11.001",
+  "is_barrier": false
+ },
+ {
+  "index": 371,
+  "name": "fix10_build_9.001",
+  "is_barrier": false
+ },
+ {
+  "index": 372,
+  "name": "fix10_build_35.001",
+  "is_barrier": false
+ },
+ {
+  "index": 373,
+  "name": "fix10_build_37.001",
+  "is_barrier": false
+ },
+ {
+  "index": 374,
+  "name": "fix10_build_24.001",
+  "is_barrier": false
+ },
+ {
+  "index": 375,
+  "name": "fix10_build_23.001",
+  "is_barrier": false
+ },
+ {
+  "index": 376,
+  "name": "fix10_build_22.001",
+  "is_barrier": false
+ },
+ {
+  "index": 377,
+  "name": "fix10_build_21.001",
+  "is_barrier": false
+ },
+ {
+  "index": 378,
+  "name": "fix10_build_17.001",
+  "is_barrier": false
+ },
+ {
+  "index": 379,
+  "name": "fix10_build_15.001",
+  "is_barrier": false
+ },
+ {
+  "index": 380,
+  "name": "fix10_build_1.001",
+  "is_barrier": false
+ },
+ {
+  "index": 381,
+  "name": "fix10_build_19.001",
+  "is_barrier": false
+ },
+ {
+  "index": 382,
+  "name": "fix10_build_14.001",
+  "is_barrier": false
+ },
+ {
+  "index": 383,
+  "name": "fix10_build_16.001",
+  "is_barrier": false
+ },
+ {
+  "index": 384,
+  "name": "fix10_build_5.001",
+  "is_barrier": false
+ },
+ {
+  "index": 385,
+  "name": "fix10_build_30.001",
+  "is_barrier": false
+ },
+ {
+  "index": 386,
+  "name": "fix10_build_31.001",
+  "is_barrier": false
+ },
+ {
+  "index": 387,
+  "name": "fix10_build_3.001",
+  "is_barrier": false
+ },
+ {
+  "index": 388,
+  "name": "macau_srair.001",
+  "is_barrier": false
+ },
+ {
+  "index": 389,
+  "name": "macau_gold_stat.001",
+  "is_barrier": false
+ },
+ {
+  "index": 390,
+  "name": "macau_chrome.001",
+  "is_barrier": false
+ },
+ {
+  "index": 391,
+  "name": "macau_marble.001",
+  "is_barrier": false
+ },
+ {
+  "index": 392,
+  "name": "wind_s25.001",
+  "is_barrier": false
+ },
+ {
+  "index": 393,
+  "name": "wall24s.001",
+  "is_barrier": true
+ },
+ {
+  "index": 394,
+  "name": "macau_windows_30.001",
+  "is_barrier": false
+ },
+ {
+  "index": 395,
+  "name": "macau_olympic.001",
+  "is_barrier": false
+ },
+ {
+  "index": 396,
+  "name": "fence_old.001",
+  "is_barrier": true
+ },
+ {
+  "index": 397,
+  "name": "macau_building_hp_06c.001",
+  "is_barrier": false
+ },
+ {
+  "index": 398,
+  "name": "macau_building_hp_06d.001",
+  "is_barrier": false
+ },
+ {
+  "index": 399,
+  "name": "macau_building_hp_06a.001",
+  "is_barrier": false
+ },
+ {
+  "index": 400,
+  "name": "macau_building_hp_06b.001",
+  "is_barrier": false
+ },
+ {
+  "index": 401,
+  "name": "wind32.001",
+  "is_barrier": false
+ },
+ {
+  "index": 402,
+  "name": "wind61.001",
+  "is_barrier": false
+ },
+ {
+  "index": 403,
+  "name": "wall21s.001",
+  "is_barrier": true
+ },
+ {
+  "index": 404,
+  "name": "macau_windows_s21.001",
+  "is_barrier": false
+ },
+ {
+  "index": 405,
+  "name": "casino01b.001",
+  "is_barrier": false
+ },
+ {
+  "index": 406,
+  "name": "macau_windows_s52.001",
+  "is_barrier": false
+ },
+ {
+  "index": 407,
+  "name": "wall22s.001",
+  "is_barrier": true
+ },
+ {
+  "index": 408,
+  "name": "macau_windows_s55.001",
+  "is_barrier": false
+ },
+ {
+  "index": 409,
+  "name": "fence02.001",
+  "is_barrier": true
+ },
+ {
+  "index": 410,
+  "name": "store03.001",
+  "is_barrier": false
+ },
+ {
+  "index": 411,
+  "name": "sign_s02.001",
+  "is_barrier": false
+ },
+ {
+  "index": 412,
+  "name": "sign_s01.001",
+  "is_barrier": false
+ },
+ {
+  "index": 413,
+  "name": "concrete_01.001",
+  "is_barrier": false
+ },
+ {
+  "index": 414,
+  "name": "store_19.001",
+  "is_barrier": false
+ },
+ {
+  "index": 415,
+  "name": "casino11.001",
+  "is_barrier": false
+ },
+ {
+  "index": 416,
+  "name": "wall27s.001",
+  "is_barrier": true
+ },
+ {
+  "index": 417,
+  "name": "macau_windows_s72.001",
+  "is_barrier": false
+ },
+ {
+  "index": 418,
+  "name": "macau_windows_s73.001",
+  "is_barrier": false
+ },
+ {
+  "index": 419,
+  "name": "hp04b.001",
+  "is_barrier": false
+ },
+ {
+  "index": 420,
+  "name": "macau_windows_s77.001",
+  "is_barrier": false
+ },
+ {
+  "index": 421,
+  "name": "macau_windows_s75.001",
+  "is_barrier": false
+ },
+ {
+  "index": 422,
+  "name": "wall26s.001",
+  "is_barrier": true
+ },
+ {
+  "index": 423,
+  "name": "wall25s.001",
+  "is_barrier": true
+ },
+ {
+  "index": 424,
+  "name": "macau_windows_s49.001",
+  "is_barrier": false
+ },
+ {
+  "index": 425,
+  "name": "macau_windows_s54.001",
+  "is_barrier": false
+ },
+ {
+  "index": 426,
+  "name": "macau_windows_s09.001",
+  "is_barrier": false
+ },
+ {
+  "index": 427,
+  "name": "macau_windows_s10.001",
+  "is_barrier": false
+ },
+ {
+  "index": 428,
+  "name": "macau_windows_s08.001",
+  "is_barrier": false
+ },
+ {
+  "index": 429,
+  "name": "concrete_ss01.001",
+  "is_barrier": false
+ },
+ {
+  "index": 430,
+  "name": "wall09.001",
+  "is_barrier": true
+ },
+ {
+  "index": 431,
+  "name": "store02.001",
+  "is_barrier": false
+ },
+ {
+  "index": 432,
+  "name": "macau_windows_s07.001",
+  "is_barrier": false
+ },
+ {
+  "index": 433,
+  "name": "store_05.001",
+  "is_barrier": false
+ },
+ {
+  "index": 434,
+  "name": "macau_windows_s11.001",
+  "is_barrier": false
+ },
+ {
+  "index": 435,
+  "name": "macau_windows_s51.001",
+  "is_barrier": false
+ },
+ {
+  "index": 436,
+  "name": "macau_windows_14.001",
+  "is_barrier": false
+ },
+ {
+  "index": 437,
+  "name": "store_07.001",
+  "is_barrier": false
+ },
+ {
+  "index": 438,
+  "name": "macau_windows_06.001",
+  "is_barrier": false
+ },
+ {
+  "index": 439,
+  "name": "concrete_s01.001",
+  "is_barrier": false
+ },
+ {
+  "index": 440,
+  "name": "macau_windows_17.001",
+  "is_barrier": false
+ },
+ {
+  "index": 441,
+  "name": "macau_windows_18d.001",
+  "is_barrier": false
+ },
+ {
+  "index": 442,
+  "name": "store04.001",
+  "is_barrier": false
+ },
+ {
+  "index": 443,
+  "name": "macau_windows_s45.001",
+  "is_barrier": false
+ },
+ {
+  "index": 444,
+  "name": "fence_06c.001",
+  "is_barrier": true
+ },
+ {
+  "index": 445,
+  "name": "wall_02.001",
+  "is_barrier": true
+ },
+ {
+  "index": 446,
+  "name": "macau_windows_s48.001",
+  "is_barrier": false
+ },
+ {
+  "index": 447,
+  "name": "hp_s01.001",
+  "is_barrier": false
+ },
+ {
+  "index": 448,
+  "name": "macau_windows_s50.001",
+  "is_barrier": false
+ },
+ {
+  "index": 449,
+  "name": "macau_bauwall_01s.001",
+  "is_barrier": true
+ },
+ {
+  "index": 450,
+  "name": "macau_windows_s53.001",
+  "is_barrier": false
+ },
+ {
+  "index": 451,
+  "name": "macau_store_07.001",
+  "is_barrier": false
+ },
+ {
+  "index": 452,
+  "name": "macau_casino_1b.001",
+  "is_barrier": false
+ },
+ {
+  "index": 453,
+  "name": "macau_casino_1a.001",
+  "is_barrier": false
+ },
+ {
+  "index": 454,
+  "name": "macau_casino_1c.001",
+  "is_barrier": false
+ },
+ {
+  "index": 455,
+  "name": "macau_high_07.001",
+  "is_barrier": false
+ },
+ {
+  "index": 456,
+  "name": "macau_high_08.001",
+  "is_barrier": false
+ },
+ {
+  "index": 457,
+  "name": "macau_high_06.001",
+  "is_barrier": false
+ },
+ {
+  "index": 458,
+  "name": "macau_high_09.001",
+  "is_barrier": false
+ },
+ {
+  "index": 459,
+  "name": "macau_high_04.001",
+  "is_barrier": false
+ },
+ {
+  "index": 460,
+  "name": "macau_high_11.001",
+  "is_barrier": false
+ },
+ {
+  "index": 461,
+  "name": "macau_high_05.001",
+  "is_barrier": false
+ },
+ {
+  "index": 462,
+  "name": "macau_windows_67.001",
+  "is_barrier": false
+ },
+ {
+  "index": 463,
+  "name": "macau_windows_66.001",
+  "is_barrier": false
+ },
+ {
+  "index": 464,
+  "name": "macau_windows_65.001",
+  "is_barrier": false
+ },
+ {
+  "index": 465,
+  "name": "macau_column_01.001",
+  "is_barrier": false
+ },
+ {
+  "index": 466,
+  "name": "macau_bridge.001",
+  "is_barrier": false
+ },
+ {
+  "index": 467,
+  "name": "macau_casino_09.001",
+  "is_barrier": false
+ },
+ {
+  "index": 468,
+  "name": "macau_casino_12.001",
+  "is_barrier": false
+ },
+ {
+  "index": 469,
+  "name": "macau_casino_13.001",
+  "is_barrier": false
+ },
+ {
+  "index": 470,
+  "name": "hp04a.001",
+  "is_barrier": false
+ },
+ {
+  "index": 471,
+  "name": "concrete_s04.001",
+  "is_barrier": false
+ },
+ {
+  "index": 472,
+  "name": "macau_high_21.001",
+  "is_barrier": false
+ },
+ {
+  "index": 473,
+  "name": "wall_01.001",
+  "is_barrier": true
+ },
+ {
+  "index": 474,
+  "name": "wall_01s.001",
+  "is_barrier": true
+ },
+ {
+  "index": 475,
+  "name": "pink_wall_5.001",
+  "is_barrier": true
+ },
+ {
+  "index": 476,
+  "name": "macau_gate01.001",
+  "is_barrier": false
+ },
+ {
+  "index": 477,
+  "name": "macau_casino_2d.001",
+  "is_barrier": false
+ },
+ {
+  "index": 478,
+  "name": "macau_casino_3.001",
+  "is_barrier": false
+ },
+ {
+  "index": 479,
+  "name": "macau_casino_2b.001",
+  "is_barrier": false
+ },
+ {
+  "index": 480,
+  "name": "macau_windows_s04.001",
+  "is_barrier": false
+ },
+ {
+  "index": 481,
+  "name": "macau_windows_s06.001",
+  "is_barrier": false
+ },
+ {
+  "index": 482,
+  "name": "macau_windows_s05.001",
+  "is_barrier": false
+ },
+ {
+  "index": 483,
+  "name": "macau_windows_s17.001",
+  "is_barrier": false
+ },
+ {
+  "index": 484,
+  "name": "macau_windows_s15.001",
+  "is_barrier": false
+ },
+ {
+  "index": 485,
+  "name": "macau_windows_s16.001",
+  "is_barrier": false
+ },
+ {
+  "index": 486,
+  "name": "macau_windows_s13.001",
+  "is_barrier": false
+ },
+ {
+  "index": 487,
+  "name": "macau_windows_s14.001",
+  "is_barrier": false
+ },
+ {
+  "index": 488,
+  "name": "door_garage.001",
+  "is_barrier": false
+ },
+ {
+  "index": 489,
+  "name": "macau_hospital_02.001",
+  "is_barrier": false
+ },
+ {
+  "index": 490,
+  "name": "macau_windows_18b.001",
+  "is_barrier": false
+ },
+ {
+  "index": 491,
+  "name": "fence_s01road.001",
+  "is_barrier": true
+ },
+ {
+  "index": 492,
+  "name": "macau_windows_s81.001",
+  "is_barrier": false
+ },
+ {
+  "index": 493,
+  "name": "macau_windows_s80.001",
+  "is_barrier": false
+ },
+ {
+  "index": 494,
+  "name": "macau_hospital_03.001",
+  "is_barrier": false
+ },
+ {
+  "index": 495,
+  "name": "macau_windows_53.001",
+  "is_barrier": false
+ },
+ {
+  "index": 496,
+  "name": "macau_windows_s70.001",
+  "is_barrier": false
+ },
+ {
+  "index": 497,
+  "name": "macau_windows_s68.001",
+  "is_barrier": false
+ },
+ {
+  "index": 498,
+  "name": "macau_windows_s69.001",
+  "is_barrier": false
+ },
+ {
+  "index": 499,
+  "name": "macau_windows_s67.001",
+  "is_barrier": false
+ },
+ {
+  "index": 500,
+  "name": "macau_windows_s03.001",
+  "is_barrier": false
+ },
+ {
+  "index": 501,
+  "name": "wall_04.001",
+  "is_barrier": true
+ },
+ {
+  "index": 502,
+  "name": "macau_windows_s62.001",
+  "is_barrier": false
+ },
+ {
+  "index": 503,
+  "name": "macau_windows_s63.001",
+  "is_barrier": false
+ },
+ {
+  "index": 504,
+  "name": "macau_windows_s66.001",
+  "is_barrier": false
+ },
+ {
+  "index": 505,
+  "name": "macau_store_05.001",
+  "is_barrier": false
+ },
+ {
+  "index": 506,
+  "name": "macau_windows_18a.001",
+  "is_barrier": false
+ },
+ {
+  "index": 507,
+  "name": "macau_windows_15.001",
+  "is_barrier": false
+ },
+ {
+  "index": 508,
+  "name": "mus01.001",
+  "is_barrier": false
+ },
+ {
+  "index": 509,
+  "name": "macau_building_bridge_01.001",
+  "is_barrier": false
+ },
+ {
+  "index": 510,
+  "name": "hp_05b.001",
+  "is_barrier": false
+ },
+ {
+  "index": 511,
+  "name": "macau_1floor_s1.001",
+  "is_barrier": false
+ },
+ {
+  "index": 512,
+  "name": "sign_s04.001",
+  "is_barrier": false
+ },
+ {
+  "index": 513,
+  "name": "macau_building_cond_s01.001",
+  "is_barrier": false
+ },
+ {
+  "index": 514,
+  "name": "concrete_s03.001",
+  "is_barrier": false
+ },
+ {
+  "index": 515,
+  "name": "macau_windows_s26.001",
+  "is_barrier": false
+ },
+ {
+  "index": 516,
+  "name": "macau_casino_3c.001",
+  "is_barrier": false
+ },
+ {
+  "index": 517,
+  "name": "sign_s03.001",
+  "is_barrier": false
+ },
+ {
+  "index": 518,
+  "name": "material_#13758.001",
+  "is_barrier": false
+ },
+ {
+  "index": 519,
+  "name": "wall_07.001",
+  "is_barrier": true
+ },
+ {
+  "index": 520,
+  "name": "macau_store_08.001",
+  "is_barrier": false
+ },
+ {
+  "index": 521,
+  "name": "material_#13757.001",
+  "is_barrier": false
+ },
+ {
+  "index": 522,
+  "name": "macau_store_15.001",
+  "is_barrier": false
+ },
+ {
+  "index": 523,
+  "name": "store_09.001",
+  "is_barrier": false
+ },
+ {
+  "index": 524,
+  "name": "macau_windows_33.001",
+  "is_barrier": false
+ },
+ {
+  "index": 525,
+  "name": "wall06.001",
+  "is_barrier": true
+ },
+ {
+  "index": 526,
+  "name": "macau_build_tech_01.001",
+  "is_barrier": false
+ },
+ {
+  "index": 527,
+  "name": "macau_building_china_d.001",
+  "is_barrier": false
+ },
+ {
+  "index": 528,
+  "name": "pd_concrete_02.001",
+  "is_barrier": false
+ },
+ {
+  "index": 529,
+  "name": "pd_concrete_03.001",
+  "is_barrier": false
+ },
+ {
+  "index": 530,
+  "name": "macau_door_01.001",
+  "is_barrier": false
+ },
+ {
+  "index": 531,
+  "name": "wall_03.001",
+  "is_barrier": true
+ },
+ {
+  "index": 532,
+  "name": "macau_yellow_05.001",
+  "is_barrier": false
+ },
+ {
+  "index": 533,
+  "name": "macau_yellow_04.001",
+  "is_barrier": false
+ },
+ {
+  "index": 534,
+  "name": "macau_yellow_03.001",
+  "is_barrier": false
+ },
+ {
+  "index": 535,
+  "name": "store16.001",
+  "is_barrier": false
+ },
+ {
+  "index": 536,
+  "name": "sign_s00.001",
+  "is_barrier": false
+ },
+ {
+  "index": 537,
+  "name": "macau_windows_40.001",
+  "is_barrier": false
+ },
+ {
+  "index": 538,
+  "name": "macau_build_03_v.001",
+  "is_barrier": false
+ },
+ {
+  "index": 539,
+  "name": "macau_build_01_v.001",
+  "is_barrier": false
+ },
+ {
+  "index": 540,
+  "name": "sign_s09.001",
+  "is_barrier": false
+ },
+ {
+  "index": 541,
+  "name": "macau_windows_70.001",
+  "is_barrier": false
+ },
+ {
+  "index": 542,
+  "name": "macau_windows_62.001",
+  "is_barrier": false
+ },
+ {
+  "index": 543,
+  "name": "hp07b.001",
+  "is_barrier": false
+ },
+ {
+  "index": 544,
+  "name": "macau_building_hp_04a.001",
+  "is_barrier": false
+ },
+ {
+  "index": 545,
+  "name": "macau_windows_59.001",
+  "is_barrier": false
+ },
+ {
+  "index": 546,
+  "name": "sign_s07.001",
+  "is_barrier": false
+ },
+ {
+  "index": 547,
+  "name": "macau_windows_57.001",
+  "is_barrier": false
+ },
+ {
+  "index": 548,
+  "name": "macau_windows_55.001",
+  "is_barrier": false
+ },
+ {
+  "index": 549,
+  "name": "sign_s06b..001",
+  "is_barrier": false
+ },
+ {
+  "index": 550,
+  "name": "macau_windows_07.001",
+  "is_barrier": false
+ },
+ {
+  "index": 551,
+  "name": "macau_windows_60.001",
+  "is_barrier": false
+ },
+ {
+  "index": 552,
+  "name": "macau_windows_41.001",
+  "is_barrier": false
+ },
+ {
+  "index": 553,
+  "name": "macau_old_house.001",
+  "is_barrier": false
+ },
+ {
+  "index": 554,
+  "name": "macau_windows_s58.001",
+  "is_barrier": false
+ },
+ {
+  "index": 555,
+  "name": "macau_windows_s56.001",
+  "is_barrier": false
+ },
+ {
+  "index": 556,
+  "name": "orange_wall01.001",
+  "is_barrier": true
+ },
+ {
+  "index": 557,
+  "name": "macau_windows_s29b.001",
+  "is_barrier": false
+ },
+ {
+  "index": 558,
+  "name": "wall_23s.001",
+  "is_barrier": true
+ },
+ {
+  "index": 559,
+  "name": "macau_windows_13b_.001",
+  "is_barrier": false
+ },
+ {
+  "index": 560,
+  "name": "macau_windows_s59.001",
+  "is_barrier": false
+ },
+ {
+  "index": 561,
+  "name": "macau_windows_22.001",
+  "is_barrier": false
+ },
+ {
+  "index": 562,
+  "name": "dirt01.001",
+  "is_barrier": false
+ },
+ {
+  "index": 563,
+  "name": "wall02.001",
+  "is_barrier": true
+ },
+ {
+  "index": 564,
+  "name": "dock01.001",
+  "is_barrier": false
+ },
+ {
+  "index": 565,
+  "name": "macau_windows_64.001",
+  "is_barrier": false
+ },
+ {
+  "index": 566,
+  "name": "macau_windows_09.001",
+  "is_barrier": false
+ },
+ {
+  "index": 567,
+  "name": "macau_windows_10.001",
+  "is_barrier": false
+ },
+ {
+  "index": 568,
+  "name": "fence_06b.001",
+  "is_barrier": true
+ },
+ {
+  "index": 569,
+  "name": "stad_02.001",
+  "is_barrier": false
+ },
+ {
+  "index": 570,
+  "name": "stad_01.001",
+  "is_barrier": false
+ },
+ {
+  "index": 571,
+  "name": "stad_03.001",
+  "is_barrier": false
+ },
+ {
+  "index": 572,
+  "name": "wall15s.001",
+  "is_barrier": true
+ },
+ {
+  "index": 573,
+  "name": "macau_windows_s35.001",
+  "is_barrier": false
+ },
+ {
+  "index": 574,
+  "name": "macau_windows_s39.001",
+  "is_barrier": false
+ },
+ {
+  "index": 575,
+  "name": "macau_windows_s34.001",
+  "is_barrier": false
+ },
+ {
+  "index": 576,
+  "name": "macau_windows_s38.001",
+  "is_barrier": false
+ },
+ {
+  "index": 577,
+  "name": "macau_windows_s40.001",
+  "is_barrier": false
+ },
+ {
+  "index": 578,
+  "name": "hp01s.001",
+  "is_barrier": false
+ },
+ {
+  "index": 579,
+  "name": "macau_windows_s36.001",
+  "is_barrier": false
+ },
+ {
+  "index": 580,
+  "name": "store_22.001",
+  "is_barrier": false
+ },
+ {
+  "index": 581,
+  "name": "macau_windows_13b.001",
+  "is_barrier": false
+ },
+ {
+  "index": 582,
+  "name": "w17.001",
+  "is_barrier": false
+ },
+ {
+  "index": 583,
+  "name": "fence05b.001",
+  "is_barrier": true
+ },
+ {
+  "index": 584,
+  "name": "oldhouse2.001",
+  "is_barrier": false
+ },
+ {
+  "index": 585,
+  "name": "w79.001",
+  "is_barrier": false
+ },
+ {
+  "index": 586,
+  "name": "high08.001",
+  "is_barrier": false
+ },
+ {
+  "index": 587,
+  "name": "sign_s05.001",
+  "is_barrier": false
+ },
+ {
+  "index": 588,
+  "name": "macau1floor.001",
+  "is_barrier": false
+ },
+ {
+  "index": 589,
+  "name": "wall13.001",
+  "is_barrier": true
+ },
+ {
+  "index": 590,
+  "name": "wall12.001",
+  "is_barrier": true
+ },
+ {
+  "index": 591,
+  "name": "houses01fence3.001",
+  "is_barrier": true
+ },
+ {
+  "index": 592,
+  "name": "houses03wall.001",
+  "is_barrier": true
+ },
+ {
+  "index": 593,
+  "name": "houses01wall.001",
+  "is_barrier": true
+ },
+ {
+  "index": 594,
+  "name": "houses03.001",
+  "is_barrier": false
+ },
+ {
+  "index": 595,
+  "name": "casino1c.001",
+  "is_barrier": false
+ },
+ {
+  "index": 596,
+  "name": "macau_store_19.001",
+  "is_barrier": false
+ },
+ {
+  "index": 597,
+  "name": "macau_store_17.001",
+  "is_barrier": false
+ },
+ {
+  "index": 598,
+  "name": "macau_store_18.001",
+  "is_barrier": false
+ },
+ {
+  "index": 599,
+  "name": "macau_windows_44.001",
+  "is_barrier": false
+ },
+ {
+  "index": 600,
+  "name": "macau_windows_42.001",
+  "is_barrier": false
+ },
+ {
+  "index": 601,
+  "name": "wall_10.001",
+  "is_barrier": true
+ },
+ {
+  "index": 602,
+  "name": "material_#8057.001",
+  "is_barrier": false
+ },
+ {
+  "index": 603,
+  "name": "material_#8058.001",
+  "is_barrier": false
+ },
+ {
+  "index": 604,
+  "name": "material_#8059.001",
+  "is_barrier": false
+ },
+ {
+  "index": 605,
+  "name": "material_#8055.001",
+  "is_barrier": false
+ },
+ {
+  "index": 606,
+  "name": "material_#8420.001",
+  "is_barrier": false
+ },
+ {
+  "index": 607,
+  "name": "material_#8406.001",
+  "is_barrier": false
+ },
+ {
+  "index": 608,
+  "name": "material_#8403.001",
+  "is_barrier": false
+ },
+ {
+  "index": 609,
+  "name": "material_#9587.001",
+  "is_barrier": false
+ },
+ {
+  "index": 610,
+  "name": "material_#9476.001",
+  "is_barrier": false
+ },
+ {
+  "index": 611,
+  "name": "material_#9541.001",
+  "is_barrier": false
+ },
+ {
+  "index": 612,
+  "name": "material_#9537.001",
+  "is_barrier": false
+ },
+ {
+  "index": 613,
+  "name": "wall_03s.001",
+  "is_barrier": true
+ },
+ {
+  "index": 614,
+  "name": "wall_06s.001",
+  "is_barrier": true
+ },
+ {
+  "index": 615,
+  "name": "wall_02s.001",
+  "is_barrier": true
+ },
+ {
+  "index": 616,
+  "name": "wall_04s.001",
+  "is_barrier": true
+ },
+ {
+  "index": 617,
+  "name": "wall_07s.001",
+  "is_barrier": true
+ },
+ {
+  "index": 618,
+  "name": "wall_05s.001",
+  "is_barrier": true
+ },
+ {
+  "index": 619,
+  "name": "material_#8469.001",
+  "is_barrier": false
+ },
+ {
+  "index": 620,
+  "name": "tube.001",
+  "is_barrier": false
+ },
+ {
+  "index": 621,
+  "name": "material_#355.001",
+  "is_barrier": false
+ },
+ {
+  "index": 622,
+  "name": "macau_flover_concrete_01_v.001",
+  "is_barrier": false
+ },
+ {
+  "index": 623,
+  "name": "macau_land_06.001",
+  "is_barrier": false
+ },
+ {
+  "index": 624,
+  "name": "macau_land_05.001",
+  "is_barrier": false
+ },
+ {
+  "index": 625,
+  "name": "macau_land_04.001",
+  "is_barrier": false
+ },
+ {
+  "index": 626,
+  "name": "macau_land_02.001",
+  "is_barrier": false
+ },
+ {
+  "index": 627,
+  "name": "macau_land_01.001",
+  "is_barrier": false
+ },
+ {
+  "index": 628,
+  "name": "macau_land_03.001",
+  "is_barrier": false
+ },
+ {
+  "index": 629,
+  "name": "macau_building_china_colons.001",
+  "is_barrier": false
+ },
+ {
+  "index": 630,
+  "name": "macau_mount_01b.001",
+  "is_barrier": false
+ },
+ {
+  "index": 631,
+  "name": "macau_mount_01.001",
+  "is_barrier": false
+ },
+ {
+  "index": 632,
+  "name": "macau_castle_door.001",
+  "is_barrier": false
+ },
+ {
+  "index": 633,
+  "name": "macau_castle_tower.001",
+  "is_barrier": false
+ },
+ {
+  "index": 634,
+  "name": "macau_castle_wall.001",
+  "is_barrier": true
+ },
+ {
+  "index": 635,
+  "name": "fence08v.001",
+  "is_barrier": true
+ },
+ {
+  "index": 636,
+  "name": "pub_08.001",
+  "is_barrier": false
+ },
+ {
+  "index": 637,
+  "name": "truck_chevrolet.001",
+  "is_barrier": false
+ },
+ {
+  "index": 638,
+  "name": "blueglass.001",
+  "is_barrier": false
+ },
+ {
+  "index": 639,
+  "name": "truck_alfa.001",
+  "is_barrier": false
+ },
+ {
+  "index": 640,
+  "name": "pt_map_29.001",
+  "is_barrier": false
+ },
+ {
+  "index": 641,
+  "name": "macau_windows_61.001",
+  "is_barrier": false
+ },
+ {
+  "index": 642,
+  "name": "NEW_ADS_01.001",
+  "is_barrier": false
+ },
+ {
+  "index": 643,
+  "name": "56A_BASE_MAT.001",
+  "is_barrier": false
+ },
+ {
+  "index": 644,
+  "name": "c1_vehicle6.001",
+  "is_barrier": false
+ },
+ {
+  "index": 645,
+  "name": "c1_vehicle5.001",
+  "is_barrier": false
+ },
+ {
+  "index": 646,
+  "name": "c1_vehicle4.001",
+  "is_barrier": false
+ },
+ {
+  "index": 647,
+  "name": "c1_vehicle3.001",
+  "is_barrier": false
+ },
+ {
+  "index": 648,
+  "name": "c1_vehicle2.001",
+  "is_barrier": false
+ },
+ {
+  "index": 649,
+  "name": "c1_vehicle1.001",
+  "is_barrier": false
+ },
+ {
+  "index": 650,
+  "name": "c5_vehicle_2.001",
+  "is_barrier": false
+ },
+ {
+  "index": 651,
+  "name": "c5_vehicle_4.001",
+  "is_barrier": false
+ },
+ {
+  "index": 652,
+  "name": "mac_build_conc.001",
+  "is_barrier": false
+ },
+ {
+  "index": 653,
+  "name": "road_asphalt_01b.001",
+  "is_barrier": false
+ },
+ {
+  "index": 654,
+  "name": "road_asphalt_01_io.001",
+  "is_barrier": false
+ },
+ {
+  "index": 655,
+  "name": "road_asphalt_06.001",
+  "is_barrier": false
+ },
+ {
+  "index": 656,
+  "name": "road_asphalt_05.001",
+  "is_barrier": false
+ },
+ {
+  "index": 657,
+  "name": "road_asphalt_04.001",
+  "is_barrier": false
+ },
+ {
+  "index": 658,
+  "name": "road_asphalt_03b.001",
+  "is_barrier": false
+ },
+ {
+  "index": 659,
+  "name": "ra_2.001",
+  "is_barrier": false
+ },
+ {
+  "index": 660,
+  "name": "ra_3.001",
+  "is_barrier": false
+ },
+ {
+  "index": 661,
+  "name": "ra_1.001",
+  "is_barrier": false
+ },
+ {
+  "index": 662,
+  "name": "road_asphalt_02b.001",
+  "is_barrier": false
+ },
+ {
+  "index": 663,
+  "name": "road_asphalt_02.001",
+  "is_barrier": false
+ },
+ {
+  "index": 664,
+  "name": "road_asphalt_03.001",
+  "is_barrier": false
+ },
+ {
+  "index": 665,
+  "name": "gridline_finishline000001.001",
+  "is_barrier": false
+ },
+ {
+  "index": 666,
+  "name": "gridline_lines000001.001",
+  "is_barrier": false
+ },
+ {
+  "index": 667,
+  "name": "fix8_build_1.001",
+  "is_barrier": false
+ },
+ {
+  "index": 668,
+  "name": "macau_dock_03.001",
+  "is_barrier": false
+ },
+ {
+  "index": 669,
+  "name": "macau_land_07.001",
+  "is_barrier": false
+ },
+ {
+  "index": 670,
+  "name": "fence_03.001",
+  "is_barrier": true
+ },
+ {
+  "index": 671,
+  "name": "sign.001",
+  "is_barrier": false
+ },
+ {
+  "index": 672,
+  "name": "china_sign.001",
+  "is_barrier": false
+ },
+ {
+  "index": 673,
+  "name": "tree13.001",
+  "is_barrier": false
+ },
+ {
+  "index": 674,
+  "name": "macau_casino_10.001",
+  "is_barrier": false
+ },
+ {
+  "index": 675,
+  "name": "houses01fence.001",
+  "is_barrier": true
+ },
+ {
+  "index": 676,
+  "name": "fence_01.001",
+  "is_barrier": true
+ },
+ {
+  "index": 677,
+  "name": "tree16.001",
+  "is_barrier": false
+ },
+ {
+  "index": 678,
+  "name": "tree06.001",
+  "is_barrier": false
+ },
+ {
+  "index": 679,
+  "name": "tree03.001",
+  "is_barrier": false
+ },
+ {
+  "index": 680,
+  "name": "tree05.001",
+  "is_barrier": false
+ },
+ {
+  "index": 681,
+  "name": "tree08.001",
+  "is_barrier": false
+ },
+ {
+  "index": 682,
+  "name": "tree04.001",
+  "is_barrier": false
+ },
+ {
+  "index": 683,
+  "name": "tree17.001",
+  "is_barrier": false
+ },
+ {
+  "index": 684,
+  "name": "tree19.001",
+  "is_barrier": false
+ },
+ {
+  "index": 685,
+  "name": "tree07.001",
+  "is_barrier": false
+ },
+ {
+  "index": 686,
+  "name": "tree14.001",
+  "is_barrier": false
+ },
+ {
+  "index": 687,
+  "name": "tree11.001",
+  "is_barrier": false
+ },
+ {
+  "index": 688,
+  "name": "tree09.001",
+  "is_barrier": false
+ },
+ {
+  "index": 689,
+  "name": "tree02.001",
+  "is_barrier": false
+ },
+ {
+  "index": 690,
+  "name": "tree01.001",
+  "is_barrier": false
+ },
+ {
+  "index": 691,
+  "name": "tree10.001",
+  "is_barrier": false
+ },
+ {
+  "index": 692,
+  "name": "tree12.001",
+  "is_barrier": false
+ },
+ {
+  "index": 693,
+  "name": "pt_map_11.001",
+  "is_barrier": false
+ },
+ {
+  "index": 694,
+  "name": "build_11.001",
+  "is_barrier": false
+ },
+ {
+  "index": 695,
+  "name": "fix10_build_6.001",
+  "is_barrier": false
+ },
+ {
+  "index": 696,
+  "name": "sign_sands.001",
+  "is_barrier": false
+ },
+ {
+  "index": 697,
+  "name": "macau_gate02.001",
+  "is_barrier": false
+ },
+ {
+  "index": 698,
+  "name": "fence_05road.001",
+  "is_barrier": true
+ },
+ {
+  "index": 699,
+  "name": "sign_01.001",
+  "is_barrier": false
+ },
+ {
+  "index": 700,
+  "name": "museum_sign02.001",
+  "is_barrier": false
+ },
+ {
+  "index": 701,
+  "name": "museum_sign.001",
+  "is_barrier": false
+ },
+ {
+  "index": 702,
+  "name": "fix18_build_6.001",
+  "is_barrier": false
+ },
+ {
+  "index": 703,
+  "name": "houses01fence2.001",
+  "is_barrier": true
+ },
+ {
+  "index": 704,
+  "name": "tree15_plane.001",
+  "is_barrier": false
+ },
+ {
+  "index": 705,
+  "name": "fence_tr01.001",
+  "is_barrier": true
+ },
+ {
+  "index": 706,
+  "name": "grdr01.001",
+  "is_barrier": false
+ },
+ {
+  "index": 707,
+  "name": "whitewallpatches.001",
+  "is_barrier": true
+ },
+ {
+  "index": 708,
+  "name": "fix12_fence_07_v.001",
+  "is_barrier": true
+ },
+ {
+  "index": 709,
+  "name": "build_1_l.001",
+  "is_barrier": false
+ },
+ {
+  "index": 710,
+  "name": "fen_con_pit.001",
+  "is_barrier": false
+ },
+ {
+  "index": 711,
+  "name": "pt_map_5.001",
+  "is_barrier": false
+ },
+ {
+  "index": 712,
+  "name": "ped_2.001",
+  "is_barrier": false
+ },
+ {
+  "index": 713,
+  "name": "fix14_build_2.001",
+  "is_barrier": false
+ },
+ {
+  "index": 714,
+  "name": "fix15_build_1.001",
+  "is_barrier": false
+ },
+ {
+  "index": 715,
+  "name": "fix15_build_3.001",
+  "is_barrier": false
+ },
+ {
+  "index": 716,
+  "name": "fix10_build_18.001",
+  "is_barrier": false
+ },
+ {
+  "index": 717,
+  "name": "sign_02.001",
+  "is_barrier": false
+ },
+ {
+  "index": 718,
+  "name": "pink_wall_4.001",
+  "is_barrier": true
+ },
+ {
+  "index": 719,
+  "name": "pink_fence.001",
+  "is_barrier": true
+ },
+ {
+  "index": 720,
+  "name": "macau_dock_01.001",
+  "is_barrier": false
+ },
+ {
+  "index": 721,
+  "name": "macau_build_02_v.001",
+  "is_barrier": false
+ },
+ {
+  "index": 722,
+  "name": "sign_s06.001",
+  "is_barrier": false
+ },
+ {
+  "index": 723,
+  "name": "concretes04.001",
+  "is_barrier": false
+ },
+ {
+  "index": 724,
+  "name": "macau_mount.001",
+  "is_barrier": false
+ },
+ {
+  "index": 725,
+  "name": "fence_02_road.001",
+  "is_barrier": true
+ },
+ {
+  "index": 726,
+  "name": "fence_07.001",
+  "is_barrier": true
+ },
+ {
+  "index": 727,
+  "name": "pt_map_25.001",
+  "is_barrier": false
+ },
+ {
+  "index": 728,
+  "name": "pt_map_23.001",
+  "is_barrier": false
+ },
+ {
+  "index": 729,
+  "name": "ped_1.001",
+  "is_barrier": false
+ },
+ {
+  "index": 730,
+  "name": "mount04v.001",
+  "is_barrier": false
+ },
+ {
+  "index": 731,
+  "name": "fix11_build_7.001",
+  "is_barrier": false
+ },
+ {
+  "index": 732,
+  "name": "material_#8056.001",
+  "is_barrier": false
+ },
+ {
+  "index": 733,
+  "name": "grdr02_inverted.001",
+  "is_barrier": false
+ },
+ {
+  "index": 734,
+  "name": "greenleft.001",
+  "is_barrier": false
+ },
+ {
+  "index": 735,
+  "name": "green.001",
+  "is_barrier": false
+ },
+ {
+  "index": 736,
+  "name": "ped_6.001",
+  "is_barrier": false
+ },
+ {
+  "index": 737,
+  "name": "ped_5.001",
+  "is_barrier": false
+ },
+ {
+  "index": 738,
+  "name": "fence_br_v.001",
+  "is_barrier": true
+ },
+ {
+  "index": 739,
+  "name": "fence_04.001",
+  "is_barrier": true
+ },
+ {
+  "index": 740,
+  "name": "roof_01_v.001",
+  "is_barrier": false
+ },
+ {
+  "index": 741,
+  "name": "tree18.001",
+  "is_barrier": false
+ },
+ {
+  "index": 742,
+  "name": "pt_map_28.001",
+  "is_barrier": false
+ },
+ {
+  "index": 743,
+  "name": "fix14_build_4.001",
+  "is_barrier": false
+ },
+ {
+  "index": 744,
+  "name": "macau_srair2.001",
+  "is_barrier": false
+ },
+ {
+  "index": 745,
+  "name": "fence_08.001",
+  "is_barrier": true
+ },
+ {
+  "index": 746,
+  "name": "macau_windows_s18.001",
+  "is_barrier": false
+ },
+ {
+  "index": 747,
+  "name": "material_#12459.001",
+  "is_barrier": false
+ },
+ {
+  "index": 748,
+  "name": "ped_4.001",
+  "is_barrier": false
+ },
+ {
+  "index": 749,
+  "name": "lnd_fence.001",
+  "is_barrier": true
+ },
+ {
+  "index": 750,
+  "name": "wall_14.001",
+  "is_barrier": true
+ }
+]

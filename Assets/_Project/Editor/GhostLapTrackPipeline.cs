@@ -16,6 +16,9 @@ namespace GhostLap.EditorTools
         public const string MatDir = "Assets/_Project/Art/Materials";
         public const string RoadFbx = TrackDir + "/track_road.fbx";
         public const string EnvFbx = TrackDir + "/guia_env.fbx";
+        public const string EnvTexFbx = TrackDir + "/guia_env_tex.fbx";
+        public const string EnvTex2Fbx = TrackDir + "/guia_env_tex2.fbx";
+        public const string EnvVcFbx = TrackDir + "/guia_env_vc.fbx";
         public const string CarFbx = "Assets/_Project/Art/Cars/Schumacher.fbx";
         public const string CarFbxHakkinen = "Assets/_Project/Art/Cars/Hakkinen.fbx";
         public const string CenterlineAsset = DataDir + "/TrackCenterline.asset";
@@ -31,7 +34,7 @@ namespace GhostLap.EditorTools
         {
             // The original default (useFileScale=true, globalScale=1) yields exact real-meter scene sizes
             // (verified: env scene footprint 2143m). Restore it everywhere.
-            foreach (var path in new[] { RoadFbx, EnvFbx, CarFbx, CarFbxHakkinen })
+            foreach (var path in new[] { RoadFbx, EnvFbx, EnvTexFbx, EnvTex2Fbx, EnvVcFbx, CarFbx, CarFbxHakkinen })
             {
                 if (AssetDatabase.LoadAssetAtPath<Object>(path) == null) { Debug.LogWarning("[GhostLap] missing fbx: " + path); continue; }
                 var imp = (ModelImporter)AssetImporter.GetAtPath(path);
@@ -52,6 +55,7 @@ namespace GhostLap.EditorTools
         [MenuItem("GhostLap/01 Build Track Data")]
         public static void BuildTrackData()
         {
+            Debug.Log("[GhostLap] 01 v3 (direction anchor + road snap)");
             var roadMesh = FindRoadMesh();
             if (roadMesh == null) { Debug.LogError("[GhostLap] road mesh not found in " + RoadFbx); return; }
             var centers = ExtractCenterline(roadMesh, out float rawLen);
@@ -59,7 +63,39 @@ namespace GhostLap.EditorTools
 
             var pts = ResampleClosed(centers, 700);
             NormalizeDirection(pts);
+
+            // Physical anchor: the Melco hairpin is the sharpest bend on the lap and a RIGHT turn.
+            // Sign convention of ComputeCurvature in this data frame: +1/m = left bend, so along the
+            // true (clockwise) travel direction the Melco signed curvature must be NEGATIVE.
+            var k0 = ComputeCurvature(pts, out _);
+            int melco = ArgMaxAbs(k0);
+            if (k0[melco] > 0f)
+            {
+                pts.Reverse();
+                k0 = ComputeCurvature(pts, out _);   // signs flip with direction; re-derive on corrected pts
+                melco = ArgMaxAbs(k0);
+                Debug.Log("[GhostLap] centerline reversed → Melco hairpin on the right (clockwise travel)");
+            }
+            Debug.Log($"[GhostLap] direction anchored: Melco k={k0[melco]:F4} 1/m at idx {melco}");
+
+            // Snap the 700 pts onto the env mesh vertices in XZ so the neon ribbons hug the road.
+            // Y stays 0 here — elevation is baked afterwards (menu 04 Bake Centerline Elevation).
+            var envMesh = LoadEnvSnapMesh();
+            if (envMesh != null)
+            {
+                float moved = SnapCenterlineToEnv(pts, envMesh);
+                Debug.Log($"[GhostLap] centerline snapped: avg move {moved:F2} m ({envMesh.name}, {envMesh.vertexCount} verts)");
+                SmoothClosed(pts);   // 3-tap moving average, loop stays closed
+                SmoothClosed(pts);   // second pass: kill snap wiggles that inflate curvature
+            }
+            else
+            {
+                Debug.LogWarning("[GhostLap] no env mesh for snapping (Env_VC / Env_Road missing) — keeping traced centerline");
+            }
+
             var curv = ComputeCurvature(pts, out float total);
+            // clamp snap spikes to the physical hairpin floor (r ≥ ~4 m) so telemetry isn't throttled by noise
+            for (int i = 0; i < curv.Length; i++) curv[i] = Mathf.Clamp(curv[i], -0.26f, 0.26f);
             int sf = FindStartFinish(curv, pts.ToArray());
             var cornerIdx = DetectCorners(curv, sf, total / pts.Count);
 
@@ -245,7 +281,7 @@ namespace GhostLap.EditorTools
             foreach (var p in peaks)
             {
                 bool near = false;
-                foreach (int c in chosen) { int d = Mathf.Abs(((p.idx - c + n) % n)); if (Mathf.Min(d, n - d) < 14) { near = true; break; } }
+                foreach (int c in chosen) { int d = Mathf.Abs(((p.idx - c + n) % n)); if (Mathf.Min(d, n - d) < 20) { near = true; break; } }
                 if (!near) chosen.Add(p.idx);
                 if (chosen.Count >= 12) break;
             }
@@ -258,6 +294,87 @@ namespace GhostLap.EditorTools
             var canonical = new int[12];
             for (int i = 0; i < 12; i++) canonical[(i + 1) % 12] = slots[i];  // slot0=Mandarin(canonical1)… slot11=Reservoir(0)
             return canonical;
+        }
+
+        /// <summary>Index of the largest-magnitude entry (Melco hairpin = sharpest bend on the lap).</summary>
+        static int ArgMaxAbs(float[] a)
+        {
+            int best = 0;
+            for (int i = 1; i < a.Length; i++) if (Mathf.Abs(a[i]) > Mathf.Abs(a[best])) best = i;
+            return best;
+        }
+
+        /// <summary>Env mesh used to snap the centerline: vertex-colour env first, road bucket fallback.</summary>
+        static Mesh LoadEnvSnapMesh()
+        {
+            // snap to ROAD vertices only — the full-city cloud would wobble the line onto buildings
+            var m = AssetDatabase.LoadAssetAtPath<Mesh>(MeshDir + "/Env_Road.asset");
+            if (m == null) m = AssetDatabase.LoadAssetAtPath<Mesh>(MeshDir + "/Env_VC.asset");
+            return m;
+        }
+
+        /// <summary>Snap each point to the nearest env vertex in XZ (Y kept at 0 — elevation baked later).
+        /// Uniform 8 m grid over the env verts + expanding-ring search ⇒ exact nearest neighbour in XZ.
+        /// Returns the average XZ move distance.</summary>
+        static float SnapCenterlineToEnv(List<Vector3> pts, Mesh env)
+        {
+            var v = env.vertices;
+            if (v == null || v.Length == 0) return 0f;
+            const float cell = 8f;
+            var grid = new Dictionary<Vector2Int, List<int>>();
+            for (int i = 0; i < v.Length; i++)
+            {
+                var c = new Vector2Int(Mathf.FloorToInt(v[i].x / cell), Mathf.FloorToInt(v[i].z / cell));
+                if (!grid.TryGetValue(c, out var list)) grid[c] = list = new List<int>();
+                list.Add(i);
+            }
+            double sum = 0.0;
+            int hits = 0;
+            var snapped = new Vector3[pts.Count];
+            for (int p = 0; p < pts.Count; p++)
+            {
+                var q = pts[p];
+                int cx = Mathf.FloorToInt(q.x / cell), cz = Mathf.FloorToInt(q.z / cell);
+                float best = float.MaxValue;
+                int bestIdx = -1;
+                for (int r = 0; r <= 256; r++)
+                {
+                    for (int dx = -r; dx <= r; dx++)
+                        for (int dz = -r; dz <= r; dz++)
+                        {
+                            if (Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dz)) != r) continue;   // this ring only
+                            if (!grid.TryGetValue(new Vector2Int(cx + dx, cz + dz), out var list)) continue;
+                            foreach (int i in list)
+                            {
+                                float ax = v[i].x - q.x, az = v[i].z - q.z;
+                                float d2 = ax * ax + az * az;
+                                if (d2 < best) { best = d2; bestIdx = i; }
+                            }
+                        }
+                    // rings beyond r are at least r·cell away ⇒ current best is already exact
+                    if (Mathf.Sqrt(best) <= r * cell) break;
+                }
+                if (bestIdx >= 0)
+                {
+                    snapped[p] = new Vector3(v[bestIdx].x, 0f, v[bestIdx].z);
+                    float mx = snapped[p].x - q.x, mz = snapped[p].z - q.z;
+                    sum += Mathf.Sqrt(mx * mx + mz * mz);
+                    hits++;
+                }
+                else snapped[p] = q;
+            }
+            for (int p = 0; p < pts.Count; p++) pts[p] = snapped[p];
+            return hits > 0 ? (float)(sum / hits) : 0f;
+        }
+
+        /// <summary>One pass of 3-tap moving average over the closed loop (wraps at both ends) — removes snap jitter.</summary>
+        static void SmoothClosed(List<Vector3> pts)
+        {
+            int n = pts.Count;
+            if (n < 3) return;
+            var src = pts.ToArray();
+            for (int i = 0; i < n; i++)
+                pts[i] = (src[(i - 1 + n) % n] + src[i] + src[(i + 1) % n]) / 3f;
         }
 
         // ---------- 02 Telemetry ----------
@@ -274,13 +391,310 @@ namespace GhostLap.EditorTools
             Debug.Log($"[GhostLap] TelemetryClip saved: lap {clip.lapTime:F2}s  vMax {vmax * 3.6f:F0} km/h  vMin {vmin * 3.6f:F0} km/h");
         }
 
+        // ---------- 03b Textured env split ----------
+        [MenuItem("GhostLap/03b Split Textured Env")]
+        public static void BuildTexturedEnv()
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(EnvTexFbx);
+            if (prefab == null) { Debug.LogError("[GhostLap] textured env fbx not imported: " + EnvTexFbx); return; }
+            var jsonPath = "Assets/_Project/Data/Raw/env_materials.json";
+            if (!File.Exists(jsonPath)) { Debug.LogError("[GhostLap] env_materials.json missing"); return; }
+            var slotBarriers = new List<bool>();
+            var arr = Newtonsoft.Json.Linq.JArray.Parse(File.ReadAllText(jsonPath));
+            foreach (var tok in arr) slotBarriers.Add((bool)tok["is_barrier"]);
+
+            var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+            try
+            {
+                // keep the prefab's node transforms: they carry the fileScale compensation (×100) and axis conversion
+                var texList = new List<CombineInstance>();
+                var barList = new List<CombineInstance>();
+                foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))
+                {
+                    var r = mf.GetComponent<MeshRenderer>();
+                    if (r == null || mf.sharedMesh == null) continue;
+                    var allV = mf.sharedMesh.vertices;
+                    var allUv = mf.sharedMesh.uv;
+                    var shared = r.sharedMaterials;
+                    for (int s = 0; s < mf.sharedMesh.subMeshCount && s < shared.Length; s++)
+                    {
+                        bool isBarrier = shared[s] != null && s < slotBarriers.Count && slotBarriers[s];
+                        var sub = ExtractSubmesh(mf.sharedMesh, s, allV, allUv);
+                        (isBarrier ? barList : texList).Add(new CombineInstance { mesh = sub, transform = mf.transform.localToWorldMatrix });
+                    }
+                }
+                EnsureDir(MeshDir);
+                var texMesh = new Mesh { indexFormat = IndexFormat.UInt32 };
+                texMesh.CombineMeshes(texList.ToArray(), true, true);
+                texMesh.RecalculateBounds();
+                AssetDatabase.CreateAsset(texMesh, MeshDir + "/Env_Textured.asset");
+                Debug.Log($"[GhostLap] Env_Textured: {texList.Count} parts, tris {texMesh.triangles.Length / 3}, bounds {texMesh.bounds.size}");
+
+                if (barList.Count > 0)
+                {
+                    var barMesh = new Mesh { indexFormat = IndexFormat.UInt32 };
+                    barMesh.CombineMeshes(barList.ToArray(), true, true);
+                    barMesh.RecalculateBounds();
+                    AssetDatabase.CreateAsset(barMesh, MeshDir + "/Env_Barrier.asset");
+                    Debug.Log($"[GhostLap] Env_Barrier: {barList.Count} parts, tris {barMesh.triangles.Length / 3}");
+                }
+
+                // atlas texture: allow full 4096 on device
+                var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(TrackDir + "/guia_atlas.png");
+                if (tex != null)
+                {
+                    var ti = (TextureImporter)AssetImporter.GetAtPath(TrackDir + "/guia_atlas.png");
+                    ti.maxTextureSize = 4096;
+                    ti.mipmapEnabled = true;
+                    ti.sRGBTexture = true;
+                    ti.SaveAndReimport();
+                    Debug.Log("[GhostLap] atlas texture importer set to 4096");
+                }
+            }
+            finally { DestroyImmediate(go); }
+            AssetDatabase.SaveAssets();
+        }
+
+        // ---------- 03c Vertex-color env ----------
+        [MenuItem("GhostLap/03c Build VC Env")]
+        public static void BuildVcEnv()
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(EnvVcFbx);
+            if (prefab == null) { Debug.LogError("[GhostLap] vc env fbx not imported: " + EnvVcFbx); return; }
+            var jsonPath = "Assets/_Project/Data/Raw/env_materials.json";
+            if (!File.Exists(jsonPath)) { Debug.LogError("[GhostLap] env_materials.json missing"); return; }
+            var slotBarriers = new List<bool>();
+            var arr = Newtonsoft.Json.Linq.JArray.Parse(File.ReadAllText(jsonPath));
+            foreach (var tok in arr) slotBarriers.Add((bool)tok["is_barrier"]);
+
+            var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+            try
+            {
+                var vcList = new List<CombineInstance>();
+                var barList = new List<CombineInstance>();
+                foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))
+                {
+                    var r = mf.GetComponent<MeshRenderer>();
+                    if (r == null || mf.sharedMesh == null) continue;
+                    var allV = mf.sharedMesh.vertices;
+                    var shared = r.sharedMaterials;
+                    for (int s = 0; s < mf.sharedMesh.subMeshCount && s < shared.Length; s++)
+                    {
+                        bool isBarrier = shared[s] != null && s < slotBarriers.Count && slotBarriers[s];
+                        var sub = ExtractSubmesh(mf.sharedMesh, s, allV, null);
+                        (isBarrier ? barList : vcList).Add(new CombineInstance { mesh = sub, transform = mf.transform.localToWorldMatrix });
+                    }
+                }
+                EnsureDir(MeshDir);
+                var vcMesh = new Mesh { indexFormat = IndexFormat.UInt32 };
+                vcMesh.CombineMeshes(vcList.ToArray(), true, true);
+                vcMesh.RecalculateBounds();
+                AssetDatabase.CreateAsset(vcMesh, MeshDir + "/Env_VC.asset");
+                Debug.Log($"[GhostLap] Env_VC: {vcList.Count} parts, tris {vcMesh.triangles.Length / 3}, bounds {vcMesh.bounds.size}");
+                if (barList.Count > 0)
+                {
+                    var barMesh = new Mesh { indexFormat = IndexFormat.UInt32 };
+                    barMesh.CombineMeshes(barList.ToArray(), true, true);
+                    barMesh.RecalculateBounds();
+                    AssetDatabase.CreateAsset(barMesh, MeshDir + "/Env_Barrier.asset");
+                    Debug.Log($"[GhostLap] Env_Barrier: {barList.Count} parts, tris {barMesh.triangles.Length / 3}");
+                }
+            }
+            finally { DestroyImmediate(go); }
+            AssetDatabase.SaveAssets();
+        }
+
+        // ---------- 03d Atlas env (original textures packed) ----------
+        // ---------- 03d Atlas env (original textures, hybrid: atlas for 0..1 UVs, avg-color for tiled) ----------
+        static Color AvgTexColor(Texture2D t)
+        {
+            try
+            {
+                var px = t.GetPixels(3);   // small mip — cheap average
+                if (px.Length == 0) return new Color(0.7f, 0.7f, 0.7f);
+                float r = 0, g = 0, b = 0;
+                foreach (var c in px) { r += c.r; g += c.g; b += c.b; }
+                return new Color(Mathf.Min(1f, r / px.Length * 1.35f + 0.06f),
+                                 Mathf.Min(1f, g / px.Length * 1.35f + 0.06f),
+                                 Mathf.Min(1f, b / px.Length * 1.35f + 0.06f), 1f);
+            }
+            catch { return new Color(0.7f, 0.7f, 0.7f, 1f); }
+        }
+
+        [MenuItem("GhostLap/03d Build Atlas Env")]
+        public static void BuildAtlasEnv()
+        {
+            Debug.Log("[GhostLap] 03d v3 (hybrid atlas+vc)");
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(EnvTex2Fbx);
+            if (prefab == null) { Debug.LogError("[GhostLap] textured2 env fbx not imported: " + EnvTex2Fbx); return; }
+
+            var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+            try
+            {
+                // 1) collect distinct textures + route each submesh to its bucket
+                var texList = new List<Texture2D>();
+                var texKey = new Dictionary<long, int>();
+                var groups = new List<List<CombineInstance>>();    // per texture: atlas-bound submeshes
+                var vcList = new List<CombineInstance>();          // tiled-UV submeshes → vertex colour
+                var barList = new List<CombineInstance>();         // barrier submeshes → flat yellow
+                var jsonPath = "Assets/_Project/Data/Raw/env_materials.json";
+                var slotBarriers = new List<bool>();
+                if (File.Exists(jsonPath))
+                    foreach (var tok in Newtonsoft.Json.Linq.JArray.Parse(File.ReadAllText(jsonPath)))
+                        slotBarriers.Add((bool)tok["is_barrier"]);
+
+                foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))
+                {
+                    var r = mf.GetComponent<MeshRenderer>();
+                    if (r == null || mf.sharedMesh == null) continue;
+                    var shared = r.sharedMaterials;
+                    var allUv = mf.sharedMesh.uv;
+                    for (int s = 0; s < mf.sharedMesh.subMeshCount && s < shared.Length; s++)
+                    {
+                        var mat = shared[s];
+                        bool isBarrier = mat != null && s < slotBarriers.Count && slotBarriers[s];
+                        var tex = mat != null ? mat.mainTexture as Texture2D : null;
+
+                        // measure UV span of this submesh (tiled materials span > 1 tile)
+                        float uMin = 1e9f, uMax = -1e9f, vMin = 1e9f, vMax = -1e9f;
+                        var tris = mf.sharedMesh.GetTriangles(s);
+                        bool uvOk = allUv != null && allUv.Length == mf.sharedMesh.vertexCount;
+                        if (uvOk)
+                            foreach (var idx in tris)
+                            {
+                                var uv = allUv[idx];
+                                uMin = Mathf.Min(uMin, uv.x); uMax = Mathf.Max(uMax, uv.x);
+                                vMin = Mathf.Min(vMin, uv.y); vMax = Mathf.Max(vMax, uv.y);
+                            }
+                        float spanU = uMax - uMin, spanV = vMax - vMin;
+                        bool tiled = uvOk && (spanU > 1.05f || spanV > 1.05f);
+
+                        if (isBarrier)
+                        {
+                            var subB = ExtractSubmesh(mf.sharedMesh, s, null, null);
+                            barList.Add(new CombineInstance { mesh = subB, transform = mf.transform.localToWorldMatrix });
+                            continue;
+                        }
+                        if (tex == null || !uvOk || tiled)
+                        {
+                            // vertex-colour bucket with the material's average texture colour
+                            var subV = ExtractSubmesh(mf.sharedMesh, s, null, null);
+                            var col = tex != null ? AvgTexColor(tex) : new Color(0.7f, 0.7f, 0.7f, 1f);
+                            PaintVertexColor(subV, col);
+                            vcList.Add(new CombineInstance { mesh = subV, transform = mf.transform.localToWorldMatrix });
+                            continue;
+                        }
+                        // atlas-bound: texture with sane 0..1 UVs
+                        long key = tex.GetInstanceID();
+                        int gi;
+                        if (!texKey.TryGetValue(key, out gi))
+                        {
+                            texList.Add(tex);
+                            gi = texList.Count - 1;
+                            texKey[key] = gi;
+                            groups.Add(new List<CombineInstance>());
+                        }
+                        var subA = ExtractSubmesh(mf.sharedMesh, s, null, null);
+                        groups[gi].Add(new CombineInstance { mesh = subA, transform = mf.transform.localToWorldMatrix });
+                    }
+                }
+                Debug.Log($"[GhostLap] atlas textures={texList.Count}, vc parts={vcList.Count}, barrier parts={barList.Count}");
+
+                // 2) readability for PackTextures
+                foreach (var t in texList)
+                {
+                    var path = AssetDatabase.GetAssetPath(t);
+                    if (string.IsNullOrEmpty(path)) continue;
+                    var ti = (TextureImporter)AssetImporter.GetAtPath(path);
+                    if (ti != null && !ti.isReadable) { ti.isReadable = true; ti.SaveAndReimport(); }
+                }
+
+                // 3) pack atlases (chunks of 224 per 4096 atlas) and remap+combine
+                int chunk = 224;
+                int atlasCount = Mathf.CeilToInt(texList.Count / (float)chunk);
+                EnsureDir(MeshDir);
+                for (int a = 0; a < atlasCount; a++)
+                {
+                    int start = a * chunk;
+                    int count = Mathf.Min(chunk, texList.Count - start);
+                    var chunkTex = texList.GetRange(start, count).ToArray();
+                    var atlas = new Texture2D(4096, 4096, TextureFormat.RGBA32, true);
+                    var rects = atlas.PackTextures(chunkTex, 2, 4096);
+                    atlas.Apply(false, false);
+                    byte[] png = atlas.EncodeToPNG();
+                    string apath = TrackDir + $"/guia_atlas_{a}.png";
+                    File.WriteAllBytes(apath, png);
+                    AssetDatabase.ImportAsset(apath);
+                    var ti = (TextureImporter)AssetImporter.GetAtPath(apath);
+                    ti.maxTextureSize = 4096;
+                    ti.SaveAndReimport();
+
+                    // remap ALL of this atlas chunk's submesh UVs (wrap into [0,1) then scale into their rects)
+                    int gstart = a * chunk;
+                    int gcount = Mathf.Min(chunk, groups.Count - gstart);
+                    var cis = new List<CombineInstance>();
+                    for (int g = gstart; g < gstart + gcount; g++)
+                        cis.AddRange(groups[g].ToArray());
+                    // per-group rect assignment: group g ↔ chunkTex[g - gstart] ↔ rects[g - gstart]
+                    for (int g = gstart; g < gstart + gcount; g++)
+                    {
+                        var rect = rects[g - gstart];
+                        foreach (var c in groups[g])
+                        {
+                            var m = c.mesh;
+                            var uvs = new List<Vector2>();
+                            m.GetUVs(0, uvs);
+                            for (int i = 0; i < uvs.Count; i++)
+                            {
+                                float u = uvs[i].x - Mathf.Floor(uvs[i].x);
+                                float v = uvs[i].y - Mathf.Floor(uvs[i].y);
+                                uvs[i] = new Vector2(rect.x + u * rect.width, rect.y + v * rect.height);
+                            }
+                            m.SetUVs(0, uvs);
+                        }
+                    }
+                    var combined = new Mesh { indexFormat = IndexFormat.UInt32 };
+                    combined.CombineMeshes(cis.ToArray(), true, true);
+                    combined.RecalculateBounds();
+                    AssetDatabase.CreateAsset(combined, MeshDir + $"/Env_Atlas{a}.asset");
+                    Debug.Log($"[GhostLap] Env_Atlas{a}: {combined.triangles.Length / 3} tris from {gcount} textures");
+                }
+                if (vcList.Count > 0)
+                {
+                    var vcm = new Mesh { indexFormat = IndexFormat.UInt32 };
+                    vcm.CombineMeshes(vcList.ToArray(), true, true);
+                    vcm.RecalculateBounds();
+                    AssetDatabase.CreateAsset(vcm, MeshDir + "/Env_VCGrey.asset");
+                    Debug.Log($"[GhostLap] Env_VC: {vcList.Count} parts, tris {vcm.triangles.Length / 3}");
+                }
+                if (barList.Count > 0)
+                {
+                    var bm3 = new Mesh { indexFormat = IndexFormat.UInt32 };
+                    bm3.CombineMeshes(barList.ToArray(), true, true);
+                    bm3.RecalculateBounds();
+                    AssetDatabase.CreateAsset(bm3, MeshDir + "/Env_Barrier.asset");
+                    Debug.Log($"[GhostLap] Env_Barrier: {barList.Count} parts, tris {bm3.triangles.Length / 3}");
+                }
+            }
+            finally { DestroyImmediate(go); }
+            AssetDatabase.SaveAssets();
+        }
+
+        static void PaintVertexColor(Mesh m, Color c)
+        {
+            int n = m.vertexCount;
+            var cols = new Color[n];
+            for (int i = 0; i < n; i++) cols[i] = c;
+            m.SetColors(cols);
+        }
+
         // ---------- 03 Env buckets ----------
         [MenuItem("GhostLap/03 Build Env Buckets")]
         public static void BuildEnvBuckets()
         {
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(EnvFbx);
             if (prefab == null) { Debug.LogError("[GhostLap] env fbx not imported yet: " + EnvFbx); return; }
-                var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+            var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
             try
             {
                 // NOTE: keep the prefab's own node transforms — they carry the fileScale compensation (×100)
@@ -350,22 +764,26 @@ namespace GhostLap.EditorTools
         {
             if (allV == null || allV.Length != src.vertexCount) allV = src.vertices;
             if (allUv == null || allUv.Length != src.vertexCount) allUv = src.uv;
+            var allC = src.colors;   // vertex colors (may be empty)
             int[] tris = src.GetTriangles(sub);
             var used = new HashSet<int>(tris);
             var map = new Dictionary<int, int>(used.Count);
             var verts = new List<Vector3>(used.Count);
             var uvs = new List<Vector2>(used.Count);
+            var cols = (allC != null && allC.Length == src.vertexCount) ? new List<Color>(used.Count) : null;
             foreach (int idx in used)
             {
                 map[idx] = verts.Count;
                 verts.Add(allV[idx]);
                 uvs.Add(allUv != null && allUv.Length == src.vertexCount ? allUv[idx] : Vector2.zero);
+                if (cols != null) cols.Add(allC[idx]);
             }
             var mapped = new int[tris.Length];
             for (int i = 0; i < tris.Length; i++) mapped[i] = map[tris[i]];
             var m = new Mesh { indexFormat = IndexFormat.UInt32 };
             m.SetVertices(verts);
             m.SetUVs(0, uvs);
+            if (cols != null && cols.Count > 0) m.SetColors(cols);
             m.SetTriangles(mapped, 0);
             return m;
         }
@@ -378,10 +796,10 @@ namespace GhostLap.EditorTools
             if (track == null) { Debug.LogError("[GhostLap] run 01 first"); return; }
             var go = new GameObject("GhostLap_ElevBake_Temp");
             int added = 0;
-            foreach (var kv in new[] { "Env_Road", "Env_Terrain", "Env_Buildings", "Env_Barrier" })
+            foreach (var kv in new[] { "Env_Atlas0", "Env_Atlas1", "Env_Atlas2", "Env_VCGrey", "Env_Barrier" })
             {
                 var mesh = AssetDatabase.LoadAssetAtPath<Mesh>($"{MeshDir}/{kv}.asset");
-                if (mesh == null) continue;
+                if (mesh == null) continue;   // add EVERY available env mesh as a raycast target
                 var child = new GameObject(kv);
                 child.transform.SetParent(go.transform, false);   // bucket meshes are already real-meter Unity frame
                 var mf = child.AddComponent<MeshFilter>(); mf.sharedMesh = mesh;
