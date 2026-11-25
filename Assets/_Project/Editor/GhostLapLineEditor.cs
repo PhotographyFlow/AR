@@ -21,6 +21,27 @@ namespace GhostLap.EditorTools
         {
             _win = GetWindow<GhostLapLineEditor>("GhostLap Line Editor");
             _win.minSize = new Vector2(300, 320);
+            FixSceneViewClipping();
+        }
+
+        /// <summary>The city is 2 km+ across; the Scene view's dynamic clipping pushes the
+        /// near plane metres away when zoomed in, so close-up geometry vanishes. Pin a
+        /// small near plane and a far plane large enough for the whole diorama.</summary>
+        public static void FixSceneViewClipping()
+        {
+            int fixedCount = 0;
+            foreach (var obj in SceneView.sceneViews)
+            {
+                var sv = obj as SceneView;
+                if (sv == null) continue;
+                var cs = sv.cameraSettings;
+                cs.dynamicClip = false;
+                cs.nearClip = 0.05f;
+                cs.farClip = 10000f;
+                sv.Repaint();
+                fixedCount++;
+            }
+            Debug.Log($"[GhostLap] scene view clipping fixed on {fixedCount} view(s): near 0.05 / far 10000, dynamic off");
         }
 
         TrackCenterline Track()
@@ -82,6 +103,10 @@ namespace GhostLap.EditorTools
                     if (GUILayout.Button("删除点")) Delete(_selected);
                 }
             }
+
+            EditorGUILayout.Space(6);
+            EditorGUILayout.LabelField("Scene 视图", EditorStyles.boldLabel);
+            if (GUILayout.Button("修复近裁剪（贴近时物体不显示）")) FixSceneViewClipping();
 
             EditorGUILayout.Space(6);
             EditorGUILayout.LabelField("改完后重算", EditorStyles.boldLabel);
@@ -170,7 +195,7 @@ namespace GhostLap.EditorTools
                     : (i == sf ? new Color(1f, 0.25f, 0.2f, 0.9f)
                     : new Color(0.1f, 0.9f, 1f, 0.8f));
                 EditorGUI.BeginChangeCheck();
-                var np = Handles.FreeMoveHandle(pts[i], Quaternion.identity, size, Vector3.zero, Handles.SphereHandleCap);
+                var fmh_173_57_639309888764957625 = Quaternion.identity; var np = Handles.FreeMoveHandle(pts[i], size, Vector3.zero, Handles.SphereHandleCap);
                 if (EditorGUI.EndChangeCheck())
                 {
                     if (!_dragging) { Undo.RecordObject(track, "drag centerline point"); _dragging = true; }
