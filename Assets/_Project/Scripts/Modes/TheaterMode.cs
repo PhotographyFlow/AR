@@ -70,8 +70,12 @@ namespace GhostLap
             dioramaRoot.localScale = Vector3.one * OverviewMode.Scale;
             Vector3 head = app.cameraHead != null ? app.cameraHead.position : Vector3.zero;
             Vector3 fwd = Vector3.ProjectOnPlane(headYaw * Vector3.forward, Vector3.up).normalized;
-            dioramaRoot.position = head + fwd * OverviewMode.DefaultViewDistance + Vector3.down * 0.35f - R * (Scale * anchorLocal);
+            dioramaRoot.position = head + fwd * OverviewDist + Vector3.down * OverviewDrop - R * (Scale * anchorLocal);
         }
+
+        /// <summary>Overview framing (kept in sync so mode transitions never jump).</summary>
+        float OverviewDist => app != null && app.overview != null ? app.overview.viewDistance : OverviewMode.DefaultViewDistance;
+        float OverviewDrop => app != null && app.overview != null ? app.overview.eyeDrop : 0.35f;
 
         float Scale => dioramaRoot.localScale.x;
 
@@ -112,7 +116,7 @@ namespace GhostLap
             SetRibbons(true);   // wayfinding ribbons matter again at tabletop scale
             app.narration.StopAll();
             app.hud.SetSubtitle("", "");
-            StartCoroutine(ZoomTo(OverviewMode.Scale, OverviewMode.DefaultViewDistance, 1.4f, Quaternion.identity));
+            StartCoroutine(ZoomTo(OverviewMode.Scale, OverviewDist, 1.4f, Quaternion.identity));
         }
 
         public void Replay() { Enter(); }
@@ -367,8 +371,8 @@ namespace GhostLap
             {
                 float k = Mathf.SmoothStep(0f, 1f, t / dur);
                 float s = Mathf.Exp(Mathf.Lerp(Mathf.Log(s0), Mathf.Log(targetScale), k));
-                float dist = Mathf.Lerp(OverviewMode.DefaultViewDistance, targetDist, k);
-                float down = Mathf.Lerp(0.35f, 0.5f, k);          // keep eyes just above the road
+                float dist = Mathf.Lerp(OverviewDist, targetDist, k);
+                float down = Mathf.Lerp(OverviewDrop, 0.5f, k);          // keep eyes just above the road
                 Vector3 anchor = head + fwd * dist + Vector3.down * down;
                 dioramaRoot.localScale = Vector3.one * s;
                 dioramaRoot.rotation = R;

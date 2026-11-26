@@ -7,8 +7,8 @@ namespace GhostLap
     {
         [Tooltip("游戏开始时的朝向（度）——决定开场沙盘摆在哪个方位，仅编辑器预览用")]
         public float startYaw = 0f;
-        [Tooltip("游戏开始时的俯仰（度），仅编辑器预览用")]
-        public float startPitch = 0f;
+        [Tooltip("游戏开始时的俯仰（度），仅编辑器预览用——开场是俯视构图，默认向下看")]
+        public float startPitch = -30f;
 
         float yaw, pitch;
 

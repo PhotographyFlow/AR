@@ -7,18 +7,20 @@ namespace GhostLap
     public class OverviewMode : MonoBehaviour
     {
         public const float Scale = 1f / 1500f;
-        /// <summary>默认摆放距离（米）——剧场模式进出时沿用，保持与开场一致。</summary>
-        public const float DefaultViewDistance = 2.6f;
+        /// <summary>默认摆放距离（米）——俯视构图：贴近+压低，剧场模式进出时沿用。</summary>
+        public const float DefaultViewDistance = 1.5f;
 
         [Header("开场构图（沙盘相对头部）")]
         [Tooltip("沙盘中心离头部多远（米）")]
         public float viewDistance = DefaultViewDistance;
-        [Tooltip("沙盘低于视线多少（米）")]
-        public float eyeDrop = 0.35f;
+        [Tooltip("沙盘低于视线多少（米）——越大越像从上方俯视")]
+        public float eyeDrop = 1.0f;
         [Tooltip("沙盘绕竖轴旋转（度）——改变开场看到城市的哪一侧")]
         public float yawOffsetDeg = 0f;
         [Tooltip("沙盘俯仰（度）——0 = 水平放置")]
         public float pitchDeg = 0f;
+        [Tooltip("开场生长动画的起始缩放（1 = 不放大，0.5 = 由小放大一倍）")]
+        public float introStartScaleK = 0.5f;
 
         public Transform dioramaRoot;
         public GhostCar ghost;
@@ -51,7 +53,7 @@ namespace GhostLap
                 beacons[i] = b;
             }
             BeaconsBuilt = true;
-            SetBeaconWorldHeight(0.85f, 0.5f);
+            SetBeaconWorldHeight(0.5f, 0.4f);
             if (dioramaRoot != null)
             {
                 dioramaRoot.localScale = Vector3.one * Scale;
@@ -98,7 +100,7 @@ namespace GhostLap
             var head = app.cameraHead;
             Quaternion yaw = head != null ? Quaternion.Euler(0f, head.eulerAngles.y, 0f) : Quaternion.identity;
             PlaceInFront(yaw);
-            SetBeaconWorldHeight(0.85f, 0.5f);
+            SetBeaconWorldHeight(0.5f, 0.4f);
             if (beacons != null) foreach (var b in beacons) if (b != null) b.SetVisible(true);
             if (dioramaRoot != null)
                 foreach (var n in new[] { "NeonCenterline", "NeonEdgeLeft", "NeonEdgeRight" })
@@ -138,12 +140,12 @@ namespace GhostLap
             var head = app.cameraHead;
             Quaternion yaw = head != null ? Quaternion.Euler(0f, head.eulerAngles.y, 0f) : Quaternion.identity;
             PlaceInFront(yaw);
-            dioramaRoot.localScale = Vector3.one * (Scale * 0.4f);
+            dioramaRoot.localScale = Vector3.one * (Scale * introStartScaleK);
             dioramaRoot.rotation = Quaternion.Euler(pitchDeg, yawOffsetDeg, 0f);
             float dur = 2.2f;
             for (float t = 0f; t < dur; t += Time.deltaTime)
             {
-                float k = Mathf.SmoothStep(0.4f, 1f, t / dur);
+                float k = Mathf.SmoothStep(introStartScaleK, 1f, t / dur);
                 dioramaRoot.localScale = Vector3.one * (Scale * k);
                 yield return null;
             }
