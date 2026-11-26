@@ -22,6 +22,22 @@ namespace GhostLap
         [Tooltip("开场生长动画的起始缩放（1 = 不放大，0.5 = 由小放大一倍）")]
         public float introStartScaleK = 0.5f;
 
+        [Header("开场运镜（0DoF 俯视 → 推近 → 倾斜 → 3DoF）")]
+        [Tooltip("0DoF 俯视起始距离（米，相机前方）")]
+        public float introStartDistance = 2.1f;
+        [Tooltip("推近结束距离（米）")]
+        public float introZoomDistance = 1.55f;
+        [Tooltip("俯视定格时长（秒）")]
+        public float introHoldSeconds = 0.5f;
+        [Tooltip("推近时长（秒）")]
+        public float introZoomSeconds = 2.0f;
+        [Tooltip("倾斜时长（秒）")]
+        public float introTiltSeconds = 2.2f;
+        [Tooltip("交还 3DoF 后落位时长（秒）")]
+        public float introSettleSeconds = 1.2f;
+        [Tooltip("倾斜结束角度（度，-90=正俯视，0=水平）")]
+        public float introTiltEndDeg = -38f;
+
         public Transform dioramaRoot;
         public GhostCar ghost;
         public TrailRibbon trail;
@@ -78,10 +94,31 @@ namespace GhostLap
         {
             dioramaRoot.rotation = Quaternion.Euler(pitchDeg, yawOffsetDeg, 0f);
             dioramaRoot.localScale = Vector3.one * Scale;
+            dioramaRoot.position = OverviewPos(headYaw);
+            AimPreviewHead(headYaw);
+        }
+
+        /// <summary>Where the tabletop diorama sits for a given head yaw (world space).</summary>
+        Vector3 OverviewPos(Quaternion headYaw)
+        {
             Vector3 head = app.cameraHead != null ? app.cameraHead.position : Vector3.zero;
             Vector3 fwd = Vector3.ProjectOnPlane(headYaw * Vector3.forward, Vector3.up).normalized;
             // slightly below eye level, like looking onto a table
-            dioramaRoot.position = head + fwd * viewDistance + Vector3.down * eyeDrop - dioramaRoot.rotation * (Scale * trackCenter);
+            return head + fwd * viewDistance + Vector3.down * eyeDrop
+                   - Quaternion.Euler(pitchDeg, yawOffsetDeg, 0f) * (Scale * trackCenter);
+        }
+
+        /// <summary>PC preview has no real head: aim it at the map. On device the SDK owns the pose.</summary>
+        void AimPreviewHead(Quaternion headYaw)
+        {
+#if UNITY_EDITOR
+            var headRot = app.cameraHead != null ? app.cameraHead.GetComponent<EditorHeadRotator>() : null;
+            if (headRot != null)
+            {
+                float lookDown = Mathf.Atan2(eyeDrop, viewDistance) * Mathf.Rad2Deg + pitchDeg;
+                headRot.SetPreviewLook(lookDown, headYaw.eulerAngles.y);
+            }
+#endif
         }
 
         void Update()
@@ -131,26 +168,70 @@ namespace GhostLap
 
         void EnterTheater() => app.ToTheater();
 
-        /// <summary>Intro reveal: diorama grows in while intro narration plays.</summary>
+        /// <summary>Opening sequence: 0DoF head-locked top-down map of the circuit →
+        /// camera pushes in → map tilts into 3D → hand-over to 3DoF (world-anchored
+        /// tabletop the player can look around).</summary>
         public IEnumerator PlayIntro()
         {
             var hud = app.hud;
             hud.ShowMode(0);
             hud.SetGhostLabel(app.strings.Ui("edition_tag", false), app.strings.Ui("edition_tag", true));
             var head = app.cameraHead;
-            Quaternion yaw = head != null ? Quaternion.Euler(0f, head.eulerAngles.y, 0f) : Quaternion.identity;
-            PlaceInFront(yaw);
+            if (head == null) yield break;
+            var origParent = dioramaRoot.parent;
+
+            // ---- phase 1 (0DoF): glued to the view, map face-on = top-down circuit ----
+            dioramaRoot.SetParent(head, false);
+            dioramaRoot.localRotation = Quaternion.Euler(-90f, 0f, 0f);   // top face toward the viewer
+            dioramaRoot.localPosition = new Vector3(0f, 0.02f, introStartDistance);
             dioramaRoot.localScale = Vector3.one * (Scale * introStartScaleK);
-            dioramaRoot.rotation = Quaternion.Euler(pitchDeg, yawOffsetDeg, 0f);
-            float dur = 2.2f;
-            for (float t = 0f; t < dur; t += Time.deltaTime)
+            for (float t = 0f; t < introHoldSeconds; t += Time.deltaTime) yield return null;
+
+            // ---- phase 2: dolly in + grow to full scale (still 0DoF) ----
+            for (float t = 0f; t < introZoomSeconds; t += Time.deltaTime)
             {
-                float k = Mathf.SmoothStep(introStartScaleK, 1f, t / dur);
-                dioramaRoot.localScale = Vector3.one * (Scale * k);
+                float k = Mathf.SmoothStep(0f, 1f, t / introZoomSeconds);
+                dioramaRoot.localPosition = new Vector3(0f, 0.02f, Mathf.Lerp(introStartDistance, introZoomDistance, k));
+                dioramaRoot.localScale = Vector3.one * Mathf.Lerp(Scale * introStartScaleK, Scale, k);
                 yield return null;
             }
+            dioramaRoot.localPosition = new Vector3(0f, 0.02f, introZoomDistance);
             dioramaRoot.localScale = Vector3.one * Scale;
+
+            // narration starts here and plays through the tilt / settle
             app.narration.PlayCues(app.strings.intro);
+
+            // ---- phase 3: tilt out of top-down into oblique 3D (still glued) ----
+            var tiltFrom = Quaternion.Euler(-90f, 0f, 0f);
+            var tiltTo = Quaternion.Euler(introTiltEndDeg, 0f, 0f);
+            for (float t = 0f; t < introTiltSeconds; t += Time.deltaTime)
+            {
+                float k = Mathf.SmoothStep(0f, 1f, t / introTiltSeconds);
+                dioramaRoot.localRotation = Quaternion.Slerp(tiltFrom, tiltTo, k);
+                yield return null;
+            }
+
+            // ---- phase 4: hand over to 3DoF — anchor in world, settle onto the table ----
+            Quaternion yaw = Quaternion.Euler(0f, head.eulerAngles.y, 0f);
+            Vector3 targetPos = OverviewPos(yaw);
+            Quaternion targetRot = Quaternion.Euler(pitchDeg, yawOffsetDeg, 0f);
+            AimPreviewHead(yaw);                     // still glued: no visible jump in preview
+            Vector3 startPos = dioramaRoot.position;
+            Quaternion startRot = dioramaRoot.rotation;
+            float startScale = dioramaRoot.lossyScale.x;
+            dioramaRoot.SetParent(origParent, true); // keep world pose, switch to world anchoring
+            for (float t = 0f; t < introSettleSeconds; t += Time.deltaTime)
+            {
+                float k = Mathf.SmoothStep(0f, 1f, t / introSettleSeconds);
+                dioramaRoot.position = Vector3.Lerp(startPos, targetPos, k);
+                dioramaRoot.rotation = Quaternion.Slerp(startRot, targetRot, k);
+                dioramaRoot.localScale = Vector3.one * Mathf.Lerp(startScale, Scale, k);
+                yield return null;
+            }
+            dioramaRoot.position = targetPos;
+            dioramaRoot.rotation = targetRot;
+            dioramaRoot.localScale = Vector3.one * Scale;
+
             // light the corners one by one while narration runs
             float step = Mathf.Max(0.6f, app.narration.TotalIntroLength() / Mathf.Max(1, beacons.Length));
             float next = 1.5f;

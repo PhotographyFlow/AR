@@ -11,11 +11,23 @@ namespace GhostLap
         public float startPitch = 25f;
 
         float yaw, pitch;
+        bool _lookSet;
 
         void Start()
         {
+            if (_lookSet) return;   // a mode already aimed the head this frame
             yaw = startYaw;
             pitch = startPitch;
+            transform.localRotation = Quaternion.Euler(pitch, yaw, 0f);
+        }
+
+        /// <summary>Preview-only: aim the virtual head at the content (called by the mode that
+        /// just placed it, e.g. the top-down opening). Not used on device — tracking owns the pose.</summary>
+        public void SetPreviewLook(float pitchDeg, float yawDeg = float.NaN)
+        {
+            _lookSet = true;
+            pitch = Mathf.Clamp(pitchDeg, -80f, 80f);
+            if (!float.IsNaN(yawDeg)) yaw = yawDeg;
             transform.localRotation = Quaternion.Euler(pitch, yaw, 0f);
         }
 
