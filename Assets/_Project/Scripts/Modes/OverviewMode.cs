@@ -33,10 +33,11 @@ namespace GhostLap
         public float introZoomSeconds = 2.0f;
         [Tooltip("倾斜时长（秒）")]
         public float introTiltSeconds = 2.2f;
-        [Tooltip("交还 3DoF 后落位时长（秒）")]
-        public float introSettleSeconds = 1.2f;
-        [Tooltip("倾斜结束角度（度，-90=正俯视，0=水平）")]
+        [Tooltip("倾斜结束角度（度，-90=正俯视，0=水平）——此姿态直接成为 3DoF 初始视角")]
         public float introTiltEndDeg = -38f;
+
+        Transform _worldParent;
+        bool _introAnchored;      // intro already froze the pose; Enter() must not re-place it
 
         public Transform dioramaRoot;
         public GhostCar ghost;
@@ -92,10 +93,19 @@ namespace GhostLap
 
         public void PlaceInFront(Quaternion headYaw)
         {
+            EnsureWorldParent();
             dioramaRoot.rotation = Quaternion.Euler(pitchDeg, yawOffsetDeg, 0f);
             dioramaRoot.localScale = Vector3.one * Scale;
             dioramaRoot.position = OverviewPos(headYaw);
             AimPreviewHead(headYaw);
+        }
+
+        /// <summary>If a previous intro left the diorama parented to the camera (e.g. the
+        /// user skipped mid-cinematic), put it back under its world parent first.</summary>
+        void EnsureWorldParent()
+        {
+            if (_worldParent != null && dioramaRoot != null && dioramaRoot.parent != _worldParent)
+                dioramaRoot.SetParent(_worldParent, true);
         }
 
         /// <summary>Where the tabletop diorama sits for a given head yaw (world space).</summary>
@@ -134,9 +144,11 @@ namespace GhostLap
         public void Enter()
         {
             if (!BeaconsBuilt && app != null) Init();   // defensive: Start may have failed earlier
+            EnsureWorldParent();
             var head = app.cameraHead;
             Quaternion yaw = head != null ? Quaternion.Euler(0f, head.eulerAngles.y, 0f) : Quaternion.identity;
-            PlaceInFront(yaw);
+            if (_introAnchored) _introAnchored = false;   // keep the exact pose the intro handed over
+            else PlaceInFront(yaw);
             SetBeaconWorldHeight(0.5f, 0.4f);
             if (beacons != null) foreach (var b in beacons) if (b != null) b.SetVisible(true);
             if (dioramaRoot != null)
@@ -178,7 +190,8 @@ namespace GhostLap
             hud.SetGhostLabel(app.strings.Ui("edition_tag", false), app.strings.Ui("edition_tag", true));
             var head = app.cameraHead;
             if (head == null) yield break;
-            var origParent = dioramaRoot.parent;
+            _worldParent = dioramaRoot.parent;
+            var origParent = _worldParent;
 
             // ---- phase 1 (0DoF): glued to the view, map face-on = top-down circuit ----
             dioramaRoot.SetParent(head, false);
@@ -211,26 +224,14 @@ namespace GhostLap
                 yield return null;
             }
 
-            // ---- phase 4: hand over to 3DoF — anchor in world, settle onto the table ----
-            Quaternion yaw = Quaternion.Euler(0f, head.eulerAngles.y, 0f);
-            Vector3 targetPos = OverviewPos(yaw);
-            Quaternion targetRot = Quaternion.Euler(pitchDeg, yawOffsetDeg, 0f);
-            AimPreviewHead(yaw);                     // still glued: no visible jump in preview
-            Vector3 startPos = dioramaRoot.position;
-            Quaternion startRot = dioramaRoot.rotation;
-            float startScale = dioramaRoot.lossyScale.x;
-            dioramaRoot.SetParent(origParent, true); // keep world pose, switch to world anchoring
-            for (float t = 0f; t < introSettleSeconds; t += Time.deltaTime)
-            {
-                float k = Mathf.SmoothStep(0f, 1f, t / introSettleSeconds);
-                dioramaRoot.position = Vector3.Lerp(startPos, targetPos, k);
-                dioramaRoot.rotation = Quaternion.Slerp(startRot, targetRot, k);
-                dioramaRoot.localScale = Vector3.one * Mathf.Lerp(startScale, Scale, k);
-                yield return null;
-            }
-            dioramaRoot.position = targetPos;
-            dioramaRoot.rotation = targetRot;
+            // ---- phase 4: hand over to 3DoF with NO motion — freeze exactly the pose the
+            // 0DoF view was showing (the map just stops following the head). The final view
+            // of the cinematic becomes the first view of 3DoF. ----
+            _worldParent = origParent;
+            dioramaRoot.SetParent(origParent, true);   // world pose preserved -> pixel-identical switch
             dioramaRoot.localScale = Vector3.one * Scale;
+            _introAnchored = true;                     // Enter() must not re-place it afterwards
+
 
             // light the corners one by one while narration runs
             float step = Mathf.Max(0.6f, app.narration.TotalIntroLength() / Mathf.Max(1, beacons.Length));

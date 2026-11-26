@@ -30,6 +30,28 @@ namespace GhostLap
         public RectTransform compassArrow;
         public ButtonTarget arrivedBtn, guideBackBtn;
 
+        [Header("Depth")]
+        [Tooltip("HUD 平面距离（米）——必须小于沙盘/城市最近距离，文字才会画在模型前面")]
+        public float hudDistance = 0.9f;
+        [Tooltip("场景构建时 HUD 平面的原始距离（用于等比缩放，保持屏幕字号不变）")]
+        public float hudBuiltDistance = 2.0f;
+        [Tooltip("场景构建时 HUD 的原始缩放")]
+        public float hudBuiltScale = 0.000294f;
+        [Tooltip("场景构建时 HUD 的原始 Y 偏移")]
+        public float hudBuiltY = -0.26f;
+
+        void Awake() => ApplyHudPlane();
+
+        /// <summary>Pull the head-locked canvas closer than the diorama (and shrink it to
+        /// keep the same on-screen size) so UI text is never occluded by the 3D city.</summary>
+        public void ApplyHudPlane()
+        {
+            if (hudBuiltDistance <= 0.01f) return;
+            float k = Mathf.Clamp(hudDistance, 0.2f, 5f) / hudBuiltDistance;
+            transform.localPosition = new Vector3(0f, hudBuiltY * k, hudBuiltDistance * k);
+            transform.localScale = Vector3.one * (hudBuiltScale * k);
+        }
+
         public void ShowMode(int mode)   // 0 intro, 1 overview, 2 theater, 3 guide
         {
             if (introPanel) introPanel.SetActive(mode == 0);
