@@ -8,13 +8,13 @@ namespace GhostLap
     {
         public const float Scale = 1f / 1500f;
         /// <summary>默认摆放距离（米）——俯视构图：贴近+压低，剧场模式进出时沿用。</summary>
-        public const float DefaultViewDistance = 1.5f;
+        public const float DefaultViewDistance = 1.8f;
 
         [Header("开场构图（沙盘相对头部）")]
         [Tooltip("沙盘中心离头部多远（米）")]
         public float viewDistance = DefaultViewDistance;
         [Tooltip("沙盘低于视线多少（米）——越大越像从上方俯视")]
-        public float eyeDrop = 1.0f;
+        public float eyeDrop = 0.9f;
         [Tooltip("沙盘绕竖轴旋转（度）——改变开场看到城市的哪一侧")]
         public float yawOffsetDeg = 0f;
         [Tooltip("沙盘俯仰（度）——0 = 水平放置")]
