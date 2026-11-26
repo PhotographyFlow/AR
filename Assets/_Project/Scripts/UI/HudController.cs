@@ -40,16 +40,45 @@ namespace GhostLap
         [Tooltip("场景构建时 HUD 的原始 Y 偏移")]
         public float hudBuiltY = -0.26f;
 
-        void Awake() => ApplyHudPlane();
+        void Awake()
+        {
+            ApplyHudPlane();
+            ApplyOverlayShader();
+        }
+
+        Material _overlayMat;
+
+        /// <summary>Replace every UI graphic's material with the always-on-top overlay
+        /// shader (ZTest Always) so HUD text can never be occluded by the diorama.</summary>
+        void ApplyOverlayShader()
+        {
+            var sh = Shader.Find("GhostLap/UiOverlay");
+            if (sh == null)
+            {
+                Debug.LogWarning("[GhostLap] UiOverlay shader not found — HUD may be occluded");
+                return;
+            }
+            if (_overlayMat == null)
+            {
+                _overlayMat = new Material(sh) { name = "HUD Overlay (runtime)" };
+                _overlayMat.hideFlags = HideFlags.DontSave;
+            }
+            foreach (var g in GetComponentsInChildren<Graphic>(true))
+                g.material = _overlayMat;
+        }
 
         /// <summary>Pull the head-locked canvas closer than the diorama (and shrink it to
         /// keep the same on-screen size) so UI text is never occluded by the 3D city.</summary>
         public void ApplyHudPlane()
         {
-            if (hudBuiltDistance <= 0.01f) return;
-            float k = Mathf.Clamp(hudDistance, 0.2f, 5f) / hudBuiltDistance;
-            transform.localPosition = new Vector3(0f, hudBuiltY * k, hudBuiltDistance * k);
-            transform.localScale = Vector3.one * (hudBuiltScale * k);
+            // fall back to the builder defaults if these fields ever deserialize as 0
+            float builtDist = hudBuiltDistance > 0.01f ? hudBuiltDistance : 2.0f;
+            float builtScale = hudBuiltScale > 1e-7f ? hudBuiltScale : 0.000294f;
+            float builtY = Mathf.Abs(hudBuiltY) > 1e-4f ? hudBuiltY : -0.26f;
+            float target = hudDistance > 0.05f ? hudDistance : 0.9f;
+            float k = Mathf.Clamp(target, 0.2f, 5f) / builtDist;
+            transform.localPosition = new Vector3(0f, builtY * k, target);
+            transform.localScale = Vector3.one * (builtScale * k);
         }
 
         public void ShowMode(int mode)   // 0 intro, 1 overview, 2 theater, 3 guide
