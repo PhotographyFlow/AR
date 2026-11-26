@@ -15,6 +15,9 @@ namespace GhostLap.EditorTools
     /// <summary>Content import, CJK font, HUD construction and one-click scene assembly.</summary>
     public static class GhostLapSceneBuilder
     {
+        /// <summary>开场/全场景相机视场角（度）——调大更广，调小更聚焦。</summary>
+        public const float CameraFovDeg = 50f;
+
         const string ContentJson = "F:/AR/Tools/Content/strings.json";
         const string VOAssetDir = "Assets/_Project/Content/VO";
         const string DataDir = "Assets/_Project/Data";
@@ -212,7 +215,7 @@ namespace GhostLap.EditorTools
             cam = camGo.GetComponent<Camera>();
             if (cam == null) cam = camGo.AddComponent<Camera>();
             if (camGo.GetComponent<AudioListener>() == null) camGo.AddComponent<AudioListener>();
-            cam.fieldOfView = 50f;
+            cam.fieldOfView = CameraFovDeg;
             cam.nearClipPlane = 0.03f;
             cam.farClipPlane = 900f;
             cam.clearFlags = CameraClearFlags.SolidColor;
