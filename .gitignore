@@ -112,3 +112,7 @@ InitTestScene*.unity*
 
 # Auto-generated cache in Assets folder
 /[Aa]ssets/[Ss]ceneDependencyCache*
+
+.mimosa
+/[Aa]ssets/XR/Temp*
+/[Aa]ssets/~UnityDirMonSyncFile~*
