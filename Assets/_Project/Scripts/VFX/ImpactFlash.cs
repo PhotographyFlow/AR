@@ -10,7 +10,13 @@ namespace GhostLap
         void Awake()
         {
             var ps = gameObject.AddComponent<ParticleSystem>();
+
+            // A freshly added ParticleSystem starts playing; Unity rejects
+            // main.duration changes while it plays, so stop it first.
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
             var main = ps.main;
+            main.playOnAwake = false;
             main.duration = 0.4f;
             main.loop = false;
             main.startLifetime = new ParticleSystem.MinMaxCurve(0.35f, 0.9f);
@@ -44,11 +50,30 @@ namespace GhostLap
                 });
             col.color = new ParticleSystem.MinMaxGradient(grad);
             var r = ps.GetComponent<ParticleSystemRenderer>();
-            r.material = new Material(Shader.Find("Particles/Standard Unlit"));
-            r.material.EnableKeyword("_EMISSION");
-            r.material.SetColor("_TintColor", new Color(1f, 0.7f, 0.35f, 1f));
+            // GhostLap/NeonRibbon is referenced by scene materials, so it survives
+            // build stripping (unlike Particles/Standard Unlit).
+            var mat = new Material(Shader.Find("GhostLap/NeonRibbon"));
+            mat.SetColor("_Color", new Color(1f, 0.7f, 0.35f, 1f));
+            mat.SetFloat("_Intensity", 2.2f);
+            mat.SetFloat("_FlowSpeed", 1.6f);
+            mat.SetFloat("_Softness", 0.6f);
+            mat.SetFloat("_Fade", 1f);
+            r.material = mat;
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+            emission.enabled = false;
             ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        }
+
+        /// <summary>Timeline rewind hook: clear live sparks and stop emitting.</summary>
+        public void ResetFlash()
+        {
+            var ps = GetComponent<ParticleSystem>();
+            if (ps == null) return;
+            var em = ps.emission;
+            em.enabled = false;
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            ps.Clear(true);
         }
 
         public void Fire()

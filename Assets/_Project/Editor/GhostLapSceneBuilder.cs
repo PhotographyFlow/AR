@@ -18,8 +18,9 @@ namespace GhostLap.EditorTools
         /// <summary>开场/全场景相机视场角（度）——调大更广，调小更聚焦。</summary>
         public const float CameraFovDeg = 50f;
 
-        const string ContentJson = "F:/AR/Tools/Content/strings.json";
         const string VOAssetDir = "Assets/_Project/Content/VO";
+        const string RawStringsPath = "Assets/_Project/Data/Raw/strings.json";
+        const string VoScriptPath = "Assets/_Project/Content/VO/vo_script.txt";
         const string DataDir = "Assets/_Project/Data";
         const string FontTtf = "Assets/_Project/Art/Fonts/simhei.ttf";
         const string FontAssetPath = DataDir + "/SimHeiSDF.asset";
@@ -28,12 +29,62 @@ namespace GhostLap.EditorTools
         const string MeshDir = "Assets/_Project/Art/Meshes";
         const string MatDir = "Assets/_Project/Art/Materials";
 
+        /// <summary>Unity project root (parent of Assets/) — paths are resolved from here, never hard-coded.</summary>
+        static string ProjectRoot => Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+
+        /// <summary>Optional external content root from GHOSTLAP_CONTENT_ROOT
+        /// (expects strings.json and VO/vo_script.txt). Falls back to the project's own content.</summary>
+        static string ContentRootOverride
+        {
+            get
+            {
+                string env = System.Environment.GetEnvironmentVariable("GHOSTLAP_CONTENT_ROOT");
+                if (string.IsNullOrEmpty(env)) return null;
+                try
+                {
+                    string full = Path.GetFullPath(env);
+                    if (Directory.Exists(full)) return full;
+                    Debug.LogWarning("[GhostLap] GHOSTLAP_CONTENT_ROOT not found: " + full + " — using project content instead");
+                }
+                catch (System.Exception e)
+                {
+                    Debug.LogWarning("[GhostLap] invalid GHOSTLAP_CONTENT_ROOT: " + e.Message);
+                }
+                return null;
+            }
+        }
+
+        /// <summary>strings.json source: project Raw copy by default, or &lt;content root&gt;/strings.json when overridden.</summary>
+        static string ContentJson
+        {
+            get
+            {
+                string root = ContentRootOverride;
+                return root != null ? Path.Combine(root, "strings.json") : Path.GetFullPath(Path.Combine(ProjectRoot, RawStringsPath));
+            }
+        }
+
+        /// <summary>VO transcript, used only to collect extra glyphs for the font atlas.</summary>
+        static string VoScriptTxt
+        {
+            get
+            {
+                string root = ContentRootOverride;
+                return root != null ? Path.Combine(root, "VO", "vo_script.txt") : Path.GetFullPath(Path.Combine(ProjectRoot, VoScriptPath));
+            }
+        }
+
+        /// <summary>TMP essentials package shipped with the tools checkout, if present.</summary>
+        static string TmpEssentialsPackage => Path.GetFullPath(Path.Combine(ProjectRoot, "Tools/Convert/TMP Essential Resources.unitypackage"));
+
         // ---------- 07 Strings ----------
         [MenuItem("GhostLap/07 Import Strings + VO")]
         public static void ImportStrings()
         {
-            if (!File.Exists(ContentJson)) { Debug.LogError("[GhostLap] strings.json missing: " + ContentJson); return; }
-            var root = JObject.Parse(File.ReadAllText(ContentJson));
+            string contentJson = ContentJson;
+            Debug.Log("[GhostLap] strings source: " + contentJson);
+            if (!File.Exists(contentJson)) { Debug.LogError("[GhostLap] strings.json missing: " + contentJson); return; }
+            var root = JObject.Parse(File.ReadAllText(contentJson));
             var so = ScriptableObject.CreateInstance<StringsData>();
             so.titleZh = S(root["app"], "title_zh"); so.titleEn = S(root["app"], "title_en");
             so.subtitleZh = S(root["app"], "subtitle_zh"); so.subtitleEn = S(root["app"], "subtitle_en");
@@ -115,12 +166,19 @@ namespace GhostLap.EditorTools
         {
             var font = AssetDatabase.LoadAssetAtPath<Font>(FontTtf);
             if (font == null) { Debug.LogError("[GhostLap] simhei.ttf missing at " + FontTtf); return; }
+            string contentJson = ContentJson;
+            string voScriptTxt = VoScriptTxt;
+            Debug.Log("[GhostLap] font glyph sources: " + contentJson + " | " + voScriptTxt);
             // TMP essentials provide the default TMP shader/settings required by CreateFontAsset
             if (AssetDatabase.LoadAssetAtPath<TMP_Settings>("Assets/Settings/TMP Settings.asset") == null)
             {
-                string essentials = "F:/AR/Tools/Convert/TMP Essential Resources.unitypackage";
-                if (File.Exists(essentials)) AssetDatabase.ImportPackage(essentials, false);
-                else Debug.LogWarning("[GhostLap] TMP essentials package not found at " + essentials);
+                string essentials = TmpEssentialsPackage;
+                if (File.Exists(essentials))
+                {
+                    Debug.Log("[GhostLap] importing TMP essentials from " + essentials);
+                    AssetDatabase.ImportPackage(essentials, false);
+                }
+                else Debug.LogWarning("[GhostLap] TMP essentials package not found at " + essentials + " — skipping (font asset is still generated)");
             }
             // embed font data so dynamic glyph loading works on device
             var ttfImporter = AssetImporter.GetAtPath(FontTtf) as TrueTypeFontImporter;
@@ -138,10 +196,10 @@ namespace GhostLap.EditorTools
                 chars.Add(c);
             try
             {
-                var root = JObject.Parse(File.ReadAllText(ContentJson));
+                var root = JObject.Parse(File.ReadAllText(contentJson));
                 CollectStrings(root, chars);
-                if (File.Exists("F:/AR/Tools/Content/VO/vo_script.txt"))
-                    foreach (char c in File.ReadAllText("F:/AR/Tools/Content/VO/vo_script.txt"))
+                if (File.Exists(voScriptTxt))
+                    foreach (char c in File.ReadAllText(voScriptTxt))
                         if (!char.IsWhiteSpace(c)) chars.Add(c);
             }
             catch (System.Exception e) { Debug.LogWarning("[GhostLap] char collection failed: " + e.Message); }

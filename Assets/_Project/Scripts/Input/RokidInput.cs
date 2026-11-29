@@ -31,6 +31,23 @@ namespace GhostLap
             }
         }
 
+        /// <summary>Vertical swipe normalized by screen height: +1 ≈ one full-screen upward swipe.</summary>
+        public float PullDelta
+        {
+            get
+            {
+                return Safe(() =>
+                {
+                    if (RKTouchInput.Instance != null && RKTouchInput.Instance.GetInsideTouchCount() > 0)
+                    {
+                        float h = Mathf.Max(1, Screen.height);
+                        return RKTouchInput.Instance.GetInsideTouchDeltaPosition(0).y / h;
+                    }
+                    return 0f;
+                }, 0f);
+            }
+        }
+
         public Ray GetRay()
         {
             // 3DoF gaze selection: head forward is the most robust ray on camera-less glasses

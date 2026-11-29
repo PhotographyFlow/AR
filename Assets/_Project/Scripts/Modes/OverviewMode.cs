@@ -38,8 +38,29 @@ namespace GhostLap
         [Tooltip("3DoF 交还后把地图放平到桌面的时长（秒）；0 = 保持斜板不动")]
         public float introSettleSeconds = 3.0f;
 
+        [Header("拉近 / 推远（3DoF：上下滑动触摸板；A 键切换近景）")]
+        [Tooltip("最近摆放距离（米）")]
+        public float minViewDistance = 0.8f;
+        [Tooltip("最远摆放距离（米）")]
+        public float maxViewDistance = 3.2f;
+        [Tooltip("指数缩放率：向上滑满一屏高度 ≈ 距离变成 e^-2.2 ≈ 0.11（直接到最近）")]
+        public float pullZoomRate = 2.2f;
+        [Tooltip("A/X 键在近景和标准距离之间切换")]
+        public bool confirmTogglesNear = true;
+        [Tooltip("A 键切换到的近景距离（米）")]
+        public float nearViewDistance = 0.95f;
+
+        [Header("强光下可读性")]
+        [Tooltip("把城市材质换成自发光贴图着色器，室外强光下也看得清")]
+        public bool brightenEnvironment = true;
+        [Tooltip("自发光亮度倍率（1 = 原贴图亮度）")]
+        public float environmentBoost = 1.35f;
+
         Transform _worldParent;
         bool _introAnchored;      // intro already froze the pose; Enter() must not re-place it
+        float _dropRatio = 0.5f;  // eyeDrop / viewDistance, kept constant while pulling so the map stays centered
+        float _viewTarget;
+        bool _envBrightened;
 
         public Transform dioramaRoot;
         public GhostCar ghost;
@@ -72,24 +93,28 @@ namespace GhostLap
                 beacons[i] = b;
             }
             BeaconsBuilt = true;
-            SetBeaconWorldHeight(0.5f, 0.4f);
             if (dioramaRoot != null)
             {
                 dioramaRoot.localScale = Vector3.one * Scale;
             }
+            SetBeaconWorldHeights(0.5f, 0.18f);   // 0.4 m line height overwhelmed the 1.2 m table with 12 beacons; 0.18 ≈ 5.7°/line at 1.8 m
             if (carMesh != null) carMesh.SetActive(false);
             if (ghost != null) ghost.Playing = false;
+
+            _dropRatio = viewDistance > 0.01f ? Mathf.Clamp(eyeDrop / viewDistance, 0.05f, 2f) : 0.5f;
+            _viewTarget = viewDistance;
+            if (brightenEnvironment) BrightenEnvironment();
         }
 
-        /// <summary>Resize beacons so pillars stand ~heightWorld meters in world space.</summary>
-        void SetBeaconWorldHeight(float pillarWorld, float labelWorld)
+        /// <summary>Resize beacons so pillars stand ~pillarWorld meters and a label line
+        /// ~labelWorld meters in world space (Beacon compensates for the 1:1500 parent).</summary>
+        void SetBeaconWorldHeights(float pillarWorld, float labelWorld)
         {
             if (beacons == null) return;
             foreach (var b in beacons)
             {
                 if (b == null) continue;
-                float k = pillarWorld / Mathf.Max(0.01f, b.height);
-                b.transform.localScale = new Vector3(k, k, k);
+                b.SetWorldHeights(pillarWorld, labelWorld);
             }
         }
 
@@ -135,12 +160,105 @@ namespace GhostLap
 
         void Update()
         {
-            if (app == null || app.hud == null || ghost == null) return;
+            if (app == null) return;
+            HandlePull();
+            if (app.hud == null || ghost == null) return;
             if (app.State == AppState.Overview || app.State == AppState.Intro)
             {
                 app.hud.SetSpeed(ghost.SpeedKmh, ghost.ax, ghost.ay);
                 app.hud.SetLap(ghost.time);
             }
+        }
+
+        /// <summary>3DoF has no positional tracking, so walking forward can never get closer to
+        /// the diorama. Vertical touchpad swipe pulls it in / pushes it out instead (A toggles
+        /// a near view). The look-down ratio is preserved so the map stays centered in view.</summary>
+        void HandlePull()
+        {
+            if (app.input == null || app.State != AppState.Overview) return;
+            float pull = app.input.PullDelta;
+            if (Mathf.Abs(pull) > 1e-5f)
+            {
+                // swipe up (pull > 0) shrinks the distance → the diorama comes closer
+                _viewTarget = Mathf.Clamp(_viewTarget * Mathf.Exp(-pull * pullZoomRate), minViewDistance, Mathf.Max(minViewDistance, maxViewDistance));
+            }
+            if (confirmTogglesNear && app.input.ConfirmPressed)
+            {
+                bool near = Mathf.Abs(_viewTarget - nearViewDistance) < 0.3f;
+                _viewTarget = near ? DefaultViewDistance : nearViewDistance;
+            }
+            if (Mathf.Abs(_viewTarget - viewDistance) > 0.002f)
+                ApplyViewDistance(Mathf.Lerp(viewDistance, _viewTarget, 1f - Mathf.Exp(-16f * Time.deltaTime)));
+        }
+
+        /// <summary>Set the tabletop distance explicitly (e.g. from UI); keeps the same look-down angle.</summary>
+        public void SetViewDistance(float meters, bool instant = false)
+        {
+            _viewTarget = Mathf.Clamp(meters, minViewDistance, Mathf.Max(minViewDistance, maxViewDistance));
+            if (instant) ApplyViewDistance(_viewTarget);
+        }
+
+        void ApplyViewDistance(float meters)
+        {
+            viewDistance = meters;
+            eyeDrop = meters * _dropRatio;
+            if (app == null || app.cameraHead == null) return;
+            PlaceInFront(Quaternion.Euler(0f, app.cameraHead.eulerAngles.y, 0f));
+        }
+
+        /// <summary>Swap the city's lit materials for the self-lit texture-boost shader so the
+        /// model stays readable against a bright real-world background (optical see-through).</summary>
+        void BrightenEnvironment()
+        {
+            if (_envBrightened || dioramaRoot == null) return;
+            var sh = Shader.Find("GhostLap/UnlitTextureBoost");
+            if (sh == null)
+            {
+                Debug.LogWarning("[GhostLap] UnlitTextureBoost shader not found — environment stays lit");
+                return;
+            }
+            int n = 0;
+            foreach (var mr in dioramaRoot.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                var mats = mr.sharedMaterials;
+                bool changed = false;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    var m = mats[i];
+                    if (m == null || m.shader == null) continue;
+                    if (!IsLitCityShader(m.shader) || !m.HasProperty("_MainTex")) continue;
+                    if (m.renderQueue > 2000) continue;   // keep glass/transparent surfaces as they are
+
+                    // Preserve the material's colour tendency (Standard/Legacy albedo tint).
+                    Color tint = m.HasProperty("_Color") ? m.GetColor("_Color") : Color.white;
+                    var tex = m.GetTexture("_MainTex");
+                    if (tex == null)
+                    {
+                        // flat-colour material: paint it over a 1x1 white texture and tint it
+                        // with _Color instead of skipping it (which left it lit/dark).
+                        tex = Texture2D.whiteTexture;
+                    }
+
+                    var nm = new Material(sh) { name = m.name + " (bright)", hideFlags = HideFlags.DontSave };
+                    nm.SetTexture("_MainTex", tex);
+                    nm.SetTextureScale("_MainTex", m.GetTextureScale("_MainTex"));
+                    nm.SetTextureOffset("_MainTex", m.GetTextureOffset("_MainTex"));
+                    nm.SetColor("_Color", tint);
+                    nm.SetFloat("_Boost", environmentBoost);
+                    mats[i] = nm;
+                    changed = true;
+                    n++;
+                }
+                if (changed) mr.sharedMaterials = mats;
+            }
+            _envBrightened = true;
+            Debug.Log($"[GhostLap] environment brightened: {n} materials → GhostLap/UnlitTextureBoost ×{environmentBoost:0.##}");
+        }
+
+        static bool IsLitCityShader(Shader s)
+        {
+            string n = s.name;
+            return n == "Standard" || n == "Standard (Specular setup)" || n.StartsWith("Legacy Shaders/Diffuse");
         }
 
         public void Enter()
@@ -151,7 +269,7 @@ namespace GhostLap
             Quaternion yaw = head != null ? Quaternion.Euler(0f, head.eulerAngles.y, 0f) : Quaternion.identity;
             if (_introAnchored) _introAnchored = false;   // keep the exact pose the intro handed over
             else PlaceInFront(yaw);
-            SetBeaconWorldHeight(0.5f, 0.4f);
+            SetBeaconWorldHeights(0.5f, 0.18f);   // 0.4 m line height overwhelmed the 1.2 m table with 12 beacons; 0.18 ≈ 5.7°/line at 1.8 m
             if (beacons != null) foreach (var b in beacons) if (b != null) b.SetVisible(true);
             if (dioramaRoot != null)
                 foreach (var n in new[] { "NeonCenterline", "NeonEdgeLeft", "NeonEdgeRight" })
@@ -172,6 +290,16 @@ namespace GhostLap
         {
             foreach (var b in beacons) if (b != null) b.SetVisible(false);
             app.hud.HideCornerCard();
+        }
+
+        /// <summary>The player skipped the opening cinematic mid-flight: undo the camera
+        /// parenting and disarm the "keep the frozen pose" flag so the next Enter() places
+        /// the diorama normally instead of trusting a half-finished intro pose.</summary>
+        public void AbortIntro()
+        {
+            _introAnchored = false;
+            EnsureWorldParent();
+            if (dioramaRoot != null) dioramaRoot.localScale = Vector3.one * Scale;
         }
 
         void OnBeacon(Beacon b)

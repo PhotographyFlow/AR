@@ -67,6 +67,30 @@ namespace GhostLap
             gameObject.SetActive(v);
         }
 
+        /// <summary>Size the pillar and one label line in WORLD meters. The diorama parent is
+        /// scaled 1:1500, so a plain local scale would leave the beacon microscopic; divide the
+        /// parent's world scale out of the local scale. The label gets its own scale because it
+        /// would otherwise inherit the pillar's (huge) local scale.</summary>
+        public void SetWorldHeights(float pillarWorld, float labelWorld)
+        {
+            float parent = transform.parent != null ? transform.parent.lossyScale.y : 1f;
+            // keep a tiny floor (not 0.01): height*parent is ~0.0093 at 1:1500, and clamping
+            // there would silently shrink the requested 0.5 m pillar to 0.467 m.
+            float k = pillarWorld / Mathf.Max(0.0001f, height * parent);
+            transform.localScale = Vector3.one * k;
+
+            if (label == null) return;
+            // A dynamic TextMesh font renders a line at ~characterSize * fontSize / 10
+            // local units — characterSize alone (0.1 here, fontSize 96) is NOT the glyph
+            // height. Account for it so labelWorld is the real rendered line height; static
+            // fonts keep the plain characterSize semantics.
+            float glyphLocal = label.characterSize;
+            if (label.font != null && label.font.dynamic && label.fontSize > 0)
+                glyphLocal *= label.fontSize / 10f;
+            float labelLocal = labelWorld / Mathf.Max(0.001f, glyphLocal * k * parent);
+            label.transform.localScale = Vector3.one * labelLocal;
+        }
+
         void Update()
         {
             if (target != null && target.hovered)

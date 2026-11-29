@@ -50,10 +50,38 @@ namespace GhostLap
             if (raySelector == null) raySelector = GetComponentInChildren<RaySelector>();
             raySelector.input = input;
             if (hud == null) hud = GetComponentInChildren<HudController>();
+            if (narration != null)
+            {
+                // single forwarding handler; -= first so a repeated Start can't double-subscribe
+                if (_subtitleHandler == null) _subtitleHandler = OnNarrationSubtitle;
+                narration.OnSubtitle -= _subtitleHandler;
+                narration.OnSubtitle += _subtitleHandler;
+            }
             overview.Init();
             theater.Init();
             guide.Init();
             EnterIntro();
+        }
+
+        System.Action<string, string> _subtitleHandler;
+
+        void OnNarrationSubtitle(string zh, string en)
+        {
+            if (hud != null) hud.SetSubtitle(zh, en);
+        }
+
+        /// <summary>Wipe the shared subtitle line on mode changes so a line from the
+        /// previous mode never lingers over the new scene.</summary>
+        void ClearSubtitle()
+        {
+            if (hud != null) hud.SetSubtitle("", "");
+        }
+
+        void OnDestroy()
+        {
+            if (narration != null && _subtitleHandler != null)
+                narration.OnSubtitle -= _subtitleHandler;
+            _subtitleHandler = null;
         }
 
         void Update()
@@ -74,11 +102,17 @@ namespace GhostLap
 
         public void Recenter()
         {
-            // 3DoF: re-anchor all content in front of the current head yaw
+            // 3DoF: re-anchor content in front of the current head yaw
+            if (cameraHead == null) return;
             float yaw = cameraHead.eulerAngles.y;
             Quaternion q = Quaternion.Euler(0f, yaw, 0f);
-            dioramaRoot.rotation = Quaternion.identity;   // content defined in world axes; rig repositions below
-            dioramaRoot.position = Vector3.zero;
+            if (State == AppState.Theater)
+            {
+                // keep the 1:1 city anchored at the track (the overview re-placement would
+                // shrink it back to the 1:1500 sand table)
+                theater.RecenterInFront(q);
+                return;
+            }
             StartCoroutine(RepositionContent(q));
         }
 
@@ -86,18 +120,22 @@ namespace GhostLap
         {
             yield return null;
             overview.PlaceInFront(headYaw);
-            theater.PlaceInFront(headYaw);
         }
 
         public void EnterIntro()
         {
             State = AppState.Intro;
-            StartCoroutine(IntroFlow());
+            _introFlow = StartCoroutine(IntroFlow());
         }
+
+        Coroutine _introFlow;
+        bool _introCinematicPlaying;
 
         IEnumerator IntroFlow()
         {
+            _introCinematicPlaying = true;
             yield return overview.PlayIntro();
+            _introCinematicPlaying = false;
             while (narration.Playing) yield return null;
             yield return new WaitForSeconds(0.8f);
             if (State == AppState.Intro) ToOverview();
@@ -105,14 +143,28 @@ namespace GhostLap
 
         public void ToOverview()
         {
+            ClearSubtitle();
             if (State == AppState.Theater) theater.Exit();
-            if (State == AppState.Intro && narration != null) narration.StopAll();
+            if (State == AppState.Intro)
+            {
+                // Skipping mid-cinematic: stop PlayIntro as well, or it keeps reparenting /
+                // animating the diorama behind Overview's back (and can leave the frozen
+                // 3DoF pose armed for the next Enter after the theater).
+                if (_introCinematicPlaying)
+                {
+                    if (_introFlow != null) StopCoroutine(_introFlow);
+                    _introFlow = null;
+                    _introCinematicPlaying = false;
+                    overview.AbortIntro();
+                }
+                if (narration != null) narration.StopAll();
+            }
             State = AppState.Overview;
             overview.Enter();
         }
 
-        public void ToTheater() { State = AppState.Theater; overview.Exit(); theater.Enter(); }
-        public void ToGuide() { if (State == AppState.Theater) theater.Exit(); State = AppState.Guide; guide.Enter(); }
-        public void FromGuideToOverview() { guide.Exit(); State = AppState.Overview; overview.Enter(); }
+        public void ToTheater() { ClearSubtitle(); State = AppState.Theater; overview.Exit(); theater.Enter(); }
+        public void ToGuide() { ClearSubtitle(); if (State == AppState.Theater) theater.Exit(); State = AppState.Guide; guide.Enter(); }
+        public void FromGuideToOverview() { ClearSubtitle(); guide.Exit(); State = AppState.Overview; overview.Enter(); }
     }
 }

@@ -306,8 +306,8 @@ MonoBehaviour:
     zh: "1990 \u6746\u4F4D\u5708\u901F 2:20.88 \xB7 \u54C8\u57FA\u5B81 Ralt-Mugen"
     en: "1990 pole 2:20.88 \xB7 H\xE4kkinen Ralt-Mugen"
   - key: select_hint
-    zh: "\u5C04\u7EBF\u6307\u5411\u5F2F\u9053\u5149\u67F1\uFF0C\u6263\u6273\u673A\u9009\u62E9"
-    en: Point the ray at a corner beacon and pull the trigger
+    zh: "\u5C04\u7EBF\u9009\u5F2F\u9053\u5149\u67F1 \u00B7 \u4E0A\u4E0B\u6ED1\u52A8\u6216\u6309 A \u62C9\u8FD1\u6C99\u76D8"
+    en: "Aim at a beacon \xB7 swipe up/down or press A to pull the map closer"
   - key: enter_theater
     zh: "\u8FDB\u5165\u8461\u4EAC\u5F2F\u5267\u573A"
     en: Enter Lisboa Theater
@@ -326,6 +326,9 @@ MonoBehaviour:
   - key: drag_view
     zh: "\u4E0A\u4E0B\u6ED1\u52A8\uFF1A\u65CB\u8F6C\u6C99\u76D8"
     en: 'Drag: orbit diorama'
+  - key: look_hint
+    zh: "\u62AC\u5934\u770B\u524D\u65B9\u5F2F\u9053"
+    en: Look up at the corner ahead
   - key: guide
     zh: "\u8D5B\u9053\u5F15\u5BFC"
     en: Track Guide

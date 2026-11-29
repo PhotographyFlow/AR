@@ -27,6 +27,9 @@ namespace GhostLap
             }
         }
 
+        /// <summary>Right-drag up = pull the diorama closer (same convention as the touchpad).</summary>
+        public float PullDelta => Input.GetMouseButton(1) ? Input.GetAxis("Mouse Y") * 0.01f : 0f;
+
         public Ray GetRay()
         {
             var c = ActiveCam;

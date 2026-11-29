@@ -27,6 +27,9 @@ namespace GhostLap.EditorTools
         public const string CenterlineAsset = DataDir + "/TrackCenterline.asset";
         public const string TelemetryAsset = DataDir + "/TelemetryClip.asset";
 
+        /// <summary>Unity project root (parent of Assets/) — resolved, never hard-coded.</summary>
+        static string ProjectRoot => Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+
         // ---------- 00a Import scales ----------
         /// <summary>Asset-mesh verts are baked at fileScale 0.01; FBX node transforms compensate ×100 in scene.
         /// When reading asset meshes directly, multiply by this to reach real meters.</summary>
@@ -489,8 +492,18 @@ namespace GhostLap.EditorTools
                 }
             }
             sb.Append("]}");
-            File.WriteAllText("F:/AR/Tools/Convert/cl_dump.json", sb.ToString());
-            Debug.Log("[GhostLap] dumped centerline+road to F:/AR/Tools/Convert/cl_dump.json");
+            string logDir = Path.Combine(ProjectRoot, "Logs");
+            string outPath = Path.Combine(logDir, "cl_dump.json");
+            try
+            {
+                if (!Directory.Exists(logDir)) Directory.CreateDirectory(logDir);
+                File.WriteAllText(outPath, sb.ToString());
+                Debug.Log("[GhostLap] dumped centerline+road to " + outPath);
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogWarning("[GhostLap] cl_dump write failed at " + outPath + ": " + e.Message);
+            }
         }
 
         // ---------- 02 Telemetry ----------

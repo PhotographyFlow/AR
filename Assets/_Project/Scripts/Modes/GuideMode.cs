@@ -88,12 +88,16 @@ namespace GhostLap
             };
             List<Vector3> verts = new List<Vector3>();
             List<int> tris = new List<int>();
+            List<Vector2> uvs = new List<Vector2>();
+            // uv.y is the NeonRibbon flow axis; ribbon meshes span 0..1 over one lap, keep the same density
+            float vScale = 1f / Mathf.Max(1f, track.totalLength);
             foreach (var z in zones)
             {
                 for (int side = -1; side <= 1; side += 2)
                 {
                     float s = z[0];
                     float sEnd = z[1];
+                    int baseVertex = verts.Count;   // first vertex of THIS strip — verts keeps growing across strips
                     int seg = 0;
                     while (s < sEnd)
                     {
@@ -101,10 +105,16 @@ namespace GhostLap
                         Vector3 t = track.GetTangent(s);
                         Vector3 outDir = Vector3.Cross(Vector3.up, t).normalized * side;
                         Vector3 baseA = p + outDir * 5.5f;
-                        Vector3 baseB = track.GetPosition(Mathf.Min(s + 4f, sEnd)) + outDir * 5.5f;
+                        float sB = Mathf.Min(s + 4f, sEnd);
+                        Vector3 baseB = track.GetPosition(sB) + outDir * 5.5f;
                         verts.Add(baseA); verts.Add(baseA + Vector3.up * 1.4f);
                         verts.Add(baseB); verts.Add(baseB + Vector3.up * 1.4f);
-                        int bIdx = seg * 4;
+                        // u = 0 bottom / 1 top across the strip height (soft edge), v = arc length along the fence
+                        float v0 = s * vScale;
+                        float v1 = sB * vScale;
+                        uvs.Add(new Vector2(0f, v0)); uvs.Add(new Vector2(1f, v0));
+                        uvs.Add(new Vector2(0f, v1)); uvs.Add(new Vector2(1f, v1));
+                        int bIdx = baseVertex + seg * 4;
                         tris.AddRange(new[] { bIdx, bIdx + 2, bIdx + 1, bIdx + 1, bIdx + 2, bIdx + 3 });
                         seg++;
                         s += 4f;
@@ -114,6 +124,7 @@ namespace GhostLap
             fenceMesh = new Mesh();
             fenceMesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
             fenceMesh.SetVertices(verts);
+            fenceMesh.SetUVs(0, uvs);
             fenceMesh.SetTriangles(tris, 0);
             fenceGo = new GameObject("SafetyFences");
             fenceGo.transform.SetParent(dioramaRoot, false);
@@ -168,7 +179,8 @@ namespace GhostLap
 
         void Update()
         {
-            if (current < 0) return;
+            // only react inside Guide mode: Overview also uses Confirm (A/X) to open a station
+            if (app == null || app.State != AppState.Guide || current < 0) return;
             UpdateCompass();
             if (app.input != null && app.input.ConfirmPressed)
                 SelectStation((current + 1) % stations.Length);

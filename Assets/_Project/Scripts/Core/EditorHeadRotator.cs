@@ -17,6 +17,7 @@ namespace GhostLap
         public bool HasPreviewPose => _lookSet;
         public float PreviewPitch => pitch;
 
+#if UNITY_EDITOR
         void Start()
         {
             if (_lookSet) return;   // a mode already aimed the head this frame
@@ -24,27 +25,30 @@ namespace GhostLap
             pitch = startPitch;
             transform.localRotation = Quaternion.Euler(pitch, yaw, 0f);
         }
+#endif
 
         /// <summary>Preview-only: aim the virtual head at the content (called by the mode that
         /// just placed it, e.g. the top-down opening). Not used on device — tracking owns the pose.</summary>
         public void SetPreviewLook(float pitchDeg, float yawDeg = float.NaN)
         {
+#if UNITY_EDITOR
             _lookSet = true;
             pitch = Mathf.Clamp(pitchDeg, -80f, 80f);
             if (!float.IsNaN(yawDeg)) yaw = yawDeg;
             transform.localRotation = Quaternion.Euler(pitch, yaw, 0f);
+#endif
         }
 
+#if UNITY_EDITOR
         void Update()
         {
-#if UNITY_EDITOR
             if (Input.GetKey(KeyCode.LeftAlt))
             {
                 yaw += Input.GetAxis("Mouse X") * 2.4f;
                 pitch = Mathf.Clamp(pitch - Input.GetAxis("Mouse Y") * 2.4f, -80f, 80f);
             }
             transform.localRotation = Quaternion.Euler(pitch, yaw, 0f);
-#endif
         }
+#endif
     }
 }

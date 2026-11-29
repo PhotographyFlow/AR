@@ -53,7 +53,39 @@
 - PC 预览的头部俯仰由 `EditorHeadRotator.startPitch` 决定（**Unity 里 X 正向 = 低头**，别写负数）。设备上由真实头追控制，此组件 `Update` 在非编辑器下不生效。
 - 3DoF 初始视角 = 倾斜后的板状地图悬在身前，属预期效果。
 
-### HUD 永远在模型前
+### 3DoF 拉近 / 推远（2026-11-29）
+
+真机是 3DoF：人往前走画面不会变，所以必须提供“把沙盘拉过来”的输入：
+
+- **上下滑动触摸板**：向上拉近、向下推远，按指数缩放（`pullZoomRate`），距离夹在 `minViewDistance`(0.8m)–`maxViewDistance`(3.2m)。
+- **A / X 键**：在近景（`nearViewDistance` 0.95m）与标准 1.8m 之间切换。
+- 拉近时 `eyeDrop` 按 `eyeDrop / viewDistance` 的比例同步缩小，地图始终保持在视野中央（不会越拉越低出画面）。
+- HUD 提示文案已改为：「射线选弯道光柱 · 上下滑动或按 A 拉近沙盘」。
+
+### 强光下的可读性
+
+- **城市自发光**：`OverviewMode.Init()` 把城市里所有 Standard 材质换成 `GhostLap/UnlitTextureBoost`（`environmentBoost` 默认 1.35），不再依赖场景光照，室外强光下也亮。
+  - 该着色器已加入 `GraphicsSettings.asset` 的 Always Included Shaders；换机/重装工程别把它从列表里删掉，否则出包 `Shader.Find` 会返回 null。
+  - 光学透视（Rokid）是叠加显示：**深色衬板/透明黑不会压暗真实背景**，唯一有效的办法是提高模型自身亮度（自发光）。不要再加“暗色背景板”指望提对比。
+- 开关在 **OverviewMode** Inspector：`brightenEnvironment` / `environmentBoost`。
+
+### 葡京弯剧场转场（模型“飞走”修复）
+
+旧实现 `ZoomTo(1f, 20m, ...)` 把锚点从沙盘里的位置（视线下 27°、斜 18°）直接推到正前方 20m：3DoF 无法移动相机，结果整座城市向远处/上方飞走，抬头才看得到。
+
+现在 `TheaterMode.ZoomToRealScale()`：
+
+| 项 | 做法 |
+|---|---|
+| 缩放 | 以 `anchorLocal`（葡京弯锚点，即用户刚点选的光柱）为**世界锚点**原地放大 1:1500 → 1:1 |
+| 位置 | 锚点从当前位置平滑移到 `theaterAnchorDistance`(3.0m) / `theaterAnchorDrop`(1.5m)，与沙盘视角基本重合（都是视线下约 27°） |
+| 旋转 | 当前姿态 → `ApproachRotation`（赛道行进方向对齐视线）用 Slerp，绕同一锚点旋转，没有瞬切 |
+| 退出 | 不再起 1.4s 的 ZoomTo 协程（会和 `Overview.Enter()` 抢位姿）；`AppController.ToOverview` 直接由 Overview 重新摆位 |
+| Recenter | 剧场内按 Y 走 `Theater.RecenterInFront()`，保持 1:1 把锚点放回眼前，不再缩回沙盘 |
+
+相关可调参数都在 **TheaterMode** Inspector：`theaterAnchorDistance`、`theaterAnchorDrop`、`zoomSeconds`。
+
+
 
 - HUD 是相机子物体（世界空间 Canvas），已在 `HudController.Awake` 中：
   1. 平面拉到 **0.9m**（缩放等比补偿，屏幕字号不变）；
@@ -166,6 +198,8 @@ Unity.exe -batchmode -quit -projectPath F:\AR\AR ^
 | HUD 被城市遮挡 | 已用 UiOverlay 着色器（ZTest Always）+ 0.9m 平面；不要再把 HUD 放回 2m |
 | 开场 0DoF→3DoF 跳变 | 先原地冻结（零跳变）再平滑放平；**不要直接切姿态** |
 | 3DoF 转头时画面“歪” | 世界锚定的斜板会看成 roll；已加 `introSettleSeconds` 放平，别设 0 |
+| 剧场转场“模型整个飞走” | 不要再用 20m 外的锚点做 dolly（3DoF 相机不动，等价于模型飞走、还抬出视野）；用 `ZoomToRealScale` 绕锚点原地放大 |
+| 强光下模型发黑 | 城市必须是自发光贴图（UnlitTextureBoost）而不是仅环境光的 Standard；光学透视下暗色衬板无效 |
 | 两个 Unity 实例同开工程 → 崩溃 | 跑批处理前 `taskkill /F /IM Unity.exe` |
 | MCP 桥 "Session not found" / 卡住 | 用批处理或重启 Unity；详见 memory `unity-mcp-bridge-recovery` |
 | 路面点云按材质名过滤只有 15k 面、赛道有大洞 | 用走廊法（trace 两侧 22m 水平面 + 高度剖面）48k 面全覆盖 |

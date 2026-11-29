@@ -10,7 +10,6 @@ namespace GhostLap
     /// </summary>
     public class TheaterMode : MonoBehaviour
     {
-        public const float ViewDistance = 20f;
         public const int LisboaIdx = 2;   // corners order: 0 Reservoir, 1 Mandarin, 2 Lisboa
 
         public Transform dioramaRoot;
@@ -28,6 +27,14 @@ namespace GhostLap
         public float phaseDSeconds = 22f;           // Schumacher limps on
         public float phaseESeconds = 22f;           // legacy + free replay
 
+        [Header("Zoom-in (tabletop → 1:1)")]
+        [Tooltip("转场后视线到赛道锚点的水平距离（米）")]
+        public float theaterAnchorDistance = 3.0f;
+        [Tooltip("转场后赛道锚点低于视线多少（米）——1.5m ≈ 站立时眼睛到路面")]
+        public float theaterAnchorDrop = 1.5f;
+        [Tooltip("沙盘放大到 1:1 的时长（秒）")]
+        public float zoomSeconds = 3.6f;
+
         static readonly string[] BeatTitlesZh = { "两回合的棋局", "最后一圈的追逐", "葡京弯的 0.5 秒", "带伤冲线", "起点与传奇" };
         static readonly string[] BeatTitlesEn = { "The Two-Heat Gambit", "Final-Lap Chase", "Half a Second at Lisboa", "Limping Home", "Where Rivalries Begin" };
 
@@ -36,7 +43,10 @@ namespace GhostLap
         Vector3 lisboaLocal, anchorLocal;
         AppController app => AppController.I;
         Coroutine scenario;
+        Coroutine crashTween;
         bool carBcrashed;
+        float slowMo = 1f;                             // 1 = normal, 0.3 = slow-motion (affects A-D only)
+        readonly float[] beatDur = new float[5];        // per-beat duration computed from the actual VO clips
 
         public void Init()
         {
@@ -51,6 +61,7 @@ namespace GhostLap
             if (carMeshB != null) carMeshB.SetActive(false);
             carA.Playing = false;
             carB.Playing = false;
+            BuildBeatDurations();
         }
 
         /// <summary>Root yaw that turns the track's travel direction at the anchor to face the viewer's forward.</summary>
@@ -63,32 +74,21 @@ namespace GhostLap
             return Quaternion.Euler(0f, yaw, 0f);
         }
 
-        public void PlaceInFront(Quaternion headYaw)
-        {
-            Quaternion R = ApproachRotation(headYaw);
-            dioramaRoot.rotation = R;
-            dioramaRoot.localScale = Vector3.one * OverviewMode.Scale;
-            Vector3 head = app.cameraHead != null ? app.cameraHead.position : Vector3.zero;
-            Vector3 fwd = Vector3.ProjectOnPlane(headYaw * Vector3.forward, Vector3.up).normalized;
-            dioramaRoot.position = head + fwd * OverviewDist + Vector3.down * OverviewDrop - R * (Scale * anchorLocal);
-        }
-
-        /// <summary>Overview framing (kept in sync so mode transitions never jump).</summary>
-        float OverviewDist => app != null && app.overview != null ? app.overview.viewDistance : OverviewMode.DefaultViewDistance;
-        float OverviewDrop => app != null && app.overview != null ? app.overview.eyeDrop : 0.35f;
-
+        /// <summary>Scale of the diorama right now (1:1500 in the tabletop, 1 at the track).</summary>
         float Scale => dioramaRoot.localScale.x;
 
         public void Enter()
         {
             Init();   // refresh anchors/fields every entry (robust against Start-time ordering)
             if (scenario != null) StopCoroutine(scenario);
+            slowMo = 1f;
+            ResetCrashState();
             scenario = StartCoroutine(Sequence());
             // the theater master-drives both cars; disable self-advancing (Overview hands over Playing=true)
             carA.Playing = false;
             carB.Playing = false;
-            carA.TimeScale = 1f;
-            carB.TimeScale = 1f;
+            carA.TimeScale = slowMo;
+            carB.TimeScale = slowMo;
             // at real scale the camera stands ON the road — the wayfinding ribbons would surround it
             SetRibbons(false);
         }
@@ -107,6 +107,8 @@ namespace GhostLap
         {
             if (scenario != null) StopCoroutine(scenario);
             scenario = null;
+            slowMo = 1f;
+            ResetCrashState();
             carA.Playing = false;
             carB.Playing = false;
             carA.TimeScale = 1f;
@@ -116,16 +118,15 @@ namespace GhostLap
             SetRibbons(true);   // wayfinding ribbons matter again at tabletop scale
             app.narration.StopAll();
             app.hud.SetSubtitle("", "");
-            StartCoroutine(ZoomTo(OverviewMode.Scale, OverviewDist, 1.4f, Quaternion.identity));
         }
 
         public void Replay() { Enter(); }
 
         public void ToggleSlowMo()
         {
-            float s = carA.TimeScale > 0.5f ? 0.25f : 1f;
-            carA.TimeScale = s;
-            if (carB.Playing) carB.TimeScale = s;
+            slowMo = slowMo > 0.5f ? 0.3f : 1f;
+            if (carA != null) carA.TimeScale = slowMo;
+            if (carB != null) carB.TimeScale = slowMo;
         }
 
         IEnumerator Sequence()
@@ -134,30 +135,32 @@ namespace GhostLap
             var strings = app.strings;
             hud.ShowMode(2);
             hud.SetFactChips(string.Join("  ·  ", strings.factTagsZh));
-            app.hud.SetHint(strings.Ui("drag_time", false) + "   " + strings.Ui("drag_view", false), strings.Ui("drag_time", true));
+            app.hud.SetHint(strings.Ui("look_hint", false) + "   " + strings.Ui("drag_time", false) + "   " + strings.Ui("drag_view", false),
+                            strings.Ui("look_hint", true) + "   " + strings.Ui("drag_time", true));
 
             float yaw = app.cameraHead != null ? app.cameraHead.eulerAngles.y : 0f;
             Quaternion headYaw = Quaternion.Euler(0f, yaw, 0f);
             frozenYaw = yaw;
 
-            yield return ZoomTo(1f, ViewDistance, 3.6f, headYaw);
+            yield return ZoomToRealScale(zoomSeconds, headYaw);
             foreach (var b in FindObjectsOfType<Beacon>(true)) b.SetVisible(false);
 
             if (carMeshA != null) carMeshA.SetActive(true);
             if (carMeshB != null) carMeshB.SetActive(true);
             carBcrashed = false;
 
-            float T = 0f;
             float impactT = -1f;
+            float total = TotalTime();
 
             // ---------- Phase A: staging (cars parked on the approach, in view) ----------
             PlayBeat(0);
             SetCarsArc(sContact - 8f, 26f, sContact - 22f, 26f);
             Debug.Log($"[Theater] phase A begin sContact={sContact:F0} carA={carA.transform.localPosition.ToString("F1")}");
+            float durA = beatDur[0];
             float timer = 0f;
-            while (timer < phaseASeconds)
+            while (timer < durA)
             {
-                timer += Time.deltaTime;
+                timer += Time.deltaTime * slowMo;
                 yield return null;
             }
 
@@ -166,27 +169,31 @@ namespace GhostLap
             Debug.Log($"[Theater] phase B begin");
             float chaseFrom = sContact - 600f;
             float chaseTo = sContact + 60f;
+            float durB = beatDur[1];
+            float tB = BeatStart(1);
             timer = 0f;
-            while (timer < phaseBSeconds)
+            while (timer < durB)
             {
-                timer += Time.deltaTime;
-                float f = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(timer / phaseBSeconds));
+                timer += Time.deltaTime * slowMo;
+                float f = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(timer / durB));
                 float sA = Mathf.Lerp(chaseFrom, chaseTo, f);
                 float gapM = Mathf.Lerp(85f, 10f, f);
                 SetCarsArc(sA, 0f, sA - gapM, 0f, chaseFrom, chaseFrom - 85f);
-                hud.SetTimeline((phaseASeconds + timer) / TotalTime(), phaseASeconds + timer);
+                hud.SetTimeline((tB + timer) / total, tB + timer);
                 yield return null;
             }
 
             // ---------- Phase C: slow-mo contact ----------
             PlayBeat(2);
             Debug.Log($"[Theater] phase C begin");
+            float durC = beatDur[2];
+            float tC = BeatStart(2);
             timer = 0f;
             float cFrom = sContact + 60f;
             float contactAt = -1f;
-            while (timer < phaseCSeconds)
+            while (timer < durC)
             {
-                timer += Time.deltaTime;
+                timer += Time.deltaTime * slowMo;
                 // crawl into the braking zone, hit, then hang in the wreck moment
                 float sA;
                 if (timer < 3f) sA = Mathf.Lerp(cFrom, sContact - 8f, timer / 3f);
@@ -196,26 +203,28 @@ namespace GhostLap
                 if (contactAt < 0f && sA >= sContact)
                 {
                     contactAt = timer;
-                    impactT = phaseASeconds + phaseBSeconds + timer;
+                    impactT = tC + timer;
                     DoImpact();
                 }
-                hud.SetTimeline((phaseASeconds + phaseBSeconds + timer) / TotalTime(), phaseASeconds + phaseBSeconds + timer);
+                hud.SetTimeline((tC + timer) / total, tC + timer);
                 yield return null;
             }
 
             // ---------- Phase D: Schumacher limps on ----------
             PlayBeat(3);
             Debug.Log($"[Theater] phase D begin");
+            float durD = beatDur[3];
+            float tD = BeatStart(3);
             timer = 0f;
             float dFrom = sContact;
-            while (timer < phaseDSeconds)
+            while (timer < durD)
             {
-                timer += Time.deltaTime;
-                float f = Mathf.Clamp01(timer / phaseDSeconds);
+                timer += Time.deltaTime * slowMo;
+                float f = Mathf.Clamp01(timer / durD);
                 float sA = Mathf.Lerp(dFrom, dFrom + 320f, f);
                 SetCarA(sA);
                 KeepBCrashed();
-                hud.SetTimeline((phaseASeconds + phaseBSeconds + phaseCSeconds + timer) / TotalTime(), phaseASeconds + phaseBSeconds + phaseCSeconds + timer);
+                hud.SetTimeline((tD + timer) / total, tD + timer);
                 yield return null;
             }
 
@@ -223,8 +232,8 @@ namespace GhostLap
             PlayBeat(4);
             Debug.Log("[Theater] phase E begin");
             hud.ShowAftermath(strings, false);
-            float Tend = TotalTime();
-            float Tfree = phaseASeconds + phaseBSeconds + phaseCSeconds + phaseDSeconds;
+            float Tend = total;
+            float Tfree = BeatStart(4);
             while (true)
             {
                 var d = app.input != null ? app.input.DragDelta : Vector2.zero;
@@ -244,7 +253,37 @@ namespace GhostLap
             }
         }
 
-        float TotalTime() => phaseASeconds + phaseBSeconds + phaseCSeconds + phaseDSeconds + phaseESeconds;
+        /// <summary>Per-beat duration: never shorter than the Inspector value (22 s default),
+        /// and long enough for the real VO clip to finish (+0.6 s tail). A missing clip
+        /// falls back to the Inspector value (22 s).</summary>
+        void BuildBeatDurations()
+        {
+            var beats = app != null && app.strings != null ? app.strings.lisboaBeats : null;
+            float[] minDur = { phaseASeconds, phaseBSeconds, phaseCSeconds, phaseDSeconds, phaseESeconds };
+            for (int i = 0; i < beatDur.Length; i++)
+            {
+                float min = Mathf.Max(0.1f, minDur[i]);
+                AudioClip vo = beats != null && i < beats.Length ? beats[i].vo : null;
+                beatDur[i] = vo != null ? Mathf.Max(min, vo.length + 0.6f) : Mathf.Max(min, 22f);
+            }
+        }
+
+        /// <summary>Master-time offset at which beat idx starts.</summary>
+        float BeatStart(int idx)
+        {
+            float t = 0f;
+            for (int i = 0; i < idx && i < beatDur.Length; i++) t += beatDur[i];
+            return t;
+        }
+
+        float TotalTime()
+        {
+            float t = 0f;
+            for (int i = 0; i < beatDur.Length; i++) t += beatDur[i];
+            if (t <= 0.001f)   // not built yet: fall back to the Inspector values
+                t = phaseASeconds + phaseBSeconds + phaseCSeconds + phaseDSeconds + phaseESeconds;
+            return t;
+        }
 
         void PlayBeat(int idx)
         {
@@ -269,10 +308,8 @@ namespace GhostLap
 
         void SetCarA(float s)
         {
-            if (carBcrashed == false && carA != null)
-            {
-                carA.PlaceAtArc(s);
-            }
+            // carA keeps moving through phases D/E (carB is the one that stops after contact)
+            if (carA != null) carA.PlaceAtArc(s);
         }
 
         void SetCarB(float s)
@@ -301,7 +338,7 @@ namespace GhostLap
             Vector3 p1 = carA.trackRoot != null ? carA.trackRoot.TransformPoint(p1Local) : p1Local;
             Quaternion r1 = Quaternion.LookRotation(-tan, Vector3.up) * Quaternion.Euler(28f, 140f, 0f);
             Quaternion r1World = carA.trackRoot != null ? carA.trackRoot.rotation * r1 : r1;
-            StartCoroutine(TweenCrash(carB, p0, r0, p1, r1World));
+            crashTween = StartCoroutine(TweenCrash(carB, p0, r0, p1, r1World));
             if (flash != null)
             {
                 flash.transform.position = p0;
@@ -323,9 +360,24 @@ namespace GhostLap
             car.transform.rotation = r1;
         }
 
+        /// <summary>Rewind/scrub the whole five-beat timeline. impactT is the master-time
+        /// instant of the contact; dragging back below it undoes the crash (stops the tween,
+        /// clears the flash, re-places B on the track) so the impact can fire again.</summary>
         void ApplyMasterTime(float T, float impactT)
         {
-            float pA = phaseASeconds, pB = phaseBSeconds, pC = phaseCSeconds;
+            float pA = beatDur[0], pB = beatDur[1], pC = beatDur[2], pD = beatDur[3];
+
+            if (impactT >= 0f && T < impactT && carBcrashed)
+                ResetCrashState();   // rewound before contact → undo B's crash pose + sparks
+
+            if (impactT >= 0f && T >= impactT && !carBcrashed)
+            {
+                // scrubbed forward across contact (even in one big jump): anchor the wreck
+                // at the contact point, then let the branch below place A at the target time
+                SetCarA(sContact);
+                DoImpact();
+            }
+
             if (T < pA)
             {
                 SetCarsArc(sContact - 45f, 0f, sContact - 85f, 0f);
@@ -345,12 +397,15 @@ namespace GhostLap
                 else if (timer < 6f) sA = Mathf.Lerp(sContact - 8f, sContact, (timer - 3f) / 3f);
                 else sA = sContact;
                 SetCarA(sA);
-                if (sA >= sContact && !carBcrashed) DoImpact();
-                if (!carBcrashed) SetCarB(sA); else KeepBCrashed();
+                if (!carBcrashed)
+                {
+                    if (impactT < 0f && sA >= sContact) DoImpact();   // fallback if impactT is unknown
+                    else SetCarB(sA);
+                }
             }
-            else if (T < pA + pB + pC + phaseDSeconds)
+            else if (T < pA + pB + pC + pD)
             {
-                float f = Mathf.Clamp01((T - pA - pB - pC) / phaseDSeconds);
+                float f = Mathf.Clamp01((T - pA - pB - pC) / pD);
                 SetCarA(Mathf.Lerp(sContact, sContact + 320f, f));
                 KeepBCrashed();
             }
@@ -361,28 +416,63 @@ namespace GhostLap
             }
         }
 
-        IEnumerator ZoomTo(float targetScale, float targetDist, float dur, Quaternion headYaw)
+        /// <summary>Undo a crashed B: stop the crash tween, clear the spark burst and let
+        /// the next ApplyMasterTime/SetCarB re-place the car on the racing line.</summary>
+        void ResetCrashState()
         {
-            float s0 = dioramaRoot.localScale.x;
+            carBcrashed = false;
+            if (crashTween != null)
+            {
+                StopCoroutine(crashTween);
+                crashTween = null;
+            }
+            if (flash != null) flash.ResetFlash();
+        }
+
+        /// <summary>Tabletop → 1:1 transition that scales the diorama AROUND the theater anchor
+        /// instead of dollying it 20 m away. The anchor stays at (almost) the same spot in view,
+        /// so the city grows around the player and the model never "flies off" when the event
+        /// starts. The rotation is slerped from the current pose to the approach-aligned pose
+        /// around the same pinned anchor (no instant yaw snap).</summary>
+        IEnumerator ZoomToRealScale(float dur, Quaternion headYaw)
+        {
+            float s0 = Mathf.Max(1e-6f, dioramaRoot.localScale.x);
+            Quaternion rot0 = dioramaRoot.rotation;
+            Vector3 anchorWorld0 = dioramaRoot.TransformPoint(anchorLocal);
+            Quaternion rot1 = ApproachRotation(headYaw);
+
             Vector3 head = app.cameraHead != null ? app.cameraHead.position : Vector3.zero;
             Vector3 fwd = Vector3.ProjectOnPlane(headYaw * Vector3.forward, Vector3.up).normalized;
-            Quaternion R = ApproachRotation(headYaw);
+            Vector3 anchorWorld1 = head + fwd * theaterAnchorDistance + Vector3.down * theaterAnchorDrop;
+
             for (float t = 0f; t < dur; t += Time.deltaTime)
             {
                 float k = Mathf.SmoothStep(0f, 1f, t / dur);
-                float s = Mathf.Exp(Mathf.Lerp(Mathf.Log(s0), Mathf.Log(targetScale), k));
-                float dist = Mathf.Lerp(OverviewDist, targetDist, k);
-                float down = Mathf.Lerp(OverviewDrop, 0.5f, k);          // keep eyes just above the road
-                Vector3 anchor = head + fwd * dist + Vector3.down * down;
+                float s = Mathf.Exp(Mathf.Lerp(Mathf.Log(s0), 0f, k));   // log(1) = 0 → ends at 1:1
+                Quaternion rot = Quaternion.Slerp(rot0, rot1, k);
+                Vector3 anchor = Vector3.Lerp(anchorWorld0, anchorWorld1, k);
                 dioramaRoot.localScale = Vector3.one * s;
-                dioramaRoot.rotation = R;
-                dioramaRoot.position = anchor - R * (s * anchorLocal) + R * Vector3.right * (3.5f * s);   // shift to the road's outer side, clear of the barrier line
+                dioramaRoot.rotation = rot;
+                dioramaRoot.position = anchor - rot * (s * anchorLocal);
                 yield return null;
             }
-            dioramaRoot.localScale = Vector3.one * targetScale;
+            dioramaRoot.localScale = Vector3.one;
+            dioramaRoot.rotation = rot1;
+            dioramaRoot.position = anchorWorld1 - rot1 * anchorLocal;
+        }
+
+        /// <summary>Recenter while inside the theater: keep 1:1 scale and put the Lisboa anchor
+        /// back in front of the current gaze. (The old path ran the overview re-placement, which
+        /// shrank the city back to a 1:1500 sand table.)</summary>
+        public void RecenterInFront(Quaternion headYaw)
+        {
+            if (dioramaRoot == null) return;
+            Quaternion R = ApproachRotation(headYaw);
+            Vector3 head = app.cameraHead != null ? app.cameraHead.position : Vector3.zero;
+            Vector3 fwd = Vector3.ProjectOnPlane(headYaw * Vector3.forward, Vector3.up).normalized;
+            dioramaRoot.localScale = Vector3.one;
             dioramaRoot.rotation = R;
-            Vector3 finalHead = app.cameraHead != null ? app.cameraHead.position : Vector3.zero;
-            dioramaRoot.position = finalHead + fwd * targetDist + Vector3.down * 0.5f - R * (targetScale * anchorLocal) + R * Vector3.right * (3.5f * targetScale);
+            dioramaRoot.position = head + fwd * theaterAnchorDistance + Vector3.down * theaterAnchorDrop - R * anchorLocal;
         }
     }
 }

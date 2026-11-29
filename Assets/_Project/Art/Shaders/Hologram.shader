@@ -24,11 +24,13 @@ Shader "GhostLap/Hologram"
             fixed4 _Color;
             float _Intensity, _ScanSpeed, _ScanDensity, _Flicker;
 
-            struct v2f { float4 pos : SV_POSITION; float3 world : TEXCOORD0; float3 normal : TEXCOORD1; };
+            struct v2f { float4 pos : SV_POSITION; float3 world : TEXCOORD0; float3 normal : TEXCOORD1; UNITY_VERTEX_OUTPUT_STEREO };
 
             v2f vert(appdata_base v)
             {
                 v2f o;
+                UNITY_SETUP_INSTANCE_ID(v);
+                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
                 o.pos = UnityObjectToClipPos(v.vertex);
                 o.world = mul(unity_ObjectToWorld, v.vertex).xyz;
                 o.normal = UnityObjectToWorldNormal(v.normal);
@@ -37,6 +39,7 @@ Shader "GhostLap/Hologram"
 
             fixed4 frag(v2f i) : SV_Target
             {
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
                 float3 viewDir = normalize(_WorldSpaceCameraPos - i.world);
                 float fres = pow(1.0 - saturate(abs(dot(normalize(i.normal), viewDir))), 2.0);
                 float scan = 0.5 + 0.5 * sin(i.world.y * _ScanDensity - _Time.y * _ScanSpeed);

@@ -36,14 +36,18 @@ namespace GhostLap
         void LateUpdate()
         {
             if (car == null || car.track == null) return;
+            var trackRoot = car.trackRoot;
             float tailS = car.arcS - lengthMeters;
-            // the mesh hangs under the car: build verts in CAR-LOCAL space (track coords minus car origin)
-            Vector3 origin = car.track.GetPosition(car.arcS);
+            // The mesh hangs on the car root, which PlaceAtArc rotates to the car's heading.
+            // Build the verts in THAT transform's local space (track point → world → local);
+            // subtracting the car origin in track space would apply the car's rotation twice.
             history.Clear();
             for (int i = 0; i <= segments; i++)
             {
                 float s = Mathf.Lerp(tailS, car.arcS, i / (float)segments);
-                history.Add(new Pt(car.track.GetPosition(s) + Vector3.up * 0.15f, car.track.GetTangent(s), s));
+                Vector3 trackPoint = car.track.GetPosition(s) + Vector3.up * 0.15f;
+                Vector3 world = trackRoot != null ? trackRoot.TransformPoint(trackPoint) : trackPoint;
+                history.Add(new Pt(world, car.track.GetTangent(s), s));
             }
             Vector3[] verts = new Vector3[(segments + 1) * 2];
             Vector2[] uvs = new Vector2[(segments + 1) * 2];
@@ -51,12 +55,13 @@ namespace GhostLap
             for (int i = 0; i <= segments; i++)
             {
                 var pt = history[i];
-                Vector3 side = Vector3.Cross(Vector3.up, pt.t).normalized;
+                Vector3 sideTrack = Vector3.Cross(Vector3.up, pt.t).normalized;
                 float f = i / (float)segments;          // 0 tail → 1 head
                 float w = Mathf.Lerp(widthEnd, widthStart, f) * 0.5f;
-                Vector3 local = pt.p - origin;
-                verts[2 * i] = local - side * w;
-                verts[2 * i + 1] = local + side * w;
+                // half-width lives in track units → carry it through the track root's scale.
+                Vector3 half = trackRoot != null ? trackRoot.TransformVector(sideTrack * w) : sideTrack * w;
+                verts[2 * i] = transform.InverseTransformPoint(pt.p - half);
+                verts[2 * i + 1] = transform.InverseTransformPoint(pt.p + half);
                 uvs[2 * i] = new Vector2(0f, f);
                 uvs[2 * i + 1] = new Vector2(1f, f);
                 if (i < segments)
