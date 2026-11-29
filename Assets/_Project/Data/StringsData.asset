@@ -21,47 +21,42 @@ MonoBehaviour:
     zh: "\u6B22\u8FCE\u6765\u5230\u6FB3\u95E8\u4E1C\u671B\u6D0B\u8D5B\u9053\u3002\u773C\u524D\u8FD9\u6761\u5168\u957F\u516D\u70B9\u4E00\u4E8C\u516C\u91CC\u3001\u987A\u65F6\u9488\u884C\u8FDB\u7684\u8857\u9053\u8D5B\u5708\uFF0C\u8BDE\u751F\u4E8E\u4E00\u4E5D\u4E94\u56DB\u5E74\u3002"
     en: "Welcome to the Guia Circuit, Macau. This six-point-one-two-kilometre street circuit, run clockwise, was born in 1954."
     vo: {fileID: 0}
-    voLen: 9.9
+    voLen: 10.37
   - id: intro_ai_02
     zh: "\u6700\u521D\uFF0C\u53EA\u662F\u4E09\u4F4D\u8F66\u8FF7\u5728\u5496\u5561\u9986\u91CC\u6784\u60F3\u7684\u57CE\u5E02\u5BFB\u5B9D\u5DE1\u6E38\uFF1B\u9999\u6E2F\u6C7D\u8F66\u4F1A\u770B\u540E\u60CA\u53F9\uFF1A\u8FD9\u50CF\u6781\u4E86\u6469\u7EB3\u54E5\u3002\u9996\u5C4A\u5927\u8D5B\uFF0C\u5C31\u6B64\u53D1\u8F66\u3002"
     en: "Three enthusiasts first imagined it over coffee as a treasure-hunt tour of the city. The Hong Kong Automobile Club took one look and said: it is just like Monaco. That year, the first Grand Prix rolled off the line."
     vo: {fileID: 0}
-    voLen: 11.6
+    voLen: 13.09
   - id: intro_ai_03
     zh: "\u8BF7\u770B\u8D5B\u9053\u5168\u8C8C\u2014\u2014\u5B83\u4F9D\u4E1C\u671B\u6D0B\u5C71\u800C\u5EFA\uFF0C\u5305\u542B\u4E8C\u5341\u4F59\u4E2A\u5F2F\u89D2\uFF0C\u5782\u76F4\u843D\u5DEE\u8D85\u8FC7\u4E09\u5341\u7C73\u3002"
     en: "Look at the circuit as a whole: it wraps around Guia Hill \u2014 more than twenty corners, over thirty metres of elevation change."
     vo: {fileID: 0}
-    voLen: 7.85
+    voLen: 8.69
   - id: intro_ai_04
     zh: "\u6807\u5FD7\u6027\u7684\u9ED1\u9EC4\u9632\u649E\u680F\u5305\u88F9\u5168\u7A0B\uFF0C\u51E0\u4E4E\u6CA1\u6709\u7F13\u51B2\u533A\uFF1B\u6700\u7A84\u7684\u53D1\u5939\u5F2F\u4EC5\u6709\u4E03\u7C73\uFF0C\u4E5F\u56E0\u6B64\u5F97\u540D\u201C\u4E1C\u65B9\u6469\u7EB3\u54E5\u201D\u3002"
     en: "The black-and-yellow barriers line every metre with almost no run-off; at its narrowest hairpin, just seven metres \u2014 the Monaco of the East."
     vo: {fileID: 0}
-    voLen: 10.45
+    voLen: 11.77
   - id: intro_ai_05
     zh: "\u89C6\u7EBF\u8F6C\u5411\u8461\u4EAC\u5F2F\u524D\u7684\u957F\u76F4\u9053\uFF0C\u65B9\u7A0B\u5F0F\u8D5B\u8F66\u5728\u8FD9\u91CC\u80FD\u98D9\u51FA\u8D85\u8FC7\u6BCF\u5C0F\u65F6\u4E8C\u767E\u516D\u5341\u516C\u91CC\u7684\u5C3E\u901F\u3002"
     en: "Now the long straight before Lisboa, where Formula cars reach over 260 km/h."
     vo: {fileID: 0}
-    voLen: 7.5
+    voLen: 8.78
   - id: intro_ai_06
     zh: "\u81EA\u4E00\u4E5D\u516B\u4E09\u5E74\u57C3\u5C14\u987F\u00B7\u585E\u7EB3\u8D62\u4E0B\u9996\u5C4A\u4E09\u7EA7\u65B9\u7A0B\u5F0F\u5927\u8D5B\u4EE5\u6765\uFF0C\u8212\u9A6C\u8D6B\u5144\u5F1F\u3001\u5E93\u7279\u54C8\u5FB7\u3001\u4F50\u85E4\u7422\u78E8\u5148\u540E\u5728\u6B64\u767B\u9876\u3002"
     en: "Since Ayrton Senna won the first Formula 3 race here in 1983, the Schumacher brothers, David Coulthard and Takuma Sato have all conquered Macau."
     vo: {fileID: 0}
-    voLen: 8.87
+    voLen: 11.17
   - id: intro_ai_07
     zh: "\u4E00\u4E5D\u4E5D\u96F6\u5E74\uFF0C\u8212\u9A6C\u8D6B\u4E0E\u54C8\u57FA\u5B81\u5728\u6587\u534E\u4E1C\u65B9\u5F2F\u524D\u7684\u8FFD\u9010\u78B0\u649E\uFF0C\u66F4\u5199\u4E0B\u4E86\u8D5B\u8F66\u53F2\u4E0A\u6700\u8457\u540D\u7684\u4E00\u9875\u3002"
     en: "In 1990, the duel between Schumacher and H\u00E4kkinen before Mandarin Bend wrote the most famous page in the circuit's history."
     vo: {fileID: 0}
-    voLen: 8.13
+    voLen: 9.88
   - id: intro_ai_08
-    zh: "\u5982\u4ECA\uFF0C\u7B2C\u4E03\u5341\u4E09\u5C4A\u6FB3\u95E8\u683C\u5170\u62AB\u6CBB\u5927\u8D5B\u8F66\u6218\u706B\u6B63\u71C3\u3002"
-    en: "This week, the 73rd Macau Grand Prix is racing again."
+    zh: "\u5982\u4ECA\uFF0C\u5F15\u64CE\u8F70\u9E23\uFF0C\u4F20\u5947\u4ECD\u5728\u7EE7\u7EED\u3002"
+    en: "Today, engines roar \u2014 and the legend goes on."
     vo: {fileID: 0}
-    voLen: 5.1
-  - id: intro_ai_09
-    zh: "\u5F15\u64CE\u8F70\u9E23\uFF0C\u4F20\u5947\u4ECD\u5728\u7EE7\u7EED\u3002"
-    en: "Engines roar \u2014 and the legend goes on."
-    vo: {fileID: 0}
-    voLen: 3.43
+    voLen: 5.19
   corners:
   - id: corner_01
     order: 1

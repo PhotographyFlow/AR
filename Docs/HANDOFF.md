@@ -139,8 +139,9 @@ Unity.exe -batchmode -quit -projectPath F:\AR\AR ^
 ## 8. 下一步（重点）
 
 ### ① 旁白换成 AI 配音（开场已完成）
-- **开场已换**：单条连续录音 `Assets/_Project/Resources/intro_full.wav`（Gemini TTS「Fenrir」，24kHz 单声道，72.83s）。`NarrationPlayer.PlayIntroFull` 播这一条，字幕仍按 9 段切换；9 段时间值来自音频静音检测（`ffmpeg silencedetect`），写在 `strings.json` 的 `vo_len` 里（导入器支持该字段覆盖）。
-- 换别的声音/重录：直接替换 `intro_full.wav`（同名）即可；**若语速变化大**，用 `ffmpeg -af silencedetect=noise=-35dB:d=0.35` 重新找段落边界，把新的段长写进 `strings.json` 的 `vo_len`，再跑 `GhostLap → 07 Import Strings + VO`。
+- **工作副本在 `sound/tts/intro.wav`（不在 Assets 里，Unity 不会自动导入）**；工程实际播放的是 `Assets/_Project/Resources/intro_full.wav`（当前 Gemini TTS「Fenrir」，24kHz 单声道，78.94s）。
+- **改完只需替换 `sound/tts/intro.wav`**：`GhostLapIntroVoice`（`Assets/_Project/Editor/GhostLapIntroVoice.cs`）会在编辑器获得焦点时检测源文件更新并自动复制到 Resources；也可手动点菜单 **GhostLap → Sync Intro VO**。不要再直接改 Resources 里的文件（会被下次同步覆盖）。
+- 字幕：`NarrationPlayer.PlayIntroFull` 播整条，字幕按 9 段切换，段长来自音频静音检测（`ffmpeg silencedetect`），写在 `strings.json` 的 `vo_len`（导入器支持该字段覆盖）。**换录音后若总时长变化大**，重跑 `Tools/Convert/retime_intro.py`（改边界/总长）→ `write_intro_asset.py`，或改完 `strings.json` 后跑 `GhostLap → 07 Import Strings + VO`。
 - 其余 VO（`b01~b05` 葡京弯五拍、弯道/引导）仍是 Microsoft Huihui TTS，可按同样方式逐条替换 `Assets/_Project/Content/VO/*.wav`；`NarrationPlayer` 按音频实际长度调度，无需改代码。
 - 注意：AI 配音建议统一音量（约 -3dBFS 峰值）、去首尾静音；中英字幕文本在 `sub_zh / sub_en`，开场文字稿见 `Docs/INTRO_SCRIPT.md`（已含新 AI 版全文与提示词）。
 

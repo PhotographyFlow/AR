@@ -133,24 +133,6 @@ namespace GhostLap
 #endif
         }
 
-        /// <summary>Preview head pitch right now (0 before any look was set).</summary>
-        float PreviewPitchNow()
-        {
-            var headRot = app.cameraHead != null ? app.cameraHead.GetComponent<EditorHeadRotator>() : null;
-            return headRot != null && headRot.HasPreviewPose ? headRot.PreviewPitch : 0f;
-        }
-
-        /// <summary>Ramp the preview head from its settle-start pitch to the table view.</summary>
-        void AimPreviewHeadRamp(Quaternion headYaw, float startPitch, float k)
-        {
-#if UNITY_EDITOR
-            var headRot = app.cameraHead != null ? app.cameraHead.GetComponent<EditorHeadRotator>() : null;
-            if (headRot == null) return;
-            float lookDown = Mathf.Atan2(eyeDrop, viewDistance) * Mathf.Rad2Deg + pitchDeg;
-            headRot.SetPreviewLook(Mathf.LerpAngle(startPitch, lookDown, k), headYaw.eulerAngles.y);
-#endif
-        }
-
         void Update()
         {
             if (app == null || app.hud == null || ghost == null) return;
@@ -261,14 +243,29 @@ namespace GhostLap
             // laying it horizontal keeps the horizon level from every yaw. ----
             if (introSettleSeconds > 0.01f)
             {
-                float startPreviewPitch = PreviewPitchNow();
+                float startPreviewPitch = 0f;
+#if UNITY_EDITOR
+                {
+                    var hr0 = app.cameraHead != null ? app.cameraHead.GetComponent<EditorHeadRotator>() : null;
+                    if (hr0 != null && hr0.HasPreviewPose) startPreviewPitch = hr0.PreviewPitch;
+                }
+#endif
                 for (float t = 0f; t < introSettleSeconds; t += Time.deltaTime)
                 {
                     float k = Mathf.SmoothStep(0f, 1f, t / introSettleSeconds);
                     Quaternion hy = Quaternion.Euler(0f, head.eulerAngles.y, 0f);
                     dioramaRoot.position = Vector3.Lerp(startPos, OverviewPos(hy), k);
                     dioramaRoot.rotation = Quaternion.Slerp(startRot, Quaternion.Euler(pitchDeg, yawOffsetDeg, 0f), k);
-                    AimPreviewHeadRamp(hy, startPreviewPitch, k);
+#if UNITY_EDITOR
+                    {
+                        var hr = app.cameraHead != null ? app.cameraHead.GetComponent<EditorHeadRotator>() : null;
+                        if (hr != null)
+                        {
+                            float lookDown = Mathf.Atan2(eyeDrop, viewDistance) * Mathf.Rad2Deg + pitchDeg;
+                            hr.SetPreviewLook(Mathf.LerpAngle(startPreviewPitch, lookDown, k), hy.eulerAngles.y);
+                        }
+                    }
+#endif
                     yield return null;
                 }
                 Quaternion yawEnd = Quaternion.Euler(0f, head.eulerAngles.y, 0f);
