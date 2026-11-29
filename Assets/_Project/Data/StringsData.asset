@@ -17,59 +17,51 @@ MonoBehaviour:
   subtitleZh: "\u4E1C\u671B\u6D0B\u4F20\u5947"
   subtitleEn: Legends of the Guia
   intro:
-  - id: intro_01
-    zh: "\u6B22\u8FCE\u6765\u5230\u6FB3\u95E8\u4E1C\u671B\u6D0B\u8D5B\u9053\uFF1A6.120\u516C\u91CC\uFF0C\u987A\u65F6\u9488\u884C\u8FDB\u7684\u8857\u9053\u8D5B\u5708\u3002"
-    en: "Welcome to the Guia Circuit, Macau: six-point-one-two kilometres, run clockwise
-      \u2014 one of the most famous street circuits in the world."
-    vo: {fileID: 8300000, guid: c9fa920e75bbf3646be2019c0baf18b5, type: 3}
-    voLen: 8.536802
-  - id: intro_02
-    zh: "1954\u5E74\uFF0C\u4E09\u4F4D\u8F66\u8FF7\u5728\u5496\u5561\u9986\u91CC\u6784\u60F3\u51FA\u5BFB\u5B9D\u5F0F\u7684\u57CE\u5E02\u5DE1\u6E38\u3002"
-    en: In 1954, three local enthusiasts dreamed up a treasure-hunt-style city tour
-      over coffee at the Riviera hotel.
-    vo: {fileID: 8300000, guid: de4f4c0534483224b816c068672167ec, type: 3}
-    voLen: 7.877211
-  - id: intro_03
-    zh: "\u9999\u6E2F\u6C7D\u8F66\u4F1A\u770B\u8FC7\u8DEF\u7EBF\u8BF4\uFF1A\u8FD9\u50CF\u6781\u4E86\u6469\u7EB3\u54E5\u3002\u540C\u5E7410\u6708\uFF0C\u9996\u5C4A\u5927\u8D5B\u53D1\u8F66\u3002"
-    en: 'The Hong Kong Automobile Club saw the route and said: it was just like Monaco.
-      The first Grand Prix followed that October.'
-    vo: {fileID: 8300000, guid: 6bbb8ca598c9a4b40b7c72995868c622, type: 3}
-    voLen: 7.897324
-  - id: intro_04
-    zh: "\u8D5B\u9053\u7ED5\u4E1C\u671B\u6D0B\u5C71\u800C\u5EFA\uFF0C20\u4F59\u4E2A\u5F2F\uFF0C\u843D\u5DEE\u8D85\u8FC730\u7C73\u3002"
-    en: "The circuit wraps around Guia Hill \u2014 more than twenty corners, over
-      thirty metres of elevation change."
-    vo: {fileID: 8300000, guid: b45f34213f8ecae4e80e107e3a367ded, type: 3}
-    voLen: 7.2235374
-  - id: intro_05
-    zh: "\u9ED1\u9EC4\u62A4\u680F\u5305\u88F9\u5168\u7A0B\uFF0C\u51E0\u4E4E\u6CA1\u6709\u7F13\u51B2\uFF0C\u6700\u7A84\u59047\u7C73\u2014\u2014\u4EBA\u79F0\u201C\u4E1C\u65B9\u6469\u7EB3\u54E5\u201D\u3002"
-    en: Black-and-yellow barriers guard every metre with almost no run-off; at its
-      narrowest, just seven metres. The Monaco of the East.
-    vo: {fileID: 8300000, guid: 20fa392a77ac67a488a2e5f79aeb0cc2, type: 3}
-    voLen: 9.348526
-  - id: intro_06
-    zh: "\u8461\u4EAC\u5F2F\u524D\u7684\u76F4\u8DEF\uFF0CF3\u5C3E\u901F\u8D85\u8FC7260km/h\u3002"
-    en: On the straight before Lisboa, Formula 3 cars exceed 260 km/h.
-    vo: {fileID: 8300000, guid: b03c2e26e3972204391282761c5ca9f0, type: 3}
-    voLen: 7.685896
-  - id: intro_07
-    zh: "1983\u5E74\uFF0C\u9996\u5C4A\u51A0\u519B\u662F\u585E\u7EB3\uFF1B\u6B64\u540E\u8212\u9A6C\u8D6B\u5144\u5F1F\u3001\u5E93\u7279\u54C8\u5FB7\u3001\u4F50\u85E4\u7422\u78E8\u5148\u540E\u767B\u9876\u3002"
-    en: The first Formula 3 winner, in 1983, was Ayrton Senna; after him the Schumacher
-      brothers, David Coulthard and Takuma Sato all conquered Macau.
-    vo: {fileID: 8300000, guid: 3482b96b6549b024099a98233e713a4f, type: 3}
-    voLen: 9.121338
-  - id: intro_08
-    zh: "1990\u5E74\uFF0C\u8212\u9A6C\u8D6B\u4E0E\u54C8\u57FA\u5B81\u5728\u8461\u4EAC\u5F2F\u76F8\u649E\uFF0C\u5199\u4E0B\u6700\u8457\u540D\u7684\u4E00\u9875\u3002"
-    en: "In 1990, the collision between Michael Schumacher and Mika H\xE4kkinen at
-      Lisboa wrote this circuit's most famous page."
-    vo: {fileID: 8300000, guid: a9e47ba672814b94b9b8266c36f4d173, type: 3}
-    voLen: 8.471814
-  - id: intro_09
-    zh: "\u672C\u5468\uFF0C\u7B2C73\u5C4A\u6FB3\u95E8\u683C\u5170\u62AB\u6CBB\u5927\u8D5B\u8F66\u6B63\u5728\u4E3E\u884C\u3002\u4F20\u5947\uFF0C\u4ECD\u5728\u7EE7\u7EED\u3002"
-    en: This week, the 73rd Macau Grand Prix is running here again. The legend goes
-      on.
-    vo: {fileID: 8300000, guid: 3fe80f95a5563c9479c42da6ad6d52c8, type: 3}
-    voLen: 8.077959
+  - id: intro_ai_01
+    zh: "\u6B22\u8FCE\u6765\u5230\u6FB3\u95E8\u4E1C\u671B\u6D0B\u8D5B\u9053\u3002\u773C\u524D\u8FD9\u6761\u5168\u957F\u516D\u70B9\u4E00\u4E8C\u516C\u91CC\u3001\u987A\u65F6\u9488\u884C\u8FDB\u7684\u8857\u9053\u8D5B\u5708\uFF0C\u8BDE\u751F\u4E8E\u4E00\u4E5D\u4E94\u56DB\u5E74\u3002"
+    en: "Welcome to the Guia Circuit, Macau. This six-point-one-two-kilometre street circuit, run clockwise, was born in 1954."
+    vo: {fileID: 0}
+    voLen: 9.9
+  - id: intro_ai_02
+    zh: "\u6700\u521D\uFF0C\u53EA\u662F\u4E09\u4F4D\u8F66\u8FF7\u5728\u5496\u5561\u9986\u91CC\u6784\u60F3\u7684\u57CE\u5E02\u5BFB\u5B9D\u5DE1\u6E38\uFF1B\u9999\u6E2F\u6C7D\u8F66\u4F1A\u770B\u540E\u60CA\u53F9\uFF1A\u8FD9\u50CF\u6781\u4E86\u6469\u7EB3\u54E5\u3002\u9996\u5C4A\u5927\u8D5B\uFF0C\u5C31\u6B64\u53D1\u8F66\u3002"
+    en: "Three enthusiasts first imagined it over coffee as a treasure-hunt tour of the city. The Hong Kong Automobile Club took one look and said: it is just like Monaco. That year, the first Grand Prix rolled off the line."
+    vo: {fileID: 0}
+    voLen: 11.6
+  - id: intro_ai_03
+    zh: "\u8BF7\u770B\u8D5B\u9053\u5168\u8C8C\u2014\u2014\u5B83\u4F9D\u4E1C\u671B\u6D0B\u5C71\u800C\u5EFA\uFF0C\u5305\u542B\u4E8C\u5341\u4F59\u4E2A\u5F2F\u89D2\uFF0C\u5782\u76F4\u843D\u5DEE\u8D85\u8FC7\u4E09\u5341\u7C73\u3002"
+    en: "Look at the circuit as a whole: it wraps around Guia Hill \u2014 more than twenty corners, over thirty metres of elevation change."
+    vo: {fileID: 0}
+    voLen: 7.85
+  - id: intro_ai_04
+    zh: "\u6807\u5FD7\u6027\u7684\u9ED1\u9EC4\u9632\u649E\u680F\u5305\u88F9\u5168\u7A0B\uFF0C\u51E0\u4E4E\u6CA1\u6709\u7F13\u51B2\u533A\uFF1B\u6700\u7A84\u7684\u53D1\u5939\u5F2F\u4EC5\u6709\u4E03\u7C73\uFF0C\u4E5F\u56E0\u6B64\u5F97\u540D\u201C\u4E1C\u65B9\u6469\u7EB3\u54E5\u201D\u3002"
+    en: "The black-and-yellow barriers line every metre with almost no run-off; at its narrowest hairpin, just seven metres \u2014 the Monaco of the East."
+    vo: {fileID: 0}
+    voLen: 10.45
+  - id: intro_ai_05
+    zh: "\u89C6\u7EBF\u8F6C\u5411\u8461\u4EAC\u5F2F\u524D\u7684\u957F\u76F4\u9053\uFF0C\u65B9\u7A0B\u5F0F\u8D5B\u8F66\u5728\u8FD9\u91CC\u80FD\u98D9\u51FA\u8D85\u8FC7\u6BCF\u5C0F\u65F6\u4E8C\u767E\u516D\u5341\u516C\u91CC\u7684\u5C3E\u901F\u3002"
+    en: "Now the long straight before Lisboa, where Formula cars reach over 260 km/h."
+    vo: {fileID: 0}
+    voLen: 7.5
+  - id: intro_ai_06
+    zh: "\u81EA\u4E00\u4E5D\u516B\u4E09\u5E74\u57C3\u5C14\u987F\u00B7\u585E\u7EB3\u8D62\u4E0B\u9996\u5C4A\u4E09\u7EA7\u65B9\u7A0B\u5F0F\u5927\u8D5B\u4EE5\u6765\uFF0C\u8212\u9A6C\u8D6B\u5144\u5F1F\u3001\u5E93\u7279\u54C8\u5FB7\u3001\u4F50\u85E4\u7422\u78E8\u5148\u540E\u5728\u6B64\u767B\u9876\u3002"
+    en: "Since Ayrton Senna won the first Formula 3 race here in 1983, the Schumacher brothers, David Coulthard and Takuma Sato have all conquered Macau."
+    vo: {fileID: 0}
+    voLen: 8.87
+  - id: intro_ai_07
+    zh: "\u4E00\u4E5D\u4E5D\u96F6\u5E74\uFF0C\u8212\u9A6C\u8D6B\u4E0E\u54C8\u57FA\u5B81\u5728\u6587\u534E\u4E1C\u65B9\u5F2F\u524D\u7684\u8FFD\u9010\u78B0\u649E\uFF0C\u66F4\u5199\u4E0B\u4E86\u8D5B\u8F66\u53F2\u4E0A\u6700\u8457\u540D\u7684\u4E00\u9875\u3002"
+    en: "In 1990, the duel between Schumacher and H\u00E4kkinen before Mandarin Bend wrote the most famous page in the circuit's history."
+    vo: {fileID: 0}
+    voLen: 8.13
+  - id: intro_ai_08
+    zh: "\u5982\u4ECA\uFF0C\u7B2C\u4E03\u5341\u4E09\u5C4A\u6FB3\u95E8\u683C\u5170\u62AB\u6CBB\u5927\u8D5B\u8F66\u6218\u706B\u6B63\u71C3\u3002"
+    en: "This week, the 73rd Macau Grand Prix is racing again."
+    vo: {fileID: 0}
+    voLen: 5.1
+  - id: intro_ai_09
+    zh: "\u5F15\u64CE\u8F70\u9E23\uFF0C\u4F20\u5947\u4ECD\u5728\u7EE7\u7EED\u3002"
+    en: "Engines roar \u2014 and the legend goes on."
+    vo: {fileID: 0}
+    voLen: 3.43
   corners:
   - id: corner_01
     order: 1

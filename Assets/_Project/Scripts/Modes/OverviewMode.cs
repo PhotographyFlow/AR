@@ -211,8 +211,12 @@ namespace GhostLap
             dioramaRoot.localPosition = new Vector3(0f, 0.02f, introZoomDistance);
             dioramaRoot.localScale = Vector3.one * Scale;
 
-            // narration starts here and plays through the tilt / settle
-            app.narration.PlayCues(app.strings.intro);
+            // narration starts here and plays through the tilt / settle.
+            // Prefer the single continuous recording (Assets/_Project/Resources/intro_full.wav);
+            // subtitles still step per cue using the original VO lengths as weights.
+            var introFull = Resources.Load<AudioClip>("intro_full");
+            if (introFull != null) app.narration.PlayIntroFull(app.strings.intro, introFull);
+            else app.narration.PlayCues(app.strings.intro);
 
             // ---- phase 3: tilt out of top-down into oblique 3D (still glued) ----
             var tiltFrom = Quaternion.Euler(-90f, 0f, 0f);

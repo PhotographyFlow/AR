@@ -15,6 +15,7 @@ namespace GhostLap
         readonly List<StringsData.Cue> queue = new List<StringsData.Cue>();
         int idx;
         Coroutine run;
+        float _fullLen;      // >0 while a single continuous intro clip is playing
 
         void Awake()
         {
@@ -25,6 +26,7 @@ namespace GhostLap
 
         public void PlayCues(IList<StringsData.Cue> cues, int startIdx = 0)
         {
+            _fullLen = 0f;
             queue.Clear();
             if (cues != null) foreach (var c in cues) queue.Add(c);
             idx = Mathf.Clamp(startIdx, 0, queue.Count);
@@ -32,10 +34,25 @@ namespace GhostLap
             run = StartCoroutine(Run());
         }
 
+        /// <summary>Play ONE continuous intro recording while still stepping through the
+        /// per-cue bilingual subtitles. Segment durations are distributed over the clip
+        /// length using the original per-cue VO lengths as weights (text length as
+        /// fallback), so subtitle changes stay roughly in sync with the narration.</summary>
+        public void PlayIntroFull(IList<StringsData.Cue> cues, AudioClip clip)
+        {
+            queue.Clear();
+            if (cues != null) foreach (var c in cues) queue.Add(c);
+            idx = 0;
+            _fullLen = clip != null ? clip.length : 0f;
+            if (run != null) StopCoroutine(run);
+            run = StartCoroutine(RunFull(clip));
+        }
+
         public void StopAll()
         {
             if (run != null) StopCoroutine(run);
             run = null;
+            _fullLen = 0f;
             if (source != null) source.Stop();
             Playing = false;
             OnSubtitle?.Invoke("", "");
@@ -44,6 +61,7 @@ namespace GhostLap
         /// <summary>Estimated total seconds for a cue list (VO length + 0.35 gap, silent fallback 2.5s).</summary>
         public float TotalIntroLength()
         {
+            if (_fullLen > 0.5f) return _fullLen;
             float t = 0f;
             foreach (var c in queue) t += (c.vo != null ? c.voLen + 0.35f : 2.5f);
             return t;
@@ -70,6 +88,41 @@ namespace GhostLap
             }
             OnSubtitle?.Invoke("", "");
             Playing = false;
+            OnSequenceDone?.Invoke();
+        }
+
+        IEnumerator RunFull(AudioClip clip)
+        {
+            if (clip == null) yield break;
+            Playing = true;
+            source.clip = clip;
+            source.Play();
+
+            float total = Mathf.Max(0.1f, clip.length);
+            int n = queue.Count;
+            var w = new float[n];
+            float sum = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                w[i] = queue[i].voLen > 0.1f
+                    ? queue[i].voLen
+                    : Mathf.Max(1f, (queue[i].zh ?? string.Empty).Length);
+                sum += w[i];
+            }
+            if (sum <= 0f) sum = 1f;
+
+            for (int i = 0; i < n; i++)
+            {
+                OnSubtitle?.Invoke(queue[i].zh, queue[i].en);
+                float dur = total * (w[i] / sum);
+                float t = 0f;
+                while (t < dur && source.isPlaying) { t += Time.deltaTime; yield return null; }
+            }
+            while (source.isPlaying) yield return null;
+
+            OnSubtitle?.Invoke("", "");
+            Playing = false;
+            _fullLen = 0f;
             OnSequenceDone?.Invoke();
         }
     }

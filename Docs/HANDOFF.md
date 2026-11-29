@@ -136,12 +136,11 @@ Unity.exe -batchmode -quit -projectPath F:\AR\AR ^
 
 ## 8. 下一步（重点）
 
-### ① 旁白换成 AI 配音
-- 现有 VO：`Assets/_Project/Content/VO/`（`intro_01~09.wav` 开场 74s；`b01~b05` 葡京弯事件 5 拍；弯道/引导若干），由 Microsoft Huihui TTS 生成，音质一般。
-- 换法（二选一）：
-  1. **同名替换 WAV**（保持 `intro_01..` 命名与 44.1kHz/16bit 单声道），Unity 自动重新导入；`NarrationPlayer` 按音频实际长度调度，开场信标节奏按 `TotalIntroLength()` 自动重算，无需改代码。
-  2. 若同时改文案：编辑 `F:\AR\Tools\Content\strings.json` 的 `vo_zh`，再跑 `GhostLap → 07 Import Strings + VO`。
-- 注意：AI 配音建议统一音量（约 -3dBFS 峰值）、去首尾静音；中英字幕文本在 `sub_zh / sub_en`，改完同步 `Docs/INTRO_SCRIPT.md`。
+### ① 旁白换成 AI 配音（开场已完成）
+- **开场已换**：单条连续录音 `Assets/_Project/Resources/intro_full.wav`（Gemini TTS「Fenrir」，24kHz 单声道，72.83s）。`NarrationPlayer.PlayIntroFull` 播这一条，字幕仍按 9 段切换；9 段时间值来自音频静音检测（`ffmpeg silencedetect`），写在 `strings.json` 的 `vo_len` 里（导入器支持该字段覆盖）。
+- 换别的声音/重录：直接替换 `intro_full.wav`（同名）即可；**若语速变化大**，用 `ffmpeg -af silencedetect=noise=-35dB:d=0.35` 重新找段落边界，把新的段长写进 `strings.json` 的 `vo_len`，再跑 `GhostLap → 07 Import Strings + VO`。
+- 其余 VO（`b01~b05` 葡京弯五拍、弯道/引导）仍是 Microsoft Huihui TTS，可按同样方式逐条替换 `Assets/_Project/Content/VO/*.wav`；`NarrationPlayer` 按音频实际长度调度，无需改代码。
+- 注意：AI 配音建议统一音量（约 -3dBFS 峰值）、去首尾静音；中英字幕文本在 `sub_zh / sub_en`，开场文字稿见 `Docs/INTRO_SCRIPT.md`（已含新 AI 版全文与提示词）。
 
 ### ② 详细事件讲解打磨
 - 事件主体：`strings.json` 的 `lisboa`（1990 舒马赫 vs 哈基宁，5 拍节奏）与 `corners`（12 个弯位介绍）+ `guide`（6 个引导站）。

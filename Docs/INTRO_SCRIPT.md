@@ -1,15 +1,17 @@
 # 开场旁白文字稿（Intro Narration）
 
-总时长约 74 秒（9 段中文配音拼合）。来源：`F:/AR/Tools/Content/strings.json` → `Assets/_Project/Content/VO/intro_01~09.wav`（Microsoft Huihui 中文 TTS）。
+https://aistudio.google.com/generate-speech?model=gemini-3.8-flash-tts&utm_source=deepmind.google&utm_medium=referral&utm_campaign=gdm&utm_content=
 
-## 中文配音稿（连读全文）
+语音：Fenrir
 
-欢迎来到澳门东望洋赛道：六点一二公里，顺时针行进的街道赛圈。一九五四年，三位车迷在咖啡馆里构想出寻宝式的城市巡游。香港汽车会说：这像极了摩纳哥。首届大赛随即发车。赛道绕东望洋山而建，二十余个弯，落差超过三十米。黑黄护栏包裹全程，几乎没有缓冲，最窄处七米——人称东方摩纳哥。葡京弯前的直路，三级方程式尾速超过每小时二百六十公里。首届冠军是塞纳；此后舒马赫兄弟、库特哈德、佐藤琢磨先后登顶。一九九零年，舒马赫与哈基宁在葡京弯相撞，写下最著名的一页。本周，第七十三届大赛车正在举行。传奇，仍在继续。
+提示词：你是一位顶级的赛车纪录片旁白解说员。请用沉稳、富有磁性的男中低音朗读以下文本，整体气质兼具历史厚重感与赛事预告片的张力，避免生硬的晚会播音腔，保留自然的呼吸与停顿。
 
-## 英文字幕稿（连读全文）
+欢迎来到澳门东望洋赛道。
+眼前这条全长六点一二公里、顺时针行进的街道赛圈，诞生于一九五四年。最初，只是三位车迷在咖啡馆里构想的城市寻宝巡游；香港汽车会看后惊叹：这像极了摩纳哥。首届大赛，就此发车。
 
-Welcome to the Guia Circuit, Macau: six-point-one-two kilometres, run clockwise — one of the most famous street circuits in the world. In 1954, three local enthusiasts dreamed up a treasure-hunt-style city tour over coffee at the Riviera hotel. The Hong Kong Automobile Club saw the route and said: it was just like Monaco. The first Grand Prix followed that October. The circuit wraps around Guia Hill — more than twenty corners, over thirty metres of elevation change. Black-and-yellow barriers guard every metre with almost no run-off; at its narrowest, just seven metres. The Monaco of the East. On the straight before Lisboa, Formula 3 cars exceed 260 km/h. The first Formula 3 winner, in 1983, was Ayrton Senna; after him the Schumacher brothers, David Coulthard and Takuma Sato all conquered Macau. In 1990, the collision between Michael Schumacher and Mika Häkkinen at Lisboa wrote this circuit's most famous page. This week, the 73rd Macau Grand Prix is running here again. The legend goes on.
+请看赛道全貌——它依东望洋山而建，包含二十余个弯角，垂直落差超过三十米。标志性的黑黄防撞栏包裹全程，几乎没有缓冲区；最窄的发夹弯仅有七米，也因此得名“东方摩纳哥”。
 
-## 中文字幕稿（连读全文）
+视线转向葡京弯前的长直道，方程式赛车在这里能飙出超过每小时二百六十公里的尾速。自一九八三年埃尔顿·塞纳赢下首届三级方程式大赛以来，舒马赫兄弟、库特哈德、佐藤琢磨先后在此登顶；一九九零年，舒马赫与哈基宁在文华东方弯前的追逐碰撞，更写下了赛车史上最著名的一页。
 
-欢迎来到澳门东望洋赛道：6.120公里，顺时针行进的街道赛圈。1954年，三位车迷在咖啡馆里构想出寻宝式的城市巡游。香港汽车会看过路线说：这像极了摩纳哥。同年10月，首届大赛发车。赛道绕东望洋山而建，20余个弯，落差超过30米。黑黄护栏包裹全程，几乎没有缓冲，最窄处7米——人称"东方摩纳哥"。葡京弯前的直路，F3尾速超过260km/h。1983年，首届冠军是塞纳；此后舒马赫兄弟、库特哈德、佐藤琢磨先后登顶。1990年，舒马赫与哈基宁在葡京弯相撞，写下最著名的一页。本周，第73届澳门格兰披治大赛车正在举行。传奇，仍在继续。
+如今，第七十三届澳门格兰披治大赛车战火正燃。引擎轰鸣，传奇仍在继续。
+

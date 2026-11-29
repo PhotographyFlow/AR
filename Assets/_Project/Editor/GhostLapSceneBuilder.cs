@@ -38,10 +38,13 @@ namespace GhostLap.EditorTools
             so.titleZh = S(root["app"], "title_zh"); so.titleEn = S(root["app"], "title_en");
             so.subtitleZh = S(root["app"], "subtitle_zh"); so.subtitleEn = S(root["app"], "subtitle_en");
 
-            so.intro = root["intro"].Select(t => new StringsData.Cue
+            so.intro = root["intro"].Select(t =>
             {
-                id = S(t, "id"), zh = S(t, "sub_zh"), en = S(t, "sub_en"),
-                vo = LoadClip(S(t, "id"), out float len), voLen = len
+                var clip = LoadClip(S(t, "id"), out float len);
+                // optional explicit segment duration (seconds) — used when the intro is
+                // played as ONE continuous recording and subtitles must be timed by hand
+                float voLen = (float?)t["vo_len"] ?? len;
+                return new StringsData.Cue { id = S(t, "id"), zh = S(t, "sub_zh"), en = S(t, "sub_en"), vo = clip, voLen = voLen };
             }).ToArray();
 
             so.corners = root["corners"].Select(t => new StringsData.Corner
