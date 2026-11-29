@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 namespace GhostLap
@@ -17,6 +16,27 @@ namespace GhostLap
         static readonly int Emission = Shader.PropertyToID("_EmissionColor");
         static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
         static readonly int ColorProp = Shader.PropertyToID("_Color");
+
+        const float HoverScale = 1.05f;      // hover pop
+        const float PressScale = 0.95f;      // click dip
+        const float PressDuration = 0.08f;   // 80 ms dip + rebound
+
+        Vector3 baseScale;
+        bool baseScaleCaptured;
+        Coroutine pressRoutine;
+
+        Vector3 BaseScale
+        {
+            get
+            {
+                if (!baseScaleCaptured)
+                {
+                    baseScale = transform.localScale;
+                    baseScaleCaptured = true;
+                }
+                return baseScale;
+            }
+        }
 
         void Awake()
         {
@@ -43,49 +63,47 @@ namespace GhostLap
             if (hovered == on) return;
             hovered = on;
             SetColor(on ? hoverColor : idleColor);
+            if (pressRoutine == null) transform.localScale = on ? BaseScale * HoverScale : BaseScale;
         }
 
-        void OnDisable() => SetHover(false);
-    }
-
-    /// <summary>Casts the input ray against ButtonTarget colliders each frame; dispatches hover + click.</summary>
-    public class RaySelector : MonoBehaviour
-    {
-        public IUXInput input;
-        public LayerMask rayMask = ~0;
-        public float maxDistance = 60f;
-        public GameObject hoverVisual;    // optional cursor dot spawned at hit point
-
-        readonly HashSet<ButtonTarget> hovered = new HashSet<ButtonTarget>();
-        public ButtonTarget Current { get; private set; }
-
-        void Update()
+        /// <summary>Short click pulse (95% then rebound). Visual only — never invokes onClick.</summary>
+        public void PulsePress()
         {
-            if (input == null) return;
-            Ray ray = input.GetRay();
-            RaycastHit hit;
-            ButtonTarget target = null;
-            if (Physics.Raycast(ray, out hit, maxDistance, rayMask, QueryTriggerInteraction.Collide))
-                target = hit.collider.GetComponentInParent<ButtonTarget>();
+            if (!isActiveAndEnabled) return;
+            if (pressRoutine != null) StopCoroutine(pressRoutine);
+            pressRoutine = StartCoroutine(PressRoutine());
+        }
 
-            // hover bookkeeping
-            foreach (var b in hovered)
-                if (b != null && b != target) b.SetHover(false);
-            hovered.Clear();
-            if (target != null)
+        System.Collections.IEnumerator PressRoutine()
+        {
+            float half = PressDuration * 0.5f;
+            Vector3 from = BaseScale;
+            Vector3 down = from * PressScale;
+            for (float t = 0f; t < half; t += Time.unscaledDeltaTime)
             {
-                target.SetHover(true);
-                hovered.Add(target);
+                transform.localScale = Vector3.Lerp(from, down, t / half);
+                yield return null;
             }
-            Current = target;
-
-            if (hoverVisual != null)
+            transform.localScale = down;
+            Vector3 up = hovered ? from * HoverScale : from;
+            for (float t = 0f; t < half; t += Time.unscaledDeltaTime)
             {
-                hoverVisual.SetActive(target != null);
-                if (target != null) hoverVisual.transform.position = hit.point;
+                transform.localScale = Vector3.Lerp(down, up, t / half);
+                yield return null;
             }
+            transform.localScale = hovered ? BaseScale * HoverScale : BaseScale;
+            pressRoutine = null;
+        }
 
-            if (target != null && input.SelectPressed) target.onClick.Invoke();
+        void OnDisable()
+        {
+            if (pressRoutine != null)
+            {
+                StopCoroutine(pressRoutine);
+                pressRoutine = null;
+            }
+            SetHover(false);
+            if (baseScaleCaptured) transform.localScale = baseScale;
         }
     }
 }

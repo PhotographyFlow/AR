@@ -7,58 +7,60 @@
   },
   "intro": [
     {
-      "id": "intro_01",
-      "vo_zh": "欢迎来到澳门东望洋赛道：六点一二公里，顺时针行进的街道赛圈。",
-      "sub_zh": "欢迎来到澳门东望洋赛道：6.120公里，顺时针行进的街道赛圈。",
-      "sub_en": "Welcome to the Guia Circuit, Macau: six-point-one-two kilometres, run clockwise — one of the most famous street circuits in the world."
+      "id": "intro_ai_01",
+      "vo_zh": "欢迎来到澳门东望洋赛道。眼前这条全长六点一二公里、顺时针行进的街道赛圈，诞生于一九五四年。",
+      "sub_zh": "欢迎来到澳门东望洋赛道。眼前这条全长六点一二公里、顺时针行进的街道赛圈，诞生于一九五四年。",
+      "sub_en": "Welcome to the Guia Circuit, Macau. This six-point-one-two-kilometre street circuit, run clockwise, was born in 1954.",
+      "vo_len": 10.37
     },
     {
-      "id": "intro_02",
-      "vo_zh": "一九五四年，三位车迷在咖啡馆里构想出寻宝式的城市巡游。",
-      "sub_zh": "1954年，三位车迷在咖啡馆里构想出寻宝式的城市巡游。",
-      "sub_en": "In 1954, three local enthusiasts dreamed up a treasure-hunt-style city tour over coffee at the Riviera hotel."
+      "id": "intro_ai_02",
+      "vo_zh": "最初，只是三位车迷在咖啡馆里构想的城市寻宝巡游；香港汽车会看后惊叹：这像极了摩纳哥。首届大赛，就此发车。",
+      "sub_zh": "最初，只是三位车迷在咖啡馆里构想的城市寻宝巡游；香港汽车会看后惊叹：这像极了摩纳哥。首届大赛，就此发车。",
+      "sub_en": "Three enthusiasts first imagined it over coffee as a treasure-hunt tour of the city. The Hong Kong Automobile Club took one look and said: it is just like Monaco. That year, the first Grand Prix rolled off the line.",
+      "vo_len": 13.09
     },
     {
-      "id": "intro_03",
-      "vo_zh": "香港汽车会说：这像极了摩纳哥。首届大赛随即发车。",
-      "sub_zh": "香港汽车会看过路线说：这像极了摩纳哥。同年10月，首届大赛发车。",
-      "sub_en": "The Hong Kong Automobile Club saw the route and said: it was just like Monaco. The first Grand Prix followed that October."
+      "id": "intro_ai_03",
+      "vo_zh": "请看赛道全貌——它依东望洋山而建，包含二十余个弯角，垂直落差超过三十米。",
+      "sub_zh": "请看赛道全貌——它依东望洋山而建，包含二十余个弯角，垂直落差超过三十米。",
+      "sub_en": "Look at the circuit as a whole: it wraps around Guia Hill — more than twenty corners, over thirty metres of elevation change.",
+      "vo_len": 8.69
     },
     {
-      "id": "intro_04",
-      "vo_zh": "赛道绕东望洋山而建，二十余个弯，落差超过三十米。",
-      "sub_zh": "赛道绕东望洋山而建，20余个弯，落差超过30米。",
-      "sub_en": "The circuit wraps around Guia Hill — more than twenty corners, over thirty metres of elevation change."
+      "id": "intro_ai_04",
+      "vo_zh": "标志性的黑黄防撞栏包裹全程，几乎没有缓冲区；最窄的发夹弯仅有七米，也因此得名“东方摩纳哥”。",
+      "sub_zh": "标志性的黑黄防撞栏包裹全程，几乎没有缓冲区；最窄的发夹弯仅有七米，也因此得名“东方摩纳哥”。",
+      "sub_en": "The black-and-yellow barriers line every metre with almost no run-off; at its narrowest hairpin, just seven metres — the Monaco of the East.",
+      "vo_len": 11.77
     },
     {
-      "id": "intro_05",
-      "vo_zh": "黑黄护栏包裹全程，几乎没有缓冲，最窄处七米——人称东方摩纳哥。",
-      "sub_zh": "黑黄护栏包裹全程，几乎没有缓冲，最窄处7米——人称“东方摩纳哥”。",
-      "sub_en": "Black-and-yellow barriers guard every metre with almost no run-off; at its narrowest, just seven metres. The Monaco of the East."
+      "id": "intro_ai_05",
+      "vo_zh": "视线转向葡京弯前的长直道，方程式赛车在这里能飙出超过每小时二百六十公里的尾速。",
+      "sub_zh": "视线转向葡京弯前的长直道，方程式赛车在这里能飙出超过每小时二百六十公里的尾速。",
+      "sub_en": "Now the long straight before Lisboa, where Formula cars reach over 260 km/h.",
+      "vo_len": 8.78
     },
     {
-      "id": "intro_06",
-      "vo_zh": "葡京弯前的直路，三级方程式尾速超过每小时二百六十公里。",
-      "sub_zh": "葡京弯前的直路，F3尾速超过260km/h。",
-      "sub_en": "On the straight before Lisboa, Formula 3 cars exceed 260 km/h."
+      "id": "intro_ai_06",
+      "vo_zh": "自一九八三年埃尔顿·塞纳赢下首届三级方程式大赛以来，舒马赫兄弟、库特哈德、佐藤琢磨先后在此登顶。",
+      "sub_zh": "自一九八三年埃尔顿·塞纳赢下首届三级方程式大赛以来，舒马赫兄弟、库特哈德、佐藤琢磨先后在此登顶。",
+      "sub_en": "Since Ayrton Senna won the first Formula 3 race here in 1983, the Schumacher brothers, David Coulthard and Takuma Sato have all conquered Macau.",
+      "vo_len": 11.17
     },
     {
-      "id": "intro_07",
-      "vo_zh": "首届冠军是塞纳；此后舒马赫兄弟、库特哈德、佐藤琢磨先后登顶。",
-      "sub_zh": "1983年，首届冠军是塞纳；此后舒马赫兄弟、库特哈德、佐藤琢磨先后登顶。",
-      "sub_en": "The first Formula 3 winner, in 1983, was Ayrton Senna; after him the Schumacher brothers, David Coulthard and Takuma Sato all conquered Macau."
+      "id": "intro_ai_07",
+      "vo_zh": "一九九零年，舒马赫与哈基宁在文华东方弯前的追逐碰撞，更写下了赛车史上最著名的一页。",
+      "sub_zh": "一九九零年，舒马赫与哈基宁在文华东方弯前的追逐碰撞，更写下了赛车史上最著名的一页。",
+      "sub_en": "In 1990, the duel between Schumacher and Häkkinen before Mandarin Bend wrote the most famous page in the circuit's history.",
+      "vo_len": 9.88
     },
     {
-      "id": "intro_08",
-      "vo_zh": "一九九零年，舒马赫与哈基宁在葡京弯相撞，写下最著名的一页。",
-      "sub_zh": "1990年，舒马赫与哈基宁在葡京弯相撞，写下最著名的一页。",
-      "sub_en": "In 1990, the collision between Michael Schumacher and Mika Häkkinen at Lisboa wrote this circuit's most famous page."
-    },
-    {
-      "id": "intro_09",
-      "vo_zh": "本周，第七十三届大赛车正在举行。传奇，仍在继续。",
-      "sub_zh": "本周，第73届澳门格兰披治大赛车正在举行。传奇，仍在继续。",
-      "sub_en": "This week, the 73rd Macau Grand Prix is running here again. The legend goes on."
+      "id": "intro_ai_08",
+      "vo_zh": "如今，引擎轰鸣，传奇仍在继续。",
+      "sub_zh": "如今，引擎轰鸣，传奇仍在继续。",
+      "sub_en": "Today, engines roar — and the legend goes on.",
+      "vo_len": 5.19
     }
   ],
   "corners": [

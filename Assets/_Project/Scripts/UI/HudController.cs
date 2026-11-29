@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -44,9 +45,176 @@ namespace GhostLap
         {
             ApplyHudPlane();
             ApplyOverlayShader();
+            CacheSubtitleColors();
+            BuildRuntimeDecorations();
+            ApplyTextLegibility();
         }
 
         Material _overlayMat;
+
+        // --- runtime-only polish state (never serialized back into the scene) ---
+        Color _subZhBaseColor = Color.white;
+        Color _subEnBaseColor = Color.white;
+        bool _subtitleColorsCached;
+        float _subtitleAlpha = 1f;
+        Coroutine _subtitleFade;
+
+        CanvasGroup _cornerGroup;
+        Coroutine _cornerFade;
+
+        GameObject _slowMoBadge;
+        bool _slowMoOn;
+
+        /// <summary>Add Outline + Shadow to every HUD label. Both effects write vertex
+        /// colours, which the GhostLap/UiOverlay shader already reads, so the always-on-top
+        /// material keeps working. Adding them is idempotent.</summary>
+        void ApplyTextLegibility()
+        {
+            foreach (var t in GetComponentsInChildren<Text>(true))
+                AddTextLegibility(t);
+        }
+
+        static void AddTextLegibility(Text t)
+        {
+            if (t == null) return;
+
+            // Outline derives from Shadow, so inspect the concrete types instead of
+            // GetComponent<Shadow>() (which would also match an existing Outline).
+            bool hasOutline = false, hasShadow = false;
+            foreach (var s in t.GetComponents<Shadow>())
+            {
+                if (s is Outline) hasOutline = true;
+                else hasShadow = true;
+            }
+
+            if (!hasOutline)
+            {
+                var outline = t.gameObject.AddComponent<Outline>();
+                outline.effectColor = new Color(0.02f, 0.025f, 0.03f, 0.9f);
+                outline.effectDistance = new Vector2(1.5f, -1.5f);
+                outline.useGraphicAlpha = true;
+            }
+            if (!hasShadow)
+            {
+                var shadow = t.gameObject.AddComponent<Shadow>();
+                shadow.effectColor = new Color(0f, 0f, 0f, 0.55f);
+                shadow.effectDistance = new Vector2(1f, -1f);
+                shadow.useGraphicAlpha = true;
+            }
+        }
+
+        /// <summary>Thin bright rules + slow-mo badge. Created at runtime because the
+        /// scene builder (and Main.unity) are out of scope this sprint.</summary>
+        void BuildRuntimeDecorations()
+        {
+            AddEdgeRules(transform.Find("SubBacking_Backing") as RectTransform,
+                         new Color(0.25f, 0.95f, 1f, 0.9f));      // cyan
+            AddEdgeRules(transform.Find("CornerCard") as RectTransform,
+                         new Color(1f, 0.72f, 0.35f, 0.85f));     // warm amber
+            AddEdgeRules(transform.Find("TheaterPanel") as RectTransform,
+                         new Color(1f, 0.72f, 0.35f, 0.85f));     // warm amber
+            EnsureSlowMoBadge();
+        }
+
+        void AddEdgeRules(RectTransform host, Color color)
+        {
+            if (host == null) return;
+            CreateEdgeRule(host, "HudEdgeTop", true, color);
+            CreateEdgeRule(host, "HudEdgeBottom", false, color);
+        }
+
+        /// <summary>Full-width 8-unit rule pinned to the host's top or bottom anchor edge.</summary>
+        void CreateEdgeRule(RectTransform host, string name, bool top, Color color)
+        {
+            if (host.Find(name) != null) return;
+
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image));
+            go.transform.SetParent(host, false);
+            var rt = (RectTransform)go.transform;
+            float edge = top ? 1f : 0f;
+            rt.anchorMin = new Vector2(0f, edge);
+            rt.anchorMax = new Vector2(1f, edge);
+            rt.pivot = new Vector2(0.5f, edge);
+            rt.anchoredPosition = Vector2.zero;
+            rt.sizeDelta = new Vector2(0f, 8f);
+
+            var img = go.GetComponent<Image>();
+            img.color = color;
+            img.raycastTarget = false;
+            if (_overlayMat != null) img.material = _overlayMat;
+        }
+
+        /// <summary>Top-right "SLOW-MO 0.3×" chip inside the theater panel. Hidden by default.</summary>
+        void EnsureSlowMoBadge()
+        {
+            if (_slowMoBadge != null || theaterPanel == null) return;
+
+            var host = (RectTransform)theaterPanel.transform;
+
+            var badge = new GameObject("SlowMoBadge", typeof(RectTransform));
+            badge.transform.SetParent(host, false);
+            var rt = (RectTransform)badge.transform;
+            rt.anchorMin = new Vector2(1f, 1f);
+            rt.anchorMax = new Vector2(1f, 1f);
+            rt.pivot = new Vector2(1f, 1f);
+            rt.anchoredPosition = new Vector2(-48f, -40f);
+            rt.sizeDelta = new Vector2(380f, 80f);
+
+            var backing = new GameObject("Backing", typeof(RectTransform), typeof(Image));
+            backing.transform.SetParent(badge.transform, false);
+            var brt = (RectTransform)backing.transform;
+            brt.anchorMin = Vector2.zero;
+            brt.anchorMax = Vector2.one;
+            brt.offsetMin = Vector2.zero;
+            brt.offsetMax = Vector2.zero;
+            var bimg = backing.GetComponent<Image>();
+            bimg.color = new Color(0.02f, 0.025f, 0.03f, 0.85f);
+            bimg.raycastTarget = false;
+            if (_overlayMat != null) bimg.material = _overlayMat;
+
+            var labelGo = new GameObject("Label", typeof(RectTransform), typeof(Text));
+            labelGo.transform.SetParent(badge.transform, false);
+            var lrt = (RectTransform)labelGo.transform;
+            lrt.anchorMin = Vector2.zero;
+            lrt.anchorMax = Vector2.one;
+            lrt.offsetMin = new Vector2(14f, 8f);
+            lrt.offsetMax = new Vector2(-14f, -8f);
+            var label = labelGo.GetComponent<Text>();
+            label.font = FindHudFont();
+            label.fontSize = 34;
+            label.fontStyle = FontStyle.Bold;
+            label.alignment = TextAnchor.MiddleCenter;
+            label.color = new Color(1f, 0.72f, 0.35f, 1f);
+            label.raycastTarget = false;
+            label.supportRichText = false;
+            label.horizontalOverflow = HorizontalWrapMode.Overflow;
+            label.verticalOverflow = VerticalWrapMode.Overflow;
+            label.text = "SLOW-MO 0.3×";
+            if (_overlayMat != null) label.material = _overlayMat;
+            AddTextLegibility(label);
+
+            badge.SetActive(_slowMoOn);
+            _slowMoBadge = badge;
+        }
+
+        Font FindHudFont()
+        {
+            if (beatTitle != null && beatTitle.font != null) return beatTitle.font;
+            if (subtitleZh != null && subtitleZh.font != null) return subtitleZh.font;
+            foreach (var t in GetComponentsInChildren<Text>(true))
+                if (t.font != null) return t.font;
+            return null;
+        }
+
+        /// <summary>Called by TheaterMode.ToggleSlowMo (wiring owned by the main agent).
+        /// Shows/hides the SLOW-MO 0.3× chip in the theater panel.</summary>
+        public void SetSlowMoActive(bool on)
+        {
+            _slowMoOn = on;
+            if (!Application.isPlaying) return;   // never create scene objects from editor-time calls
+            EnsureSlowMoBadge();
+            if (_slowMoBadge != null) _slowMoBadge.SetActive(on);
+        }
 
         /// <summary>Replace every UI graphic's material with the always-on-top overlay
         /// shader (ZTest Always) so HUD text can never be occluded by the diorama.</summary>
@@ -89,12 +257,117 @@ namespace GhostLap
             if (guidePanel) guidePanel.SetActive(mode == 3);
             HideCornerCard();
             if (aftermathPanel) aftermathPanel.SetActive(false);
+            SetSlowMoActive(false);   // every mode starts at 1×; don't leak the chip across theater entries
         }
 
         public void SetSubtitle(string zh, string en)
         {
+            if (subtitleZh == null && subtitleEn == null) return;
+            if (!_subtitleColorsCached) CacheSubtitleColors();
+            zh = zh ?? "";
+            en = en ?? "";
+            bool empty = zh.Length == 0 && en.Length == 0;
+
+            if (!Application.isPlaying)
+            {
+                ApplySubtitleText(zh, en);
+                _subtitleAlpha = 1f;
+                SetSubtitleAlpha(1f);
+                return;
+            }
+
+            bool same = SubtitleTextEquals(zh, en);
+            bool hadText = HasSubtitleText();
+
+            if (empty)
+            {
+                if (same && _subtitleAlpha <= 0.001f) return;   // already blank
+                StopSubtitleFade();
+                if (same)   // nothing visible to fade, just clear
+                {
+                    ApplySubtitleText("", "");
+                    _subtitleAlpha = 1f;
+                    SetSubtitleAlpha(1f);
+                    return;
+                }
+                _subtitleFade = StartCoroutine(FadeSubtitle(0f, 0.12f, true));
+                return;
+            }
+
+            if (same && _subtitleAlpha >= 0.999f) return;   // unchanged and fully shown
+            StopSubtitleFade();
+            if (!hadText) _subtitleAlpha = 0f;   // fresh line starts invisible and fades in
+            ApplySubtitleText(zh, en);
+            _subtitleFade = StartCoroutine(FadeSubtitle(1f, 0.15f, false));
+        }
+
+        bool HasSubtitleText()
+        {
+            return (subtitleZh != null && !string.IsNullOrEmpty(subtitleZh.text))
+                || (subtitleEn != null && !string.IsNullOrEmpty(subtitleEn.text));
+        }
+
+        void CacheSubtitleColors()
+        {
+            if (subtitleZh) _subZhBaseColor = subtitleZh.color;
+            if (subtitleEn) _subEnBaseColor = subtitleEn.color;
+            _subtitleColorsCached = true;
+        }
+
+        void ApplySubtitleText(string zh, string en)
+        {
             if (subtitleZh) subtitleZh.text = zh;
             if (subtitleEn) subtitleEn.text = en;
+        }
+
+        bool SubtitleTextEquals(string zh, string en)
+        {
+            bool zhSame = subtitleZh == null || subtitleZh.text == zh;
+            bool enSame = subtitleEn == null || subtitleEn.text == en;
+            return zhSame && enSame;
+        }
+
+        void SetSubtitleAlpha(float a)
+        {
+            a = Mathf.Clamp01(a);
+            if (subtitleZh)
+            {
+                Color c = _subZhBaseColor;
+                c.a *= a;
+                subtitleZh.color = c;
+            }
+            if (subtitleEn)
+            {
+                Color c = _subEnBaseColor;
+                c.a *= a;
+                subtitleEn.color = c;
+            }
+        }
+
+        void StopSubtitleFade()
+        {
+            if (_subtitleFade != null)
+            {
+                StopCoroutine(_subtitleFade);
+                _subtitleFade = null;
+            }
+        }
+
+        IEnumerator FadeSubtitle(float target, float duration, bool clearAtEnd)
+        {
+            float from = _subtitleAlpha;
+            float t = 0f;
+            while (t < duration)
+            {
+                t += Time.unscaledDeltaTime;   // HUD timing ignores slow-mo / time-scale
+                _subtitleAlpha = Mathf.Lerp(from, target, Mathf.Clamp01(t / duration));
+                SetSubtitleAlpha(_subtitleAlpha);
+                yield return null;
+            }
+            _subtitleAlpha = target;
+            SetSubtitleAlpha(target);
+            if (clearAtEnd) ApplySubtitleText("", "");
+            _subtitleFade = null;
         }
 
         public void SetHint(string zh, string en)
@@ -136,16 +409,106 @@ namespace GhostLap
         public void ShowCornerCard(StringsData.Corner c, bool en)
         {
             if (cornerCardPanel == null) return;
-            cornerCardPanel.SetActive(true);
+            bool wasActive = cornerCardPanel.activeSelf;
             if (cardNameZh) cardNameZh.text = c.nameZh;
             if (cardNameEn) cardNameEn.text = c.nameEn;
             if (cardNamePt) cardNamePt.text = string.IsNullOrEmpty(c.namePt) ? "" : c.namePt;
             if (cardBlurbZh) cardBlurbZh.text = c.blurbZh;
             if (cardBlurbEn) cardBlurbEn.text = c.blurbEn;
             if (enterTheaterBtnGo) enterTheaterBtnGo.SetActive(c.theater);
+
+            if (!Application.isPlaying)
+            {
+                cornerCardPanel.SetActive(true);
+                return;
+            }
+
+            StopCornerFade();
+            var g = EnsureCornerGroup();
+            if (g == null)
+            {
+                cornerCardPanel.SetActive(true);
+                return;
+            }
+
+            cornerCardPanel.SetActive(true);
+            if (!wasActive)
+            {
+                g.alpha = 0f;   // opening from hidden: always fade in
+                _cornerFade = StartCoroutine(FadeCornerGroup(g, 0f, 1f, 0.15f, false));
+            }
+            else if (g.alpha < 0.999f)
+            {
+                // interrupting a fade-out (rapid beacon switching): continue from current alpha
+                _cornerFade = StartCoroutine(FadeCornerGroup(g, g.alpha, 1f, 0.15f, false));
+            }
+            else
+            {
+                g.alpha = 1f;
+            }
         }
 
-        public void HideCornerCard() { if (cornerCardPanel) cornerCardPanel.SetActive(false); }
+        public void HideCornerCard()
+        {
+            if (cornerCardPanel == null) return;
+            if (!Application.isPlaying)   // editor-time calls must not add components to the scene
+            {
+                cornerCardPanel.SetActive(false);
+                return;
+            }
+
+            StopCornerFade();
+            if (!cornerCardPanel.activeSelf) return;
+
+            var g = EnsureCornerGroup();
+            if (g == null || g.alpha <= 0.001f)
+            {
+                if (g != null) g.alpha = 0f;
+                cornerCardPanel.SetActive(false);
+                return;
+            }
+            _cornerFade = StartCoroutine(FadeCornerGroup(g, g.alpha, 0f, 0.15f, true));
+        }
+
+        CanvasGroup EnsureCornerGroup()
+        {
+            if (cornerCardPanel == null) return null;
+            if (_cornerGroup == null)
+            {
+                _cornerGroup = cornerCardPanel.GetComponent<CanvasGroup>();
+                if (_cornerGroup == null) _cornerGroup = cornerCardPanel.AddComponent<CanvasGroup>();
+            }
+            return _cornerGroup;
+        }
+
+        void StopCornerFade()
+        {
+            if (_cornerFade != null)
+            {
+                StopCoroutine(_cornerFade);
+                _cornerFade = null;
+            }
+        }
+
+        IEnumerator FadeCornerGroup(CanvasGroup g, float from, float to, float duration, bool hideAtEnd)
+        {
+            float t = 0f;
+            while (t < duration)
+            {
+                if (g == null) yield break;
+                t += Time.unscaledDeltaTime;
+                g.alpha = Mathf.Lerp(from, to, Mathf.Clamp01(t / duration));
+                yield return null;
+            }
+            if (g == null) yield break;
+            g.alpha = to;
+            if (hideAtEnd && cornerCardPanel != null)
+            {
+                cornerCardPanel.SetActive(false);
+                g.alpha = 1f;   // parked hidden; ShowCornerCard explicitly starts the next fade at 0
+            }
+            _cornerFade = null;
+        }
 
         public void ShowAftermath(StringsData strings, bool en)
         {

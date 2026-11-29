@@ -127,6 +127,8 @@ namespace GhostLap
             slowMo = slowMo > 0.5f ? 0.3f : 1f;
             if (carA != null) carA.TimeScale = slowMo;
             if (carB != null) carB.TimeScale = slowMo;
+            // keep the HUD status badge in sync (Sprint 2 B contract); ShowMode also resets it
+            if (app != null && app.hud != null) app.hud.SetSlowMoActive(slowMo < 0.5f);
         }
 
         IEnumerator Sequence()

@@ -1171,21 +1171,6 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 606743356}
   m_CullTransparentMesh: 1
---- !u!115 &638057852
-MonoScript:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_Name: 
-  serializedVersion: 7
-  m_DefaultReferences: {}
-  m_Icon: {fileID: 0}
-  m_Type: 0
-  m_ExecutionOrder: 0
-  m_ClassName: RaySelector
-  m_Namespace: GhostLap
-  m_AssemblyName: GhostLap.Runtime
 --- !u!1 &654482272
 GameObject:
   m_ObjectHideFlags: 0
@@ -1463,7 +1448,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 712318087}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 638057852}
+  m_Script: {fileID: 11500000, guid: de2a6e14bcba52b51834c0beb60ab191, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
   rayMask:
@@ -4806,7 +4791,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6045076911616643428, guid: bc7bf2e56b74d4038af31f75d0b2d024, type: 3}
       propertyPath: m_BackGroundColor.a
-      value: 1
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 6045076911616643429, guid: bc7bf2e56b74d4038af31f75d0b2d024, type: 3}
       propertyPath: m_Name
