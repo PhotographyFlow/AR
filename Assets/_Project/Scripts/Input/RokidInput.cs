@@ -4,11 +4,15 @@ using Rokid.UXR.Module;
 namespace GhostLap
 {
     /// <summary>
-    /// Station 2 controller input via Rokid UXR SDK: gaze ray + trigger select, touchpad swipe drag.
+    /// Station 2 controller input via Rokid UXR SDK: gaze ray + trigger select, touchpad swipe drag,
+    /// left stick analog walk (gamepad) and D-pad digital walk. Swipes are never mapped to movement.
     /// Falls back gracefully in the editor (no native bridge → all events false).
     /// </summary>
     public class RokidInput : IUXInput
     {
+        /// <summary>Radial dead zone for the analog stick; values below this read as zero.</summary>
+        const float StickDeadzone = 0.15f;
+
         public bool SelectPressed => Safe(() => RKNativeInput.Instance.GetKeyDown(RKKeyEvent.KEY_OK) || RKNativeInput.Instance.GetKeyDown(RKKeyEvent.KEY_MOUSE_FIRST));
         public bool BackPressed => Safe(() => RKNativeInput.Instance.GetKeyDown(RKKeyEvent.KEY_BACK) || RKNativeInput.Instance.GetKeyDown(RKKeyEvent.KEY_B));
         public bool ConfirmPressed => Safe(() => RKNativeInput.Instance.GetKeyDown(RKKeyEvent.KEY_A) || RKNativeInput.Instance.GetKeyDown(RKKeyEvent.KEY_X));
@@ -46,6 +50,53 @@ namespace GhostLap
                     return 0f;
                 }, 0f);
             }
+        }
+
+        /// <summary>Left stick (AxisEvent.Horizontal_Left/Vertical_Left) plus digital KEY_LEFT/RIGHT/UP/DOWN.
+        /// Touchpad swipes are deliberately excluded: they feed DragDelta/PullDelta.</summary>
+        public Vector2 MoveAxis
+        {
+            get
+            {
+                // Direct try/catch (instead of Safe(Func)) so the per-frame walk read allocates nothing.
+                try { return ReadMoveAxis(); }
+                catch { return Vector2.zero; }
+            }
+        }
+
+        /// <summary>Station 2 has no vertical hardware mapping — CameraLocomotion treats 0 as "stay".</summary>
+        public float ElevateAxis => 0f;
+
+        /// <summary>Analog stick with a radial dead zone, summed with the D-pad, clamped to a unit circle.</summary>
+        static Vector2 ReadMoveAxis()
+        {
+            float ax = RKNativeInput.Instance.GetAxis(AxisEvent.Horizontal_Left);
+            float ay = RKNativeInput.Instance.GetAxis(AxisEvent.Vertical_Left);
+            if (float.IsNaN(ax) || float.IsNaN(ay) || float.IsInfinity(ax) || float.IsInfinity(ay))
+                return Vector2.zero;
+
+            // Rescale the dead zone: just outside 0.15 counts as a tiny nudge, full throw stays 1.
+            Vector2 analog = new Vector2(ax, ay);
+            float mag = analog.magnitude;
+            if (mag < StickDeadzone)
+            {
+                analog = Vector2.zero;
+            }
+            else
+            {
+                float t = Mathf.Clamp01((mag - StickDeadzone) / (1f - StickDeadzone));
+                analog *= t / mag;
+            }
+
+            float x = analog.x, y = analog.y;
+            if (RKNativeInput.Instance.GetKey(RKKeyEvent.KEY_LEFT)) x -= 1f;
+            if (RKNativeInput.Instance.GetKey(RKKeyEvent.KEY_RIGHT)) x += 1f;
+            if (RKNativeInput.Instance.GetKey(RKKeyEvent.KEY_UP)) y += 1f;
+            if (RKNativeInput.Instance.GetKey(RKKeyEvent.KEY_DOWN)) y -= 1f;
+
+            x = Mathf.Clamp(x, -1f, 1f);
+            y = Mathf.Clamp(y, -1f, 1f);
+            return Vector2.ClampMagnitude(new Vector2(x, y), 1f);   // diagonals keep full speed, not 1.41x
         }
 
         public Ray GetRay()

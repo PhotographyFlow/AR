@@ -16,6 +16,11 @@ namespace GhostLap
         /// <summary>Vertical swipe this frame, normalized so +1 ≈ one full screen height upward.
         /// Used to pull the diorama closer / push it away on 3DoF hardware.</summary>
         float PullDelta { get; }
+        /// <summary>Locomotion stick: x = strafe left(-1)/right(+1), y = back(-1)/forward(+1). Both axes in [-1,1].
+        /// Swipes are NOT movement (they stay on DragDelta/PullDelta).</summary>
+        Vector2 MoveAxis { get; }
+        /// <summary>Vertical locomotion in [-1,1]: +1 up, -1 down. Returns 0 when the hardware has no mapping.</summary>
+        float ElevateAxis { get; }
         /// <summary>Primary selection ray (controller ray; head-forward fallback).</summary>
         Ray GetRay();
         /// <summary>Raised when the user asks to recenter (double-click back etc.).</summary>

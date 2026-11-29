@@ -64,6 +64,7 @@ namespace GhostLap
 
         GameObject _slowMoBadge;
         bool _slowMoOn;
+        Text _controlHint;
 
         /// <summary>Add Outline + Shadow to every HUD label. Both effects write vertex
         /// colours, which the GhostLap/UiOverlay shader already reads, so the always-on-top
@@ -114,6 +115,39 @@ namespace GhostLap
             AddEdgeRules(transform.Find("TheaterPanel") as RectTransform,
                          new Color(1f, 0.72f, 0.35f, 0.85f));     // warm amber
             EnsureSlowMoBadge();
+            EnsureControlHint();
+        }
+
+        /// <summary>Dim one-line control reminder in the bottom-left corner. It sits below the
+        /// bottom-left speed cluster (y≥130) and left of the bottom-center buttons/timeline, so
+        /// it never covers subtitles (y 470-630), the timeline or the interaction buttons.</summary>
+        void EnsureControlHint()
+        {
+            if (_controlHint != null) return;
+
+            var go = new GameObject("ControlHint", typeof(RectTransform), typeof(Text));
+            go.transform.SetParent(transform, false);
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = new Vector2(0f, 0f);
+            rt.anchorMax = new Vector2(0f, 0f);
+            rt.pivot = new Vector2(0f, 0f);
+            rt.anchoredPosition = new Vector2(56f, 30f);
+            rt.sizeDelta = new Vector2(880f, 42f);
+
+            var t = go.GetComponent<Text>();
+            t.font = FindHudFont();
+            t.fontSize = 26;
+            t.fontStyle = FontStyle.Normal;
+            t.alignment = TextAnchor.MiddleLeft;
+            t.color = new Color(0.62f, 0.70f, 0.78f, 0.6f);   // dim cool grey — present, not loud
+            t.raycastTarget = false;
+            t.supportRichText = false;
+            t.horizontalOverflow = HorizontalWrapMode.Overflow;   // always one line
+            t.verticalOverflow = VerticalWrapMode.Overflow;
+            t.text = "方向键移动 · 确认键交互 · Y/R 复位";
+            if (_overlayMat != null) t.material = _overlayMat;
+            AddTextLegibility(t);
+            _controlHint = t;
         }
 
         void AddEdgeRules(RectTransform host, Color color)

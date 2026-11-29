@@ -24,6 +24,7 @@ namespace GhostLap
         Vector3 baseScale;
         bool baseScaleCaptured;
         Coroutine pressRoutine;
+        bool uiClickWired;
 
         Vector3 BaseScale
         {
@@ -47,6 +48,13 @@ namespace GhostLap
                 SetColor(idleColor);
             }
             else if (highlightUI != null) SetColor(idleColor);
+
+            // Runtime UI click sound; persistent listeners are left untouched.
+            if (!uiClickWired && onClick != null)
+            {
+                onClick.AddListener(GhostAudio.PlayUiClick);
+                uiClickWired = true;
+            }
         }
 
         void SetColor(Color c)
@@ -62,6 +70,7 @@ namespace GhostLap
         {
             if (hovered == on) return;
             hovered = on;
+            if (on) GhostAudio.PlayUiHover();   // silent if audio is unavailable
             SetColor(on ? hoverColor : idleColor);
             if (pressRoutine == null) transform.localScale = on ? BaseScale * HoverScale : BaseScale;
         }

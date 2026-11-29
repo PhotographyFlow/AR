@@ -48,6 +48,10 @@ namespace GhostLap
         float slowMo = 1f;                             // 1 = normal, 0.3 = slow-motion (affects A-D only)
         readonly float[] beatDur = new float[5];        // per-beat duration computed from the actual VO clips
 
+        /// <summary>True while ZoomToRealScale is morphing the diorama and movement is frozen.
+        /// AppController uses it to ignore a Recenter that the zoom would overwrite next frame.</summary>
+        public bool IsZooming { get; private set; }
+
         public void Init()
         {
             var track = app.track;
@@ -81,6 +85,8 @@ namespace GhostLap
         {
             Init();   // refresh anchors/fields every entry (robust against Start-time ordering)
             if (scenario != null) StopCoroutine(scenario);
+            IsZooming = false;
+            SetLocomotionLocked(false);   // never inherit a freeze from an interrupted zoom
             slowMo = 1f;
             ResetCrashState();
             scenario = StartCoroutine(Sequence());
@@ -103,10 +109,26 @@ namespace GhostLap
             }
         }
 
+        /// <summary>Zoom transition gate: locked = zero speed / no vertical; unlocked = the
+        /// standard theater envelope (walking speed, 35 m radius). Implemented with SetProfile
+        /// only so the movement contract stays exactly the one CameraLocomotion exposes.</summary>
+        void SetLocomotionLocked(bool locked)
+        {
+            var loco = app != null ? app.locomotion : null;
+            if (loco == null) return;
+            // Keep the 35 m radius while locking speed: SetProfile(..., maxRadius=0, ...)
+            // would clamp an existing walking offset back to the origin on the first zoom
+            // frame (visible jump). Zero speeds are enough to lock movement.
+            if (locked) loco.SetProfile(0f, 0f, 35f, true);
+            else loco.SetProfile(4.5f, 1.5f, 35f, true);
+        }
+
         public void Exit()
         {
             if (scenario != null) StopCoroutine(scenario);
             scenario = null;
+            IsZooming = false;
+            SetLocomotionLocked(false);   // undo the zoom freeze if we exit mid-transition
             slowMo = 1f;
             ResetCrashState();
             carA.Playing = false;
@@ -144,7 +166,13 @@ namespace GhostLap
             Quaternion headYaw = Quaternion.Euler(0f, yaw, 0f);
             frozenYaw = yaw;
 
+            // Freeze walking while the city morphs from the 1:1500 table to 1:1: a moving head
+            // mid-morph would slide the anchor. Movement returns at the wide theater profile.
+            IsZooming = true;
+            SetLocomotionLocked(true);
             yield return ZoomToRealScale(zoomSeconds, headYaw);
+            IsZooming = false;
+            SetLocomotionLocked(false);
             foreach (var b in FindObjectsOfType<Beacon>(true)) b.SetVisible(false);
 
             if (carMeshA != null) carMeshA.SetActive(true);

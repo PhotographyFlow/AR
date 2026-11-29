@@ -23,6 +23,10 @@ namespace GhostLap
         public TheaterMode theater;
         public GuideMode guide;
 
+        [Header("Locomotion")]
+        [Tooltip("运行时自动挂载到本物体（Start），TheaterMode 的 1:1 转场会临时把速度设为 0")]
+        public CameraLocomotion locomotion;
+
         [Header("Content")]
         public TrackCenterline track;
         public TelemetryClip clip;
@@ -47,6 +51,21 @@ namespace GhostLap
         {
             if (input == null)
                 input = Application.isEditor && Camera.main != null ? (IUXInput)new EditorInput(Camera.main) : new RokidInput();
+            if (cameraHead == null && Camera.main != null) cameraHead = Camera.main.transform;
+
+            // Attach locomotion at runtime instead of relying on the scene: a rebuilt
+            // Main scene (09 Build Main Scene) would silently drop a manual component.
+            if (cameraHead != null)
+            {
+                locomotion = GetComponent<CameraLocomotion>();
+                if (locomotion == null) locomotion = gameObject.AddComponent<CameraLocomotion>();
+                locomotion.Init(input, cameraHead, cameraHead);
+            }
+            else
+            {
+                Debug.LogWarning("[GhostLap] AppController: cameraHead missing — camera locomotion disabled.");
+            }
+
             if (raySelector == null) raySelector = GetComponentInChildren<RaySelector>();
             raySelector.input = input;
             if (hud == null) hud = GetComponentInChildren<HudController>();
@@ -60,6 +79,7 @@ namespace GhostLap
             overview.Init();
             theater.Init();
             guide.Init();
+            ApplyLocomotionProfile(AppState.Intro);
             EnterIntro();
         }
 
@@ -102,8 +122,14 @@ namespace GhostLap
 
         public void Recenter()
         {
-            // 3DoF: re-anchor content in front of the current head yaw
             if (cameraHead == null) return;
+            // The tabletop→1:1 zoom owns the diorama pose; a recenter during those 3.6 s
+            // would be overwritten on the next zoom frame (and could snap the head under it).
+            if (State == AppState.Theater && theater != null && theater.IsZooming) return;
+            // Zero the locomotion offset FIRST: every placement below anchors on cameraHead.position,
+            // so content must be re-placed against the rested head, not the walked-off one.
+            if (locomotion != null) locomotion.ResetOffset();
+            // 3DoF: re-anchor content in front of the current head yaw
             float yaw = cameraHead.eulerAngles.y;
             Quaternion q = Quaternion.Euler(0f, yaw, 0f);
             if (State == AppState.Theater)
@@ -122,9 +148,26 @@ namespace GhostLap
             overview.PlaceInFront(headYaw);
         }
 
+        /// <summary>Per-state movement envelope. Intro/Overview/Guide share the close tabletop
+        /// profile; Theater opens up to a wide 1:1 radius once the zoom has landed.</summary>
+        public void ApplyLocomotionProfile(AppState state)
+        {
+            if (locomotion == null) return;
+            switch (state)
+            {
+                case AppState.Theater:
+                    locomotion.SetProfile(4.5f, 1.5f, 35f, true);
+                    break;
+                default:   // Intro / Overview / Guide
+                    locomotion.SetProfile(0.85f, 0.5f, 2.5f, true);
+                    break;
+            }
+        }
+
         public void EnterIntro()
         {
             State = AppState.Intro;
+            ApplyLocomotionProfile(State);
             _introFlow = StartCoroutine(IntroFlow());
         }
 
@@ -160,11 +203,37 @@ namespace GhostLap
                 if (narration != null) narration.StopAll();
             }
             State = AppState.Overview;
+            ApplyLocomotionProfile(State);
             overview.Enter();
         }
 
-        public void ToTheater() { ClearSubtitle(); State = AppState.Theater; overview.Exit(); theater.Enter(); }
-        public void ToGuide() { ClearSubtitle(); if (State == AppState.Theater) theater.Exit(); State = AppState.Guide; guide.Enter(); }
-        public void FromGuideToOverview() { ClearSubtitle(); guide.Exit(); State = AppState.Overview; overview.Enter(); }
+        public void ToTheater()
+        {
+            ClearSubtitle();
+            State = AppState.Theater;
+            overview.Exit();
+            // Profile BEFORE Enter: Enter -> Sequence immediately freezes movement for the
+            // zoom, and a trailing profile call here would undo that freeze.
+            ApplyLocomotionProfile(State);
+            theater.Enter();
+        }
+
+        public void ToGuide()
+        {
+            ClearSubtitle();
+            if (State == AppState.Theater) theater.Exit();
+            State = AppState.Guide;
+            ApplyLocomotionProfile(State);   // guide reuses the Overview envelope
+            guide.Enter();
+        }
+
+        public void FromGuideToOverview()
+        {
+            ClearSubtitle();
+            guide.Exit();
+            State = AppState.Overview;
+            ApplyLocomotionProfile(State);
+            overview.Enter();
+        }
     }
 }

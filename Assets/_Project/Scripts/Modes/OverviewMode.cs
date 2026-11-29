@@ -68,6 +68,16 @@ namespace GhostLap
         public GameObject carMesh;
         public Beacon beaconPrefab;
         Beacon[] beacons;
+
+        [Header("Beacon 高低错落（世界米）")]
+        [Tooltip("两个弯道锚点的 3D 距离小于该值（赛道米）即视为密集段，柱高按 0.24 / 0.36 / 0.48 m 错开，避免标签互相遮挡")]
+        public float beaconClusterDistance = 400f;
+
+        // Deterministic 3-tier pillar heights; label line stays 0.048 m for every tier.
+        static readonly float[] BeaconTierHeights = { 0.24f, 0.36f, 0.48f };
+        const float BeaconLabelWorldLine = 0.048f;   // one Chinese line ≈ 1.5° at 1.8 m
+        float[] _beaconHeights;
+
         Vector3 trackCenter;
         AppController app => AppController.I;
         public bool BeaconsBuilt { get; private set; }
@@ -97,7 +107,9 @@ namespace GhostLap
             {
                 dioramaRoot.localScale = Vector3.one * Scale;
             }
-            SetBeaconWorldHeights(0.5f, 0.18f);   // 0.4 m line height overwhelmed the 1.2 m table with 12 beacons; 0.18 ≈ 5.7°/line at 1.8 m
+            // deterministic 3-tier pillar heights (0.24/0.36/0.48 m) + one 0.048 m label line
+            _beaconHeights = ComputeBeaconHeights(track);
+            ApplyBeaconHeights();
             if (carMesh != null) carMesh.SetActive(false);
             if (ghost != null) ghost.Playing = false;
 
@@ -106,16 +118,63 @@ namespace GhostLap
             if (brightenEnvironment) BrightenEnvironment();
         }
 
-        /// <summary>Resize beacons so pillars stand ~pillarWorld meters and a label line
-        /// ~labelWorld meters in world space (Beacon compensates for the 1:1500 parent).</summary>
-        void SetBeaconWorldHeights(float pillarWorld, float labelWorld)
+        /// <summary>Deterministic pillar-height assignment. Corners closer than beaconClusterDistance
+        /// (3D distance on the circuit, in track metres) are "dense": each one takes the first of the
+        /// 0.24 / 0.36 / 0.48 m tiers not already used by an earlier dense neighbour, so adjacent
+        /// beacons (e.g. Lisboa / Melco hairpin / Maternity) never share a height. Isolated corners
+        /// get the tallest tier. Pure function of the corner anchors — Enter() re-applies the same set.</summary>
+        float[] ComputeBeaconHeights(TrackCenterline track)
+        {
+            int n = beacons != null ? beacons.Length : 0;
+            var heights = new float[n];
+            if (n == 0) return heights;
+
+            var pos = new Vector3[n];
+            for (int i = 0; i < n; i++)
+            {
+                bool hasPos = track != null && track.points != null && track.cornerIndices != null
+                              && i < track.cornerIndices.Length
+                              && track.cornerIndices[i] >= 0 && track.cornerIndices[i] < track.points.Length;
+                pos[i] = hasPos ? track.points[track.cornerIndices[i]] : Vector3.zero;
+            }
+
+            float d = Mathf.Max(0f, beaconClusterDistance);
+            float d2 = d * d;
+            var tier = new int[n];
+            var used = new bool[BeaconTierHeights.Length];
+
+            for (int i = 0; i < n; i++)
+            {
+                bool dense = false;
+                for (int j = 0; j < n && !dense; j++)
+                    if (j != i && (pos[i] - pos[j]).sqrMagnitude < d2) dense = true;
+
+                int pick = BeaconTierHeights.Length - 1;   // isolated → tallest tier
+                if (dense)
+                {
+                    for (int t = 0; t < used.Length; t++) used[t] = false;
+                    for (int j = 0; j < i; j++)
+                        if ((pos[i] - pos[j]).sqrMagnitude < d2) used[tier[j]] = true;
+                    pick = 0;
+                    while (pick < used.Length && used[pick]) pick++;
+                    // 3+ dense earlier neighbours: fall back deterministically to the index cycle
+                    if (pick >= used.Length) pick = i % BeaconTierHeights.Length;
+                }
+                tier[i] = pick;
+                heights[i] = BeaconTierHeights[pick];
+            }
+            return heights;
+        }
+
+        /// <summary>Resize every beacon: per-beacon pillar height (computed in Init) and the shared
+        /// 0.048 m world label line. Beacon divides the 1:1500 diorama scale out itself.</summary>
+        void ApplyBeaconHeights()
         {
             if (beacons == null) return;
-            foreach (var b in beacons)
-            {
-                if (b == null) continue;
-                b.SetWorldHeights(pillarWorld, labelWorld);
-            }
+            if (_beaconHeights == null || _beaconHeights.Length != beacons.Length)
+                _beaconHeights = ComputeBeaconHeights(app != null ? app.track : null);
+            for (int i = 0; i < beacons.Length; i++)
+                if (beacons[i] != null) beacons[i].SetWorldHeights(_beaconHeights[i], BeaconLabelWorldLine);
         }
 
         public void PlaceInFront(Quaternion headYaw)
@@ -269,7 +328,7 @@ namespace GhostLap
             Quaternion yaw = head != null ? Quaternion.Euler(0f, head.eulerAngles.y, 0f) : Quaternion.identity;
             if (_introAnchored) _introAnchored = false;   // keep the exact pose the intro handed over
             else PlaceInFront(yaw);
-            SetBeaconWorldHeights(0.5f, 0.18f);   // 0.4 m line height overwhelmed the 1.2 m table with 12 beacons; 0.18 ≈ 5.7°/line at 1.8 m
+            ApplyBeaconHeights();   // same deterministic tiers as Init; heights never drift between enters
             if (beacons != null) foreach (var b in beacons) if (b != null) b.SetVisible(true);
             if (dioramaRoot != null)
                 foreach (var n in new[] { "NeonCenterline", "NeonEdgeLeft", "NeonEdgeRight" })
