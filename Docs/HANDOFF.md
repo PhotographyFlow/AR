@@ -43,10 +43,12 @@
 | ① 0DoF 俯视定格 | `introHoldSeconds` / `introStartDistance` / `introStartScaleK` | 0.5s / 2.1m / 0.5× | 沙盘临时挂到相机下（**真 0DoF**：内容跟随头部，设备上也成立），旋转 -90° 使顶面朝人 = 正俯视赛道图 |
 | ② 推近 | `introZoomSeconds` / `introZoomDistance` | 2.0s / 1.55m | 距离 2.1→1.55m 同时缩放 0.5×→1×；旁白从此刻开始播 |
 | ③ 倾斜 | `introTiltSeconds` / `introTiltEndDeg` | 2.2s / -38° | 从 -90°（正俯视）倾到 -38°（斜俯视 3D），仍是头锁定 |
-| ④ 交还 3DoF | — | — | `SetParent(世界, 保留位姿)`，**原地冻结、无任何位姿动画**——0DoF 最后一帧就是 3DoF 第一帧，无跳变；之后转头有视差、内容留在世界空间 |
+| ④a 交还 3DoF | — | — | `SetParent(世界, 保留位姿)` **原地冻结**——0DoF 最后一帧就是 3DoF 第一帧，无跳变 |
+| ④b 放平落位 | `introSettleSeconds` | 3.0s | 平滑把地图从斜板放到水平桌面（`0` = 保持斜板）。世界锚定的斜板一转头就会看成“画面歪了”，放平后任何朝向地平线都是平的 |
 
 补充：
 - 旁白结束后 `Overview.Enter()` 会**跳过重新摆放**（`_introAnchored` 一次性标记），避免第二次跳变。
+- 3DoF 期间如果地图不在视野中，按 **Recenter** 会把它重新摆回面前桌面。
 - 想回到标准桌面构图（沙盘平放于身前 1.8m、低 0.9m）：按 **Recenter**。
 - PC 预览的头部俯仰由 `EditorHeadRotator.startPitch` 决定（**Unity 里 X 正向 = 低头**，别写负数）。设备上由真实头追控制，此组件 `Update` 在非编辑器下不生效。
 - 3DoF 初始视角 = 倾斜后的板状地图悬在身前，属预期效果。
@@ -161,7 +163,8 @@ Unity.exe -batchmode -quit -projectPath F:\AR\AR ^
 | Scene 视图贴近后物体消失 | Line Editor 内置「修复近裁剪」 |
 | **Unity 俯仰符号写反** | Unity 里 X 正向旋转 = 低头；`startPitch` 用正值 |
 | HUD 被城市遮挡 | 已用 UiOverlay 着色器（ZTest Always）+ 0.9m 平面；不要再把 HUD 放回 2m |
-| 开场 0DoF→3DoF 跳变 | 已改为原地冻结交还，**不要加回落位动画** |
+| 开场 0DoF→3DoF 跳变 | 先原地冻结（零跳变）再平滑放平；**不要直接切姿态** |
+| 3DoF 转头时画面“歪” | 世界锚定的斜板会看成 roll；已加 `introSettleSeconds` 放平，别设 0 |
 | 两个 Unity 实例同开工程 → 崩溃 | 跑批处理前 `taskkill /F /IM Unity.exe` |
 | MCP 桥 "Session not found" / 卡住 | 用批处理或重启 Unity；详见 memory `unity-mcp-bridge-recovery` |
 | 路面点云按材质名过滤只有 15k 面、赛道有大洞 | 用走廊法（trace 两侧 22m 水平面 + 高度剖面）48k 面全覆盖 |

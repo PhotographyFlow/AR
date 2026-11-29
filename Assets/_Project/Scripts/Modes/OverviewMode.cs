@@ -33,8 +33,10 @@ namespace GhostLap
         public float introZoomSeconds = 2.0f;
         [Tooltip("倾斜时长（秒）")]
         public float introTiltSeconds = 2.2f;
-        [Tooltip("倾斜结束角度（度，-90=正俯视，0=水平）——此姿态直接成为 3DoF 初始视角")]
+        [Tooltip("倾斜结束时角（度，-90=正俯视，0=水平）——此姿态是 3DoF 起始视角")]
         public float introTiltEndDeg = -38f;
+        [Tooltip("3DoF 交还后把地图放平到桌面的时长（秒）；0 = 保持斜板不动")]
+        public float introSettleSeconds = 3.0f;
 
         Transform _worldParent;
         bool _introAnchored;      // intro already froze the pose; Enter() must not re-place it
@@ -128,6 +130,24 @@ namespace GhostLap
                 float lookDown = Mathf.Atan2(eyeDrop, viewDistance) * Mathf.Rad2Deg + pitchDeg;
                 headRot.SetPreviewLook(lookDown, headYaw.eulerAngles.y);
             }
+#endif
+        }
+
+        /// <summary>Preview head pitch right now (0 before any look was set).</summary>
+        float PreviewPitchNow()
+        {
+            var headRot = app.cameraHead != null ? app.cameraHead.GetComponent<EditorHeadRotator>() : null;
+            return headRot != null && headRot.HasPreviewPose ? headRot.PreviewPitch : 0f;
+        }
+
+        /// <summary>Ramp the preview head from its settle-start pitch to the table view.</summary>
+        void AimPreviewHeadRamp(Quaternion headYaw, float startPitch, float k)
+        {
+#if UNITY_EDITOR
+            var headRot = app.cameraHead != null ? app.cameraHead.GetComponent<EditorHeadRotator>() : null;
+            if (headRot == null) return;
+            float lookDown = Mathf.Atan2(eyeDrop, viewDistance) * Mathf.Rad2Deg + pitchDeg;
+            headRot.SetPreviewLook(Mathf.LerpAngle(startPitch, lookDown, k), headYaw.eulerAngles.y);
 #endif
         }
 
@@ -228,13 +248,34 @@ namespace GhostLap
                 yield return null;
             }
 
-            // ---- phase 4: hand over to 3DoF with NO motion — freeze exactly the pose the
-            // 0DoF view was showing (the map just stops following the head). The final view
-            // of the cinematic becomes the first view of 3DoF. ----
+            // ---- phase 4a: hand over to 3DoF at the EXACT pose (no jump) ----
             _worldParent = origParent;
+            Vector3 startPos = dioramaRoot.position;
+            Quaternion startRot = dioramaRoot.rotation;
             dioramaRoot.SetParent(origParent, true);   // world pose preserved -> pixel-identical switch
             dioramaRoot.localScale = Vector3.one * Scale;
             _introAnchored = true;                     // Enter() must not re-place it afterwards
+
+            // ---- phase 4b: settle the map FLAT onto the table. A world-anchored tilted
+            // plane reads as a diagonal "roll" as soon as the player turns their head;
+            // laying it horizontal keeps the horizon level from every yaw. ----
+            if (introSettleSeconds > 0.01f)
+            {
+                float startPreviewPitch = PreviewPitchNow();
+                for (float t = 0f; t < introSettleSeconds; t += Time.deltaTime)
+                {
+                    float k = Mathf.SmoothStep(0f, 1f, t / introSettleSeconds);
+                    Quaternion hy = Quaternion.Euler(0f, head.eulerAngles.y, 0f);
+                    dioramaRoot.position = Vector3.Lerp(startPos, OverviewPos(hy), k);
+                    dioramaRoot.rotation = Quaternion.Slerp(startRot, Quaternion.Euler(pitchDeg, yawOffsetDeg, 0f), k);
+                    AimPreviewHeadRamp(hy, startPreviewPitch, k);
+                    yield return null;
+                }
+                Quaternion yawEnd = Quaternion.Euler(0f, head.eulerAngles.y, 0f);
+                dioramaRoot.position = OverviewPos(yawEnd);
+                dioramaRoot.rotation = Quaternion.Euler(pitchDeg, yawOffsetDeg, 0f);
+                AimPreviewHead(yawEnd);
+            }
 
 
             // light the corners one by one while narration runs

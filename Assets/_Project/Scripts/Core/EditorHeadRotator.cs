@@ -13,6 +13,10 @@ namespace GhostLap
         float yaw, pitch;
         bool _lookSet;
 
+        /// <summary>True once a mode has aimed the head (before that, Start's fields apply).</summary>
+        public bool HasPreviewPose => _lookSet;
+        public float PreviewPitch => pitch;
+
         void Start()
         {
             if (_lookSet) return;   // a mode already aimed the head this frame
