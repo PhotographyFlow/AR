@@ -3,7 +3,8 @@ using UnityEngine;
 namespace GhostLap
 {
     /// <summary>PC preview input: mouse aims the ray, left click selects, right-drag = touchpad swipe,
-    /// WASD / Up-Down arrows walk, Left-Right arrows (or J/L) turn in place, E/C rise/sink,
+    /// WASD / Up-Down arrows walk, Left-Right arrows (or J/L) turn in place, E/C rise/sink
+    /// (LeftShift = 1.8x fast, LeftCtrl = 0.35x fine height moves, applied by CameraLocomotion),
     /// LeftShift sprints, B/Q/Esc = back, R = recenter.</summary>
     public class EditorInput : IUXInput
     {
@@ -48,7 +49,9 @@ namespace GhostLap
             }
         }
 
-        /// <summary>E rises, C sinks. No modifier so the keys never collide with back/recenter.</summary>
+        /// <summary>E rises, C sinks. No modifier here so the keys never collide with
+        /// back/recenter; CameraLocomotion scales the value with LeftShift (fast) or LeftCtrl
+        /// (fine) in the editor.</summary>
         public float ElevateAxis
         {
             get

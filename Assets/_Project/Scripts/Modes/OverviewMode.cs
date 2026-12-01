@@ -119,8 +119,16 @@ namespace GhostLap
             // deterministic 3-tier pillar heights (0.24/0.36/0.48 m) + one 0.048 m label line
             _beaconHeights = ComputeBeaconHeights(track);
             ApplyBeaconHeights();
+            // Sprint 7: Overview is a pure sand table — no car body, no comet, no self-advancing lap.
+            // The root stays inactive until TheaterMode.Enter re-activates this same carA.
             if (carMesh != null) carMesh.SetActive(false);
-            if (ghost != null) ghost.Playing = false;
+            if (trail != null) trail.enabled = false;
+            if (ghost != null)
+            {
+                ghost.Playing = false;
+                ghost.TimeScale = 1f;
+                ghost.gameObject.SetActive(false);
+            }
 
             _dropRatio = viewDistance > 0.01f ? Mathf.Clamp(eyeDrop / viewDistance, 0.05f, 2f) : 0.5f;
             _viewTarget = viewDistance;
@@ -193,6 +201,38 @@ namespace GhostLap
             dioramaRoot.localScale = Vector3.one * Scale;
             dioramaRoot.position = OverviewPos(headYaw);
             AimPreviewHead(headYaw);
+            RefreshWorldFloor();
+        }
+
+        /// <summary>Sprint 7: locomotion keeps the head above the sand table. The table can be
+        /// re-placed at any time (Recenter, pull-to-zoom, intro hand-over), so the floor is
+        /// recomputed from the LIVE diorama transform: min over every centerline point
+        /// (4030 of them), transformed to world, + 0.05 m. One pass per re-placement is enough.</summary>
+        void RefreshWorldFloor()
+        {
+            var loco = app != null ? app.locomotion : null;
+            if (loco == null) return;
+            var pts = app.track != null ? app.track.points : null;
+            if (dioramaRoot == null || pts == null || pts.Length == 0)
+            {
+                loco.SetWorldFloorY(null);
+                return;
+            }
+            float minY = float.PositiveInfinity;
+            for (int i = 0; i < pts.Length; i++)
+            {
+                float y = dioramaRoot.TransformPoint(pts[i]).y;
+                if (y < minY) minY = y;
+            }
+            if (float.IsNaN(minY) || float.IsInfinity(minY))
+            {
+                loco.SetWorldFloorY(null);
+                return;
+            }
+            float worldFloor = minY + 0.05f;
+            loco.SetWorldFloorY(worldFloor);
+            Debug.Log($"[Overview] dioramaFloorY={minY:F3} m, worldFloor={worldFloor:F3} m " +
+                      $"(scale {dioramaRoot.localScale.x:0.000000}, {pts.Length} pts, head y={(app.cameraHead != null ? app.cameraHead.position.y : 0f):F3})");
         }
 
         /// <summary>If a previous intro left the diorama parented to the camera (e.g. the
@@ -229,9 +269,13 @@ namespace GhostLap
         void Update()
         {
             if (app == null) return;
+            ReleaseFocusOnMove();
             HandlePull();
             UpdateFocusTarget();
             if (app.hud == null || ghost == null) return;
+            // Pure sand table: the car root is inactive here, so never stream its parked
+            // speed/lap values at the HUD (Enter already zeroed them).
+            if (!ghost.gameObject.activeSelf || !ghost.Playing) return;
             if (app.State == AppState.Overview || app.State == AppState.Intro)
             {
                 app.hud.SetSpeed(ghost.SpeedKmh, ghost.ax, ghost.ay);
@@ -262,6 +306,20 @@ namespace GhostLap
             }
 
             loco.SetFollowWorldTarget(_focusBeacon.transform.position, _focusOffset, FocusSmoothTime);
+        }
+
+        /// <summary>Sprint 7: beacon focus is a viewing aid, not a lock. Any real movement input
+        /// (move stick beyond a ~0.2 dead zone, or vertical beyond 0.2) hands control back to
+        /// free locomotion immediately. Runs once — _focusBeacon is nulled on the first frame,
+        /// so ClearFollowTarget/HideCornerCard are not repeated while the stick is held.</summary>
+        void ReleaseFocusOnMove()
+        {
+            if (_focusBeacon == null || app == null || app.input == null) return;
+            if (app.State != AppState.Overview) return;
+            if (app.input.MoveAxis.sqrMagnitude <= 0.04f && Mathf.Abs(app.input.ElevateAxis) <= 0.2f) return;
+            _focusBeacon = null;
+            if (app.locomotion != null) app.locomotion.ClearFollowTarget(true);   // keep the focused view, walk from there
+            if (app.hud != null) app.hud.HideCornerCard();
         }
 
         /// <summary>Clicking empty space releases the point-select focus but keeps the camera
@@ -383,6 +441,9 @@ namespace GhostLap
             Quaternion yaw = head != null ? Quaternion.Euler(0f, head.eulerAngles.y, 0f) : Quaternion.identity;
             if (_introAnchored) _introAnchored = false;   // keep the exact pose the intro handed over
             else PlaceInFront(yaw);
+            // Both branches: the floor must be derived from where the table ACTUALLY ended up
+            // (PlaceInFront already refreshed it; the anchored intro pose did not go through it).
+            RefreshWorldFloor();
             ApplyBeaconHeights();   // same deterministic tiers as Init; heights never drift between enters
             if (beacons != null) foreach (var b in beacons) if (b != null) b.SetVisible(true);
             if (dioramaRoot != null)
@@ -391,22 +452,22 @@ namespace GhostLap
                     var t = dioramaRoot.Find(n);
                     if (t != null) t.gameObject.SetActive(true);
                 }
+            // Sprint 7: Overview shows the sand table ONLY — no car body, no comet trail, no lap clock.
+            // Theater.Enter re-activates this same ghost/carA root; Exit leaves it parked too.
+            // TrailRibbon has no Clear() API: disabling it + hiding the root guarantees no residual
+            // ribbon, and its mesh is rebuilt on the next LateUpdate after re-enable.
             if (carMesh != null) carMesh.SetActive(false);
-            if (trail != null) trail.enabled = true;
-            // The tabletop shows the comet ribbon, not the car body (theater re-enables the body).
-            // ghost.time is deliberately NOT reset: the lap resumes where the last Overview left it.
-            // clip.s runs 0 → 6336.2 m over 140.83 s and both ends are the start/finish point, so
-            // GhostCar's Wrap at TotalTime is seamless (no s=0 snap).
+            if (trail != null) trail.enabled = false;
             if (ghost != null)
             {
-                ghost.Playing = true;
+                ghost.Playing = false;
                 ghost.TimeScale = 1f;
-                // Pose on the freshly placed table this frame: after a theater round-trip the car
-                // transform still sits at its last 1:1 staging spot until the next GhostCar.Update.
-                ghost.SetTime(ghost.time);
+                ghost.gameObject.SetActive(false);
             }
             app.hud.ShowMode(1);
-            app.hud.SetGhostLabel(app.strings.Ui("ghost_label", false), app.strings.Ui("ghost_label", true));
+            app.hud.SetGhostLabel("", "");
+            app.hud.SetSpeed(0f, 0f, 0f);
+            app.hud.SetLap(0f);   // never show the previous lap's clock on the sand table
             app.hud.SetHint(app.strings.Ui("select_hint", false), app.strings.Ui("select_hint", true));
             app.hud.HideCornerCard();
         }
@@ -416,11 +477,24 @@ namespace GhostLap
             _focusBeacon = null;
             // Release the point-select follow BEFORE the theater zoom (ToTheater calls Exit
             // first) so the 1:1 morph starts from the pre-focus free base, not the corner view.
-            if (app != null && app.locomotion != null) app.locomotion.ClearFollowTarget(false);
+            if (app != null && app.locomotion != null)
+            {
+                app.locomotion.ClearFollowTarget(false);
+                app.locomotion.SetWorldFloorY(null);   // never leak the sand-table floor into another mode
+            }
             if (beacons != null) foreach (var b in beacons) if (b != null) b.SetVisible(false);
+            // Stay car-free on the way out: ToTheater's TheaterMode.Enter re-activates both roots
+            // explicitly, and Guide/other paths must not inherit a visible ghost.
+            if (trail != null) trail.enabled = false;
+            if (carMesh != null) carMesh.SetActive(false);
             // The theater drives this same GhostCar (overview.ghost == theater.carA). Park its
-            // self-advancing lap clock on the way out; TheaterMode hands it back on re-entry.
-            if (ghost != null) ghost.Playing = false;
+            // self-advancing lap clock and hide the root; TheaterMode hands it back on re-entry.
+            if (ghost != null)
+            {
+                ghost.Playing = false;
+                ghost.TimeScale = 1f;
+                ghost.gameObject.SetActive(false);
+            }
             if (app != null && app.hud != null) app.hud.HideCornerCard();
         }
 

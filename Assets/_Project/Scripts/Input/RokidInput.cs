@@ -5,7 +5,8 @@ namespace GhostLap
 {
     /// <summary>
     /// Station 2 controller input via Rokid UXR SDK: gaze ray + trigger select, touchpad swipe drag,
-    /// left stick analog walk (gamepad) and D-pad digital walk, right stick horizontal = yaw.
+    /// left stick analog walk (gamepad) and D-pad digital walk, right stick horizontal = yaw,
+    /// right stick vertical = elevate (+1 up / -1 down).
     /// Swipes are never mapped to movement.
     /// Falls back gracefully in the editor (no native bridge → all events false).
     /// </summary>
@@ -13,6 +14,10 @@ namespace GhostLap
     {
         /// <summary>Radial dead zone for the analog stick; values below this read as zero.</summary>
         const float StickDeadzone = 0.15f;
+
+        /// <summary>Right stick vertical reads as elevation: a slightly wider dead zone keeps a
+        /// resting thumb from drifting the camera up/down.</summary>
+        const float ElevateDeadzone = 0.20f;
 
         public bool SelectPressed => Safe(() => RKNativeInput.Instance.GetKeyDown(RKKeyEvent.KEY_OK) || RKNativeInput.Instance.GetKeyDown(RKKeyEvent.KEY_MOUSE_FIRST));
         public bool BackPressed => Safe(() => RKNativeInput.Instance.GetKeyDown(RKKeyEvent.KEY_BACK) || RKNativeInput.Instance.GetKeyDown(RKKeyEvent.KEY_B));
@@ -65,8 +70,21 @@ namespace GhostLap
             }
         }
 
-        /// <summary>Station 2 has no vertical hardware mapping — CameraLocomotion treats 0 as "stay".</summary>
-        public float ElevateAxis => 0f;
+        /// <summary>Right stick vertical (AxisEvent.Vertical_Right) = elevation: +1 up, -1 down.
+        /// Same dead zone/rescale style as the yaw axis, with a wider 0.20 dead zone. Digital
+        /// KEY_LEFT/RIGHT and RR_UP/DOWN stay off this axis (D-pad walk / unknown conflicts).</summary>
+        public float ElevateAxis
+        {
+            get
+            {
+                // Direct try/catch (instead of Safe(Func)) so the per-frame read allocates nothing.
+                // SDK convention matches Vertical_Left (positive = up on the stick). If a device
+                // ever reports the opposite sign, negate the result here: CameraLocomotion adds
+                // this value straight to world-up.
+                try { return ReadSingleAxis(AxisEvent.Vertical_Right, ElevateDeadzone); }
+                catch { return 0f; }
+            }
+        }
 
         /// <summary>Right stick horizontal (AxisEvent.Horizontal_Right) turned into a yaw rate.
         /// Same dead zone / rescale as the walk stick so just past 0.15 is a slow turn and a
@@ -76,21 +94,22 @@ namespace GhostLap
             get
             {
                 // Direct try/catch (instead of Safe(Func)) so the per-frame turn read allocates nothing.
-                try { return ReadTurnAxis(); }
+                try { return ReadSingleAxis(AxisEvent.Horizontal_Right, StickDeadzone); }
                 catch { return 0f; }
             }
         }
 
-        /// <summary>Single-axis stick read: NaN/Inf → 0, linear rescale out of the radial dead zone.</summary>
-        static float ReadTurnAxis()
+        /// <summary>Single-axis stick read: NaN/Inf → 0, linear rescale out of the given dead zone,
+        /// result clamped to [-1,1]. Raw sign is preserved (the caller owns the meaning of +1).</summary>
+        static float ReadSingleAxis(AxisEvent axis, float deadzone)
         {
-            float x = RKNativeInput.Instance.GetAxis(AxisEvent.Horizontal_Right);
+            float x = RKNativeInput.Instance.GetAxis(axis);
             if (float.IsNaN(x) || float.IsInfinity(x)) return 0f;
 
             float mag = Mathf.Abs(x);
-            if (mag < StickDeadzone) return 0f;
+            if (mag < deadzone) return 0f;
 
-            float t = Mathf.Clamp01((mag - StickDeadzone) / (1f - StickDeadzone));
+            float t = Mathf.Clamp01((mag - deadzone) / (1f - deadzone));
             return Mathf.Clamp(x < 0f ? -t : t, -1f, 1f);
         }
 

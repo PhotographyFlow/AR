@@ -428,6 +428,15 @@ namespace GhostLap
 
         public void Enter()
         {
+            // Overview parks the shared carA root inactive (and both trails off). Bring them back
+            // BEFORE Init so the staging sample, ride height and zoom all run against live roots.
+            // overview.ghost == carA, so this is the same object the sand table hid.
+            if (carA != null) carA.gameObject.SetActive(true);
+            if (carB != null) carB.gameObject.SetActive(true);
+            ClearTrail(trailA);   // no stale 1:1500 ribbon from the last tabletop lap
+            ClearTrail(trailB);
+            // At 1:1 there is no sand-table floor: the road is the ground.
+            if (app != null && app.locomotion != null) app.locomotion.SetWorldFloorY(null);
             Init();   // refresh anchors/fields every entry (robust against Start-time ordering)
             if (scenario != null) StopCoroutine(scenario);
             IsZooming = false;
@@ -450,6 +459,17 @@ namespace GhostLap
             SetRibbons(false);
         }
 
+        /// <summary>TrailRibbon exposes no Clear(); its mesh is private but the MeshFilter it adds
+        /// in Awake is ours to clear. The next LateUpdate rebuilds the ribbon from the freshly
+        /// staged arc, so this only guarantees no residue from the previous mode is ever shown.</summary>
+        static void ClearTrail(TrailRibbon trail)
+        {
+            if (trail == null) return;
+            trail.enabled = true;
+            var mf = trail.GetComponent<MeshFilter>();
+            if (mf != null && mf.sharedMesh != null) mf.sharedMesh.Clear();
+        }
+
         void SetRibbons(bool on)
         {
             if (dioramaRoot == null) return;
@@ -462,7 +482,8 @@ namespace GhostLap
 
         /// <summary>Zoom transition gate: locked = zero speed / no vertical / no turn; unlocked =
         /// the standard theater envelope (walking speed, 35 m radius, 75°/s turn — the same
-        /// baseline AppController applies for the Theater state).</summary>
+        /// baseline AppController applies for the Theater state, including the 1:1 vertical
+        /// range and no world floor).</summary>
         void SetLocomotionLocked(bool locked)
         {
             var loco = app != null ? app.locomotion : null;
@@ -472,12 +493,12 @@ namespace GhostLap
             // frame (visible jump). Zero speeds are enough to lock movement.
             if (locked)
             {
-                loco.SetProfile(0f, 0f, 35f, true);
+                loco.SetProfile(0f, 0f, 35f, true, -1.2f, 10f);
                 loco.SetTurnProfile(0f, false);   // the zoom owns the landing yaw: no touch turning
             }
             else
             {
-                loco.SetProfile(4.5f, 1.5f, 35f, true);
+                loco.SetProfile(4.5f, 1.5f, 35f, true, -1.2f, 10f);
                 loco.SetTurnProfile(75f, true);
             }
         }
@@ -498,6 +519,13 @@ namespace GhostLap
             carB.TimeScale = 1f;
             if (carMeshA != null) carMeshA.SetActive(false);
             if (carMeshB != null) carMeshB.SetActive(false);
+            // Every non-theater mode is car-free: park both roots and trails on the way out
+            // (to Overview AND to Guide). TheaterMode.Enter re-activates them; Overview.Enter
+            // hides carA again, so the chain is idempotent in both directions.
+            if (trailA != null) trailA.enabled = false;
+            if (trailB != null) trailB.enabled = false;
+            if (carA != null) carA.gameObject.SetActive(false);
+            if (carB != null) carB.gameObject.SetActive(false);
             SetRibbons(true);   // wayfinding ribbons matter again at tabletop scale
             app.narration.StopAll();
             app.hud.SetSubtitle("", "");

@@ -79,6 +79,12 @@ namespace GhostLap
             overview.Init();
             theater.Init();
             guide.Init();
+            // TheaterMode.Init only turns the second car's MESH off; its root and ribbon are
+            // still live until the first theater entry. OverviewMode owns only CarA, so park
+            // CarB here: the tabletop must be a pure city with no car/ribbon until
+            // TheaterMode.Enter activates both cars.
+            if (theater != null && theater.carB != null) theater.carB.gameObject.SetActive(false);
+            if (theater != null && theater.trailB != null) theater.trailB.enabled = false;
             ApplyLocomotionProfile(AppState.Intro);
             if (hud != null && theater != null)
             {
@@ -161,21 +167,29 @@ namespace GhostLap
             overview.PlaceInFront(headYaw);
         }
 
-        /// <summary>Per-state movement + turn envelope. Intro/Overview/Guide share the close
-        /// tabletop profile; Theater opens up to a wide 1:1 radius once the zoom has landed.
-        /// Turn speed rides the same call so in-place yaw can never lag a mode switch.</summary>
+        /// <summary>Per-state movement + turn envelope. Overview is a close-up sand table (slow
+        /// walk, tighter radius); Theater opens up to the wide 1:1 radius. Turn speed rides the
+        /// same call so in-place yaw can never lag a mode switch. The world floor belongs to
+        /// Overview only — it is derived from the live diorama transform by OverviewMode and
+        /// cleared everywhere else so a sand-table floor can never clamp a 1:1 theater walk.</summary>
         public void ApplyLocomotionProfile(AppState state)
         {
             if (locomotion == null) return;
             switch (state)
             {
-                case AppState.Theater:
-                    locomotion.SetProfile(4.5f, 1.5f, 35f, true);
-                    locomotion.SetTurnProfile(75f, true);
-                    break;
-                default:   // Intro / Overview / Guide
-                    locomotion.SetProfile(0.85f, 0.5f, 2.5f, true);
+                case AppState.Overview:
+                    locomotion.SetProfile(0.75f, 0.50f, 4.0f, true, -1.65f, 2.2f);
                     locomotion.SetTurnProfile(65f, true);
+                    break;
+                case AppState.Theater:
+                    locomotion.SetProfile(4.5f, 1.5f, 35f, true, -1.2f, 10.0f);
+                    locomotion.SetTurnProfile(75f, true);
+                    locomotion.SetWorldFloorY(null);   // at 1:1 the road itself is the floor
+                    break;
+                default:   // Intro / Guide
+                    locomotion.SetProfile(0.85f, 0.50f, 2.5f, true);
+                    locomotion.SetTurnProfile(65f, true);
+                    locomotion.SetWorldFloorY(null);   // drop a sand-table floor left by Overview
                     break;
             }
         }

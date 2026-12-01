@@ -14,8 +14,12 @@ namespace GhostLap
     [DisallowMultipleComponent]
     public class CameraLocomotion : MonoBehaviour
     {
-        public const float MinVerticalOffset = -0.6f;
-        public const float MaxVerticalOffset = 1.5f;
+        // Runtime vertical envelope. SetProfile(...) writes the per-mode range; the old public
+        // MinVerticalOffset/MaxVerticalOffset consts (-0.6/+1.5) are gone because SetProfile now
+        // carries the range explicitly (grep showed no external references to them).
+        const float DefaultMinVerticalOffset = -1.5f;
+        const float DefaultMaxVerticalOffset = 2.0f;
+        const float PreferredNearClipPlane = 0.03f;   // close-up diorama: SDK default clips through it
 
         const float SmoothTime = 0.18f;
         const float DefaultFollowSmoothTime = 0.25f;
@@ -25,6 +29,7 @@ namespace GhostLap
         const float FollowAccelerationPerSpeed = 3f;   // 1/s — lets a fast (1:1 theater) target be tracked
         const float MinForwardLengthSqr = 1e-8f;    // (1e-4)^2, per the degenerate-look contract
         const float EditorSprintMultiplier = 1.8f;
+        const float EditorPrecisionMultiplier = 0.35f;   // Ctrl = fine vertical tweaks
         const float DefaultTurnSpeedDegPerSec = 65f;
         const float TurnSmoothTime = 0.12f;
         const float TurnSpeedEpsilon = 1e-3f;       // deg/s, below this the yaw step is skipped
@@ -41,6 +46,9 @@ namespace GhostLap
         float _verticalSpeed = 0.5f;
         float _maxRadius = 2.5f;
         bool _allowVertical = true;
+        float _minVerticalOffset = DefaultMinVerticalOffset;
+        float _maxVerticalOffset = DefaultMaxVerticalOffset;
+        float? _worldFloorY;          // null = no world floor; runtime wins over maxVerticalOffset
 
         // ---- In-place yaw ----
         // Only ever a rotation around world up, pivoting on the eyes; the rig is never pitched
@@ -88,6 +96,10 @@ namespace GhostLap
                 Debug.LogWarning("[GhostLap] CameraLocomotion.Init: input/headCamera/rigRoot is null — locomotion disabled.", this);
                 return;
             }
+
+            // Focus mode parks the eyes centimetres from the diorama; make sure the near plane
+            // doesn't slice it open. Runs on every Init (mode switches re-Init the same rig).
+            EnsureNearClip();
 
             // Already wrapped this rig: keep the existing root (and an active follow) alive,
             // just refresh the references. The yaw already applied (and the rotation recorded
@@ -162,13 +174,24 @@ namespace GhostLap
 #endif
         }
 
-        /// <summary>Per-mode movement envelope. Shrinking maxRadius clamps the current offset in place.</summary>
-        public void SetProfile(float moveSpeed, float verticalSpeed, float maxRadius, bool allowVertical)
+        /// <summary>Per-mode movement envelope. Shrinking maxRadius clamps the current offset in place.
+        /// min/maxVerticalOffset are the runtime vertical range (positive = up); a world floor set
+        /// through SetWorldFloorY always wins when the two conflict.</summary>
+        public void SetProfile(float moveSpeed, float verticalSpeed, float maxRadius, bool allowVertical,
+                               float minVerticalOffset = DefaultMinVerticalOffset,
+                               float maxVerticalOffset = DefaultMaxVerticalOffset)
         {
+            if (float.IsNaN(minVerticalOffset) || float.IsInfinity(minVerticalOffset))
+                minVerticalOffset = DefaultMinVerticalOffset;
+            if (float.IsNaN(maxVerticalOffset) || float.IsInfinity(maxVerticalOffset))
+                maxVerticalOffset = DefaultMaxVerticalOffset;
+
             _moveSpeed = Mathf.Max(0f, moveSpeed);
             _verticalSpeed = Mathf.Max(0f, verticalSpeed);
             _maxRadius = Mathf.Max(0f, maxRadius);
             _allowVertical = allowVertical;
+            _minVerticalOffset = Mathf.Min(minVerticalOffset, maxVerticalOffset);
+            _maxVerticalOffset = Mathf.Max(minVerticalOffset, maxVerticalOffset);
 
             if (!allowVertical)
             {
@@ -177,6 +200,23 @@ namespace GhostLap
                 _velocityDerivative.y = 0f;
             }
 
+            _manualOffset = ClampOffset(_manualOffset);
+            ApplyOffset();
+        }
+
+        /// <summary>
+        /// World-space height the HEAD may never sink below (null = no extra floor: only
+        /// minVerticalOffset applies). Free mode pushes offset.y up in ClampOffset; follow mode
+        /// lifts the UpdateFollow root target, so both paths stay smooth. Re-clamps and re-applies
+        /// the current offset immediately, which can lift the base pose (no-op while following).
+        /// NaN/Inf is treated as null.
+        /// </summary>
+        public void SetWorldFloorY(float? minWorldY)
+        {
+            if (minWorldY.HasValue && (float.IsNaN(minWorldY.Value) || float.IsInfinity(minWorldY.Value)))
+                minWorldY = null;
+
+            _worldFloorY = minWorldY;
             _manualOffset = ClampOffset(_manualOffset);
             ApplyOffset();
         }
@@ -261,6 +301,10 @@ namespace GhostLap
 
             if (!IsFollowing && _locomotionRoot != null)
                 _baseWorldPosition = _locomotionRoot.position;   // rebase after the rewind
+
+            // Re-clamp the reset (zero) offset: an active world floor can still push the base pose
+            // up so the eyes never end below it (min/max only while following).
+            _manualOffset = ClampOffset(_manualOffset);
 
             ApplyOffset();
         }
@@ -394,6 +438,12 @@ namespace GhostLap
             if (_allowVertical)
             {
                 float elevate = Mathf.Clamp(_input.ElevateAxis, -1f, 1f);
+#if UNITY_EDITOR
+                // Vertical fine control only; the walk sprint above is unchanged. Shift wins if
+                // both modifiers are held, so the fast path is never silently throttled.
+                if (Input.GetKey(KeyCode.LeftShift)) elevate *= EditorSprintMultiplier;
+                else if (Input.GetKey(KeyCode.LeftControl)) elevate *= EditorPrecisionMultiplier;
+#endif
                 desired += Vector3.up * (elevate * _verticalSpeed);
             }
 
@@ -472,6 +522,14 @@ namespace GhostLap
             Vector3 headDelta = _headCamera.position - current;
             Vector3 rootTarget = _followTarget + _followCameraOffset - headDelta + _manualOffset;
 
+            // World floor: raise the TARGET (not the applied pose) so the damper still eases the
+            // move and the floor never fights the SmoothDamp velocity directly (no jitter).
+            if (_worldFloorY.HasValue)
+            {
+                float minRootY = _worldFloorY.Value - headDelta.y;
+                if (rootTarget.y < minRootY) rootTarget.y = minRootY;
+            }
+
             // SmoothDamp proposes the motion (natural ease-in/out); we then cap how fast the
             // velocity may change so a sudden retarget never starts/stops with a jolt.
             Vector3 smoothPos = Vector3.SmoothDamp(current, rootTarget, ref _followVelocity,
@@ -514,14 +572,21 @@ namespace GhostLap
 
             if (_allowVertical)
             {
-                if (offset.y > MaxVerticalOffset)
+                float minY = _minVerticalOffset;
+                float maxY = _maxVerticalOffset;
+
+                float floorOffsetY = GetWorldFloorOffsetY();
+                if (floorOffsetY > minY) minY = floorOffsetY;   // floor is stricter than the profile
+                if (minY > maxY) maxY = minY;                   // a floor above the ceiling wins
+
+                if (offset.y > maxY)
                 {
-                    offset.y = MaxVerticalOffset;
+                    offset.y = maxY;
                     if (_velocity.y > 0f) _velocity.y = 0f;
                 }
-                else if (offset.y < MinVerticalOffset)
+                else if (offset.y < minY)
                 {
-                    offset.y = MinVerticalOffset;
+                    offset.y = minY;
                     if (_velocity.y < 0f) _velocity.y = 0f;
                 }
             }
@@ -532,6 +597,20 @@ namespace GhostLap
             }
 
             return offset;
+        }
+
+        /// <summary>
+        /// Lowest offset.y that keeps the HEAD at/above _worldFloorY in free mode:
+        /// baseY + offset.y + headLocalY >= floor, with headLocalY = head.y - root.y (invariant
+        /// under root translation). -Infinity while following: UpdateFollow clamps its own target.
+        /// </summary>
+        float GetWorldFloorOffsetY()
+        {
+            if (IsFollowing || !_worldFloorY.HasValue || _headCamera == null || _locomotionRoot == null)
+                return float.NegativeInfinity;
+
+            float headLocalY = _headCamera.position.y - _locomotionRoot.position.y;
+            return _worldFloorY.Value - _baseWorldPosition.y - headLocalY;
         }
 
         void ApplyOffset()
@@ -548,6 +627,36 @@ namespace GhostLap
             return !float.IsNaN(v.x) && !float.IsInfinity(v.x)
                 && !float.IsNaN(v.y) && !float.IsInfinity(v.y)
                 && !float.IsNaN(v.z) && !float.IsInfinity(v.z);
+        }
+
+        /// <summary>
+        /// Close-up focus needs a 0.03 m near plane (the sand table is examined from a few
+        /// centimetres); anything larger slices the diorama open. Falls back to Camera.main when
+        /// the head transform carries no Camera. Logs whether it changed the value or not.
+        /// </summary>
+        void EnsureNearClip()
+        {
+            Camera headCam = _headCamera != null ? _headCamera.GetComponent<Camera>() : null;
+            if (headCam == null) headCam = Camera.main;
+
+            if (headCam == null)
+            {
+                Debug.LogWarning("[GhostLap] CameraLocomotion: no Camera found — near clip left unchanged.", this);
+                return;
+            }
+
+            if (headCam.nearClipPlane > PreferredNearClipPlane)
+            {
+                float previous = headCam.nearClipPlane;
+                headCam.nearClipPlane = PreferredNearClipPlane;
+                Debug.Log("[GhostLap] CameraLocomotion: near clip " + previous.ToString("0.###")
+                          + " -> " + PreferredNearClipPlane.ToString("0.###") + " (close-up diorama).", this);
+            }
+            else
+            {
+                Debug.Log("[GhostLap] CameraLocomotion: near clip already " + headCam.nearClipPlane.ToString("0.###")
+                          + " (<= " + PreferredNearClipPlane.ToString("0.###") + ").", this);
+            }
         }
 
 #if UNITY_EDITOR
