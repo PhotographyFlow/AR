@@ -11,6 +11,10 @@ namespace GhostLap
         public Transform trackRoot;
         [Tooltip("Extra height above the road surface (m).")]
         public float rideHeight = 0.35f;
+        [Tooltip("Exponential smoothing time for the ground attitude (s). Lower = snappier; 0.08 damps tangent jitter.")]
+        public float attitudeSmoothTime = 0.08f;
+        [Tooltip("Half the car body width (m); lateral offsets are clamped this far inside the guardrails.")]
+        public float halfCarWidth = 1.1f;
         [HideInInspector] public float time;
         [HideInInspector] public float speed;     // m/s
         [HideInInspector] public float ax, ay;    // accelerations
@@ -35,19 +39,66 @@ namespace GhostLap
             PlaceAtArc(arcS);
         }
 
-        /// <summary>Place the car at an arc position (track space → world via trackRoot).</summary>
-        public void PlaceAtArc(float s)
+        /// <summary>Place the car on the racing line (lateral offset 0).</summary>
+        public void PlaceAtArc(float s) => PlaceAtArc(s, 0f);
+
+        /// <summary>Place the car at arc s with a lateral offset in meters.
+        /// Positive = left of travel, negative = right (same convention as wallLeft/wallRight).
+        /// The offset is clamped so the car body stays inside the sampled guardrails.</summary>
+        public void PlaceAtArc(float s, float lateralMeters)
         {
+            if (track == null || track.totalLength <= 0f) return;
             arcS = Mathf.Repeat(s, track.totalLength);
             Vector3 p = track.GetPosition(arcS);
             Vector3 tan = track.GetTangent(arcS);
-            Vector3 world = trackRoot != null ? trackRoot.TransformPoint(p + Vector3.up * rideHeight) : p + Vector3.up * rideHeight;
-            transform.position = world;
-            if (tan.sqrMagnitude > 0.001f)
+            bool hasTan = tan.sqrMagnitude > 0.001f;
+            if (hasTan) tan.Normalize();
+
+            float lat = 0f;
+            if (hasTan)
             {
-                Quaternion rot = Quaternion.LookRotation(tan, Vector3.up);
-                transform.rotation = trackRoot != null ? trackRoot.rotation * rot : rot;
+                // wall distances are measured from the racing line; keep half a car inside
+                track.SampleWidths(arcS, out float wl, out float wr);
+                if (float.IsNaN(wl) || float.IsInfinity(wl)) wl = 4.5f;
+                if (float.IsNaN(wr) || float.IsInfinity(wr)) wr = 4.5f;
+                float maxLeft = Mathf.Max(0f, wl - halfCarWidth);
+                float maxRight = Mathf.Max(0f, wr - halfCarWidth);
+                lat = Mathf.Clamp(lateralMeters, -maxRight, maxLeft);
             }
+
+            Vector3 local = p + Vector3.up * rideHeight;
+            if (hasTan)
+            {
+                // Cross(up, tan) = right of travel, so negate it for the left-positive convention.
+                Vector3 leftDir = -Vector3.Cross(Vector3.up, tan);
+                if (leftDir.sqrMagnitude > 1e-6f)
+                    local += leftDir.normalized * lat;
+
+                Quaternion targetLocal = Quaternion.LookRotation(tan, Vector3.up);
+                float k = 1f - Mathf.Exp(-Time.deltaTime / Mathf.Max(0.01f, attitudeSmoothTime));
+                transform.localRotation = Quaternion.Slerp(transform.localRotation, ToCarLocalRotation(targetLocal), k);
+            }
+            // degenerate tangent: keep the previous rotation, still move along the track
+            transform.position = trackRoot != null ? trackRoot.TransformPoint(local) : local;
+        }
+
+        /// <summary>Snap the ground attitude to the current arc without smoothing.
+        /// Timeline scrubs / hard cuts must not glide the rotation there over several frames.</summary>
+        public void SnapAttitude()
+        {
+            if (track == null || track.totalLength <= 0f) return;
+            Vector3 tan = track.GetTangent(arcS);
+            if (tan.sqrMagnitude <= 0.001f) return;
+            transform.localRotation = ToCarLocalRotation(Quaternion.LookRotation(tan.normalized, Vector3.up));
+        }
+
+        /// <summary>Track-space attitude → this transform's local rotation, routed through
+        /// trackRoot without applying the parent rotation twice.</summary>
+        Quaternion ToCarLocalRotation(Quaternion targetTrackLocal)
+        {
+            Quaternion world = trackRoot != null ? trackRoot.rotation * targetTrackLocal : targetTrackLocal;
+            Transform parent = transform.parent;
+            return parent != null ? Quaternion.Inverse(parent.rotation) * world : world;
         }
 
         public float SpeedKmh => speed * 3.6f;

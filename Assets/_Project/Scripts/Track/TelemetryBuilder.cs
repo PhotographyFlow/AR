@@ -13,8 +13,26 @@ namespace GhostLap
             float vMax = 76.5f, float aLatMax = 21f, float aBrake = 25f,
             float powerOverMass = 205f, float aAccMax = 6.5f, float dt = 0.1f)
         {
+            if (track == null || track.points == null || track.points.Length < 2)
+            {
+                Debug.LogError("[TelemetryBuilder] centerline missing or has fewer than 2 points; rebuild it with menu 01.");
+                return null;
+            }
             int n = track.Count;
+            // Every pass below indexes curvature circularly with the point count, so a
+            // mismatched array would throw or silently clip the speed profile.
+            if (track.curvature == null || track.curvature.Length != n)
+            {
+                Debug.LogError($"[TelemetryBuilder] curvature length {(track.curvature == null ? 0 : track.curvature.Length)} != point count {n}; rebuild the centerline with menu 01.");
+                return null;
+            }
             float step = track.Step;
+            float totalArc = track.totalLength;
+            if (!(step > 0f) || !(totalArc > 0f))
+            {
+                Debug.LogError($"[TelemetryBuilder] invalid track step {step} / length {totalArc}; rebuild the centerline with menu 01.");
+                return null;
+            }
             float[] kAbs = new float[n];
             for (int i = 0; i < n; i++) kAbs[i] = Mathf.Abs(track.curvature[i]);
             // light curvature smoothing: snap noise must not throttle the speed profile
@@ -46,7 +64,7 @@ namespace GhostLap
                 if (total > targetLap) scLo = sc; else scHi = sc;   // too slow → raise the scale
             }
 
-            return Resample(best, kAbs, step, dt, track.totalLength, bestT);
+            return Resample(best, kAbs, step, dt, totalArc, bestT);
         }
 
         static float Accel(float v, float powerOverMass, float aAccMax)

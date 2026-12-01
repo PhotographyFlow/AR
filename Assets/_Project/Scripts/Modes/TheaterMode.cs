@@ -268,6 +268,10 @@ namespace GhostLap
             // Beat B jumps 600 m back; a smooth follow would spend seconds flying backwards.
             // Cut (position only) to the chase composition, then follow the approach.
             SetCarsArc(chaseFrom, 0f, chaseFrom - 85f, 0f);
+            // Hard cut 600 m back: snap the ground attitude too, otherwise both cars spin
+            // into the new tangent over ~0.08 s after the teleport.
+            if (carA != null) carA.SnapAttitude();
+            if (carB != null) carB.SnapAttitude();
             UpdateFollowTarget(0f);
             if (app.locomotion != null) app.locomotion.SnapFollowNow();
             timer = 0f;
@@ -358,7 +362,14 @@ namespace GhostLap
                 }
                 UpdateFollowTarget(ImpactBlendAt(Tfree, impactT));
                 // A timeline jump must land on that instant, not glide there over seconds.
-                if (scrub && app.locomotion != null) app.locomotion.SnapFollowNow();
+                if (scrub)
+                {
+                    if (carA != null) carA.SnapAttitude();
+                    // B's wreck pose belongs to the crash tween; snapping it back to the
+                    // track tangent would destroy the parked-wreck composition.
+                    if (!carBcrashed && carB != null) carB.SnapAttitude();
+                    if (app.locomotion != null) app.locomotion.SnapFollowNow();
+                }
                 hud.SetTimeline(Tfree / Tend, Tfree);
                 yield return null;
             }
@@ -410,24 +421,29 @@ namespace GhostLap
             }
         }
 
-        /// <summary>Place both cars by arc length with gap in meters (gapFrom used for trail continuity).</summary>
-        void SetCarsArc(float sA, float _, float sB, float __, float trailFromA = -1f, float trailFromB = -1f)
+        /// <summary>Place both cars by arc length. The two middle float slots are legacy
+        /// staging values from the old track and stay intentionally ignored: the 26 m call
+        /// sites were never lateral offsets, and applying them now would clamp both cars
+        /// against the guardrail and overlap them. Use the lateral overloads below instead.</summary>
+        void SetCarsArc(float sA, float legacyA, float sB, float legacyB, float trailFromA = -1f, float trailFromB = -1f)
         {
             SetCarA(sA);
             SetCarB(sB);
         }
 
-        void SetCarA(float s)
+        /// <summary>Place CarA by arc length; lateralMeters is left-positive and is clamped
+        /// inside the guardrails by GhostCar.</summary>
+        void SetCarA(float s, float lateralMeters = 0f)
         {
             // carA keeps moving through phases D/E (carB is the one that stops after contact)
-            if (carA != null) carA.PlaceAtArc(s);
+            if (carA != null) carA.PlaceAtArc(s, lateralMeters);
         }
 
-        void SetCarB(float s)
+        void SetCarB(float s, float lateralMeters = 0f)
         {
             if (!carBcrashed && carB != null)
             {
-                carB.PlaceAtArc(s);
+                carB.PlaceAtArc(s, lateralMeters);
             }
         }
 

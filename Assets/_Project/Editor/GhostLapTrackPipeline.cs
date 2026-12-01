@@ -58,8 +58,41 @@ namespace GhostLap.EditorTools
         }
 
         // ---------- 01 Track data ----------
+        /// <summary>Set by 01b for one run so the FBX pipeline may bypass the AC-centerline guard.</summary>
+        static bool _forceFbxPipeline;
+
+        /// <summary>True when the asset is an AC fast_lane rebuild (dense points + width arrays).</summary>
+        static bool HasAcCenterline()
+        {
+            var t = AssetDatabase.LoadAssetAtPath<TrackCenterline>(CenterlineAsset);
+            return t != null && t.points != null && t.points.Length >= 1000
+                && t.wallLeft != null && t.wallLeft.Length == t.points.Length;
+        }
+
         [MenuItem("GhostLap/01 Build Track Data")]
         public static void BuildTrackData()
+        {
+            // 00 Build All runs this first: never clobber the AC rebuild with the legacy FBX trace.
+            if (!_forceFbxPipeline && HasAcCenterline())
+            {
+                Debug.LogWarning("[GhostLap] AC centerline detected — skip 01 Build Track Data (use 01b to force)");
+                return;
+            }
+            BuildTrackDataInternal();
+        }
+
+        /// <summary>Legacy FBX trace. Only reachable through 01b / _forceFbxPipeline — it OVERWRITES
+        /// TrackCenterline.asset and drops the AC width/refSpeed arrays.</summary>
+        [MenuItem("GhostLap/01b Force Rebuild Track Data (FBX)")]
+        public static void ForceRebuildTrackDataFbx()
+        {
+            Debug.LogWarning("[GhostLap] 01b forced FBX rebuild — overwriting TrackCenterline (AC widths/refSpeed dropped)");
+            _forceFbxPipeline = true;
+            try { BuildTrackDataInternal(); }
+            finally { _forceFbxPipeline = false; }
+        }
+
+        static void BuildTrackDataInternal()
         {
             Debug.Log("[GhostLap] 01 v3 (direction anchor + road snap)");
             var roadMesh = FindRoadMesh();
@@ -117,6 +150,10 @@ namespace GhostLap.EditorTools
             so.startFinishIndex = sf;
             so.cornerIndices = cornerIdx;
             so.cornerIds = CanonicalCornerIds();
+            // FBX pipeline has no AC widths: drop stale arrays so SampleWidths uses its 4.5 m fallback.
+            so.wallLeft = null;
+            so.wallRight = null;
+            so.refSpeed = null;
             EditorUtility.SetDirty(so);
             AssetDatabase.SaveAssets();
             Debug.Log($"[GhostLap] TrackCenterline saved: {pts.Count} pts, len {total:F1} m, SF idx {sf}, corners [{string.Join(",", cornerIdx)}]");
@@ -1090,6 +1127,12 @@ namespace GhostLap.EditorTools
         [MenuItem("GhostLap/04 Bake Centerline Elevation")]
         public static void BakeElevation()
         {
+            // AC points already carry road elevation; a fresh raycast would re-introduce noise.
+            if (!_forceFbxPipeline && HasAcCenterline())
+            {
+                Debug.LogWarning("[GhostLap] AC centerline detected — skip 04 Bake Centerline Elevation (AC Y is already road elevation; use 01b to force the FBX pipeline)");
+                return;
+            }
             var track = AssetDatabase.LoadAssetAtPath<TrackCenterline>(CenterlineAsset);
             if (track == null) { Debug.LogError("[GhostLap] run 01 first"); return; }
             var go = new GameObject("GhostLap_ElevBake_Temp");
@@ -1128,20 +1171,37 @@ namespace GhostLap.EditorTools
         static float MaxY(Vector3[] p) { float m = float.MinValue; foreach (var q in p) m = Mathf.Max(m, q.y); return m; }
 
         // ---------- 05 Neon ribbons ----------
+        enum RibbonSide { Center, Left, Right }
+
         [MenuItem("GhostLap/05 Build Neon Ribbons")]
         public static void BuildRibbons()
         {
             var track = AssetDatabase.LoadAssetAtPath<TrackCenterline>(CenterlineAsset);
             if (track == null) { Debug.LogError("[GhostLap] run 01 first"); return; }
+            if (track.points == null || track.points.Length < 2) { Debug.LogError("[GhostLap] centerline has < 2 points"); return; }
             EnsureDir(MeshDir);
-            SaveRibbon("NeonCenterline", track, 0.7f, 0.22f);
-            SaveRibbon("NeonEdgeLeft", track, 0.18f, 0.20f, 4.4f);
-            SaveRibbon("NeonEdgeRight", track, 0.18f, 0.20f, -4.4f);
+            SaveRibbon("NeonCenterline", track, RibbonSide.Center, 0.7f, 0.22f);
+            SaveRibbon("NeonEdgeLeft", track, RibbonSide.Left, 0.18f, 0.08f);
+            SaveRibbon("NeonEdgeRight", track, RibbonSide.Right, 0.18f, 0.08f);
             SaveGate(track);
+            // sign check for the main agent: left/right widths must not be swapped
+            LogWidths("s=0", track, 0f);
+            LogWidths("s=totalLength*0.5", track, track.totalLength * 0.5f);
+            if (track.cornerIndices != null && track.cornerIndices.Length > 2)
+                LogWidths("Lisboa", track, track.ArcAt(track.cornerIndices[2]));
             Debug.Log("[GhostLap] neon ribbons saved");
         }
 
-        static void SaveRibbon(string name, TrackCenterline track, float halfWidth, float lift, float sideOffset = 0f)
+        static void LogWidths(string label, TrackCenterline track, float s)
+        {
+            track.SampleWidths(s, out float wl, out float wr);
+            Debug.Log($"[GhostLap] widths {label} (s={s:F1} m): wallLeft {wl:F2} m, wallRight {wr:F2} m");
+        }
+
+        /// <summary>TWO-STRIP ribbon along the centerline (Center) or along a barrier line at the
+        /// interpolated wall distance (Left = -side, Right = +side, side = cross(up, tangent) = travel right).
+        /// Asset name / UVs / triangle topology / UInt32 index format unchanged from the fixed-offset version.</summary>
+        static void SaveRibbon(string name, TrackCenterline track, RibbonSide sideKind, float halfWidth, float lift)
         {
             int n = track.points.Length;
             var verts = new Vector3[(n + 1) * 2];
@@ -1149,10 +1209,15 @@ namespace GhostLap.EditorTools
             var tris = new int[n * 6];
             for (int i = 0; i <= n; i++)
             {
-                var p = track.points[i % n];
-                var t = track.GetTangent(track.ArcAt(i % n));
-                var side = Vector3.Cross(Vector3.up, t).normalized * (sideOffset == 0f ? 1f : 1f);
-                Vector3 center = p + side * sideOffset + Vector3.up * lift;
+                int idx = i % n;
+                float s = track.ArcAt(idx);
+                var p = track.points[idx];
+                var t = track.GetTangent(s);
+                var side = Vector3.Cross(Vector3.up, t).normalized;           // travel-direction RIGHT
+                track.SampleWidths(s, out float wl, out float wr);            // 4.5/4.5 when arrays absent
+                Vector3 center = p + Vector3.up * lift;
+                if (sideKind == RibbonSide.Left) center -= side * wl;         // left barrier line
+                else if (sideKind == RibbonSide.Right) center += side * wr;   // right barrier line
                 verts[2 * i] = center - side * halfWidth;
                 verts[2 * i + 1] = center + side * halfWidth;
                 uvs[2 * i] = new Vector2(0f, (float)i / n);
@@ -1174,13 +1239,27 @@ namespace GhostLap.EditorTools
 
         static void SaveGate(TrackCenterline track)
         {
-            var p = track.points[track.startFinishIndex];
-            var t = track.GetTangent(track.ArcAt(track.startFinishIndex));
+            int n = track.points.Length;
+            int sf = Mathf.Clamp(track.startFinishIndex, 0, n - 1);
+            var p = track.points[sf];
+            var t = track.GetTangent(track.ArcAt(sf));
             var side = Vector3.Cross(Vector3.up, t).normalized;
+            // width at the line + 0.5 m clearance per side; without width data keep the old fixed ±5 m
+            // (SampleWidths' 4.5 m fallback + 0.5 m margin equals 5 m anyway).
+            float wl = 5f, wr = 5f;
+            bool hasWidths = track.wallLeft != null && track.wallRight != null
+                             && track.wallLeft.Length == n && track.wallRight.Length == n
+                             && track.totalLength > 0f;
+            if (hasWidths)
+            {
+                track.SampleWidths(track.ArcAt(sf), out wl, out wr);
+                wl = Mathf.Max(0f, wl) + 0.5f;
+                wr = Mathf.Max(0f, wr) + 0.5f;
+            }
             var verts = new List<Vector3>
             {
-                p - side * 5f + Vector3.up * 0.24f, p + side * 5f + Vector3.up * 0.24f,
-                p + t * 1.0f - side * 5f + Vector3.up * 0.24f, p + t * 1.0f + side * 5f + Vector3.up * 0.24f
+                p - side * wl + Vector3.up * 0.24f, p + side * wr + Vector3.up * 0.24f,
+                p + t * 1.0f - side * wl + Vector3.up * 0.24f, p + t * 1.0f + side * wr + Vector3.up * 0.24f
             };
             var mesh = new Mesh();
             mesh.SetVertices(verts);
