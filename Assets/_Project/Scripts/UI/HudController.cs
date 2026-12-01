@@ -66,6 +66,24 @@ namespace GhostLap
         bool _slowMoOn;
         Text _controlHint;
 
+        // --- follow toggle (runtime-created; the caller owns the actual follow state) ---
+        ButtonTarget _followButton;
+        Image _followBg;
+        Image _followAccent;
+        Text _followLabel;
+        System.Action _followToggle;
+        bool _followActive;
+        bool _followClickWired;
+
+        static readonly Color FollowOnBg = new Color(1f, 0.72f, 0.35f, 0.92f);       // warm amber
+        static readonly Color FollowOnBgHover = new Color(1f, 0.87f, 0.58f, 1f);
+        static readonly Color FollowOnInk = new Color(0.07f, 0.045f, 0.01f, 1f);
+        static readonly Color FollowOffBg = new Color(0.02f, 0.03f, 0.04f, 0.85f);   // dark idle
+        static readonly Color FollowOffBgHover = new Color(0.10f, 0.20f, 0.25f, 0.95f);
+        static readonly Color FollowOffInk = new Color(0.64f, 0.74f, 0.82f, 1f);
+        static readonly Color FollowOnAccent = new Color(1f, 0.96f, 0.78f, 1f);
+        static readonly Color FollowOffAccent = new Color(0.26f, 0.55f, 0.68f, 0.9f);
+
         /// <summary>Add Outline + Shadow to every HUD label. Both effects write vertex
         /// colours, which the GhostLap/UiOverlay shader already reads, so the always-on-top
         /// material keeps working. Adding them is idempotent.</summary>
@@ -115,6 +133,7 @@ namespace GhostLap
             AddEdgeRules(transform.Find("TheaterPanel") as RectTransform,
                          new Color(1f, 0.72f, 0.35f, 0.85f));     // warm amber
             EnsureSlowMoBadge();
+            EnsureFollowButton();
             EnsureControlHint();
         }
 
@@ -248,6 +267,129 @@ namespace GhostLap
             if (!Application.isPlaying) return;   // never create scene objects from editor-time calls
             EnsureSlowMoBadge();
             if (_slowMoBadge != null) _slowMoBadge.SetActive(on);
+        }
+
+        /// <summary>Runtime-only follow toggle in the theater control row, immediately right of
+        /// Slow-Mo (Slow-Mo ends at x=-130, Back starts at x=120, so a 220-wide button centered
+        /// at x=-5 leaves 15 UI units of clearance each side). It is a child of TheaterPanel, so
+        /// leaving theater hides it without touching the stored state.</summary>
+        void EnsureFollowButton()
+        {
+            if (_followButton != null || theaterPanel == null) return;
+
+            var host = (RectTransform)theaterPanel.transform;
+            var go = new GameObject("Btn_Follow", typeof(RectTransform), typeof(Image), typeof(BoxCollider));
+            go.transform.SetParent(host, false);
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = new Vector2(0.5f, 0.5f);
+            rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = new Vector2(-5f, 85f);
+            rt.sizeDelta = new Vector2(220f, 90f);
+
+            _followBg = go.GetComponent<Image>();
+            _followBg.raycastTarget = true;
+            if (_overlayMat != null) _followBg.material = _overlayMat;
+
+            // 8-unit state stripe on the left edge; decorative only.
+            var accentGo = new GameObject("Accent", typeof(RectTransform), typeof(Image));
+            accentGo.transform.SetParent(go.transform, false);
+            var art = (RectTransform)accentGo.transform;
+            art.anchorMin = new Vector2(0f, 0f);
+            art.anchorMax = new Vector2(0f, 1f);
+            art.pivot = new Vector2(0f, 0.5f);
+            art.anchoredPosition = Vector2.zero;
+            art.sizeDelta = new Vector2(8f, 0f);
+            _followAccent = accentGo.GetComponent<Image>();
+            _followAccent.raycastTarget = false;
+            if (_overlayMat != null) _followAccent.material = _overlayMat;
+
+            var labelGo = new GameObject("Label", typeof(RectTransform), typeof(Text));
+            labelGo.transform.SetParent(go.transform, false);
+            var lrt = (RectTransform)labelGo.transform;
+            lrt.anchorMin = Vector2.zero;
+            lrt.anchorMax = Vector2.one;
+            lrt.offsetMin = new Vector2(18f, 8f);   // clear the accent stripe
+            lrt.offsetMax = new Vector2(-8f, -8f);
+            _followLabel = labelGo.GetComponent<Text>();
+            _followLabel.font = FindHudFont();
+            _followLabel.fontSize = 34;
+            _followLabel.fontStyle = FontStyle.Bold;
+            _followLabel.alignment = TextAnchor.MiddleCenter;
+            _followLabel.supportRichText = false;
+            _followLabel.raycastTarget = false;
+            _followLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
+            _followLabel.verticalOverflow = VerticalWrapMode.Overflow;
+            if (_overlayMat != null) _followLabel.material = _overlayMat;
+            AddTextLegibility(_followLabel);
+
+            // Local-space size: the HUD canvas is uniformly scaled (≈1.323e-4 on the 0.9 m
+            // plane), so 220×90 UI units ≈ 29×12 mm at eye distance and the 30-unit depth
+            // ≈ 4 mm. Same conversion/pattern as the builder's persistent HUD buttons, which
+            // RaySelector hits with Physics.Raycast.
+            var col = go.GetComponent<BoxCollider>();
+            col.size = new Vector3(rt.sizeDelta.x, rt.sizeDelta.y, 30f);
+            col.isTrigger = true;
+
+            _followButton = go.AddComponent<ButtonTarget>();
+            _followButton.highlightUI = _followBg;   // ButtonTarget provides 1.05× hover + click pulse
+            _followButton.idleColor = FollowOffBg;
+            _followButton.hoverColor = FollowOffBgHover;
+
+            if (!_followClickWired)
+            {
+                // Runtime listener only; no persistent listeners are added or modified.
+                _followButton.onClick.AddListener(OnFollowClicked);
+                _followClickWired = true;
+            }
+
+            ApplyFollowVisual();   // picks up a state stored before this button existed
+        }
+
+        void OnFollowClicked()
+        {
+            if (_followToggle != null) _followToggle();
+        }
+
+        void ApplyFollowVisual()
+        {
+            if (_followButton == null) return;
+            bool on = _followActive;
+
+            if (_followLabel != null)
+            {
+                _followLabel.text = on ? "追随: 开" : "自由视角";
+                _followLabel.color = on ? FollowOnInk : FollowOffInk;
+            }
+
+            Color idle = on ? FollowOnBg : FollowOffBg;
+            Color hover = on ? FollowOnBgHover : FollowOffBgHover;
+            // Keep ButtonTarget's idle/hover colours in sync so un-hovering restores the
+            // current state colour instead of a stale one.
+            _followButton.idleColor = idle;
+            _followButton.hoverColor = hover;
+            if (_followBg != null) _followBg.color = _followButton.hovered ? hover : idle;
+            if (_followAccent != null) _followAccent.color = on ? FollowOnAccent : FollowOffAccent;
+        }
+
+        /// <summary>Store the caller's toggle callback. The single runtime onClick listener
+        /// invokes the latest callback, so re-binding is safe and persistent listeners stay intact.</summary>
+        public void BindFollowToggle(System.Action onToggle)
+        {
+            _followToggle = onToggle;
+            if (!Application.isPlaying) return;
+            EnsureFollowButton();
+        }
+
+        /// <summary>Show/refresh the follow mode state. Safe before the button exists (state is
+        /// stored and applied on creation). ShowMode keeps this state when leaving theater, so
+        /// the next theater entry can restore the button via SetFollowActive.</summary>
+        public void SetFollowActive(bool active)
+        {
+            _followActive = active;
+            if (!Application.isPlaying) return;   // never create scene objects from editor-time calls
+            EnsureFollowButton();
+            ApplyFollowVisual();
         }
 
         /// <summary>Replace every UI graphic's material with the always-on-top overlay

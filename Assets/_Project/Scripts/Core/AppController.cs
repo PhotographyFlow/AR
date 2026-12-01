@@ -80,6 +80,11 @@ namespace GhostLap
             theater.Init();
             guide.Init();
             ApplyLocomotionProfile(AppState.Intro);
+            if (hud != null && theater != null)
+            {
+                hud.BindFollowToggle(theater.ToggleFollowCar);
+                hud.SetFollowActive(theater.FollowCar);
+            }
             EnterIntro();
         }
 
@@ -126,6 +131,12 @@ namespace GhostLap
             // The tabletop→1:1 zoom owns the diorama pose; a recenter during those 3.6 s
             // would be overwritten on the next zoom frame (and could snap the head under it).
             if (State == AppState.Theater && theater != null && theater.IsZooming) return;
+            // Follow owns the camera translation: turn it off first (keeping the current
+            // pose) or the next follow frame would overwrite RecenterInFront.
+            if (State == AppState.Theater && theater != null && theater.FollowCar) theater.ToggleFollowCar();
+            // Overview point-focus also owns the camera translation: drop it before re-placing
+            // the table so Recenter restores the global sand-table view, not the focused corner.
+            if (State != AppState.Theater && locomotion != null) locomotion.ClearFollowTarget(false);
             // Zero the locomotion offset FIRST: every placement below anchors on cameraHead.position,
             // so content must be re-placed against the rested head, not the walked-off one.
             if (locomotion != null) locomotion.ResetOffset();
@@ -167,6 +178,7 @@ namespace GhostLap
         public void EnterIntro()
         {
             State = AppState.Intro;
+            if (locomotion != null) locomotion.ClearFollowTarget(false);   // no cross-state tug-of-war
             ApplyLocomotionProfile(State);
             _introFlow = StartCoroutine(IntroFlow());
         }
@@ -187,7 +199,8 @@ namespace GhostLap
         public void ToOverview()
         {
             ClearSubtitle();
-            if (State == AppState.Theater) theater.Exit();
+            if (State == AppState.Theater) theater.Exit();   // Exit clears follow + HUD toggle
+            else if (locomotion != null) locomotion.ClearFollowTarget(false);   // overview focus follow
             if (State == AppState.Intro)
             {
                 // Skipping mid-cinematic: stop PlayIntro as well, or it keeps reparenting /
@@ -210,6 +223,8 @@ namespace GhostLap
         public void ToTheater()
         {
             ClearSubtitle();
+            // Drop any Overview beacon-focus follow before the 1:1 zoom owns the camera.
+            if (locomotion != null) locomotion.ClearFollowTarget(false);
             State = AppState.Theater;
             overview.Exit();
             // Profile BEFORE Enter: Enter -> Sequence immediately freezes movement for the
@@ -221,7 +236,8 @@ namespace GhostLap
         public void ToGuide()
         {
             ClearSubtitle();
-            if (State == AppState.Theater) theater.Exit();
+            if (State == AppState.Theater) theater.Exit();   // Exit clears follow + HUD toggle
+            else if (locomotion != null) locomotion.ClearFollowTarget(false);   // no stale focus follow
             State = AppState.Guide;
             ApplyLocomotionProfile(State);   // guide reuses the Overview envelope
             guide.Enter();

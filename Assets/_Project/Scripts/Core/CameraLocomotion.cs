@@ -18,7 +18,12 @@ namespace GhostLap
         public const float MaxVerticalOffset = 1.5f;
 
         const float SmoothTime = 0.18f;
-        const float MinForwardLengthSqr = 1e-8f;   // (1e-4)^2, per the degenerate-look contract
+        const float DefaultFollowSmoothTime = 0.25f;
+        const float MinFollowSmoothTime = 0.05f;
+        const float MaxFollowSmoothTime = 2f;
+        const float FollowMaxAcceleration = 6f;        // m/s² at tabletop scale — gentle start/stop
+        const float FollowAccelerationPerSpeed = 3f;   // 1/s — lets a fast (1:1 theater) target be tracked
+        const float MinForwardLengthSqr = 1e-8f;    // (1e-4)^2, per the degenerate-look contract
         const float EditorSprintMultiplier = 1.8f;
 
         IUXInput _input;
@@ -33,9 +38,22 @@ namespace GhostLap
         float _maxRadius = 2.5f;
         bool _allowVertical = true;
 
-        Vector3 _offset;
-        Vector3 _velocity;            // smoothed world velocity, m/s
+        // Player-driven offset. In free mode it is relative to _baseWorldPosition; while
+        // following it is an additional relative offset on top of the follow target.
+        Vector3 _manualOffset;
+        Vector3 _velocity;            // smoothed input velocity, m/s
         Vector3 _velocityDerivative;  // SmoothDamp state for _velocity
+
+        // ---- Follow target (point-select focus) ----
+        Vector3 _followTarget;              // world anchor (e.g. a beacon)
+        Vector3 _followCameraOffset;        // desired head offset from the anchor, world space
+        float _followSmoothTime = DefaultFollowSmoothTime;
+        Vector3 _followVelocity;            // damper state for the root position
+        Vector3 _followAppliedVelocity;     // velocity actually applied last frame (accel cap)
+        Vector3 _freeBaseBeforeFollow;      // free-mode base saved on entering follow
+
+        /// <summary>True between a successful SetFollowWorldTarget and ClearFollowTarget.</summary>
+        public bool IsFollowing { get; private set; }
 
 #if UNITY_EDITOR
         bool _legacyPreviewSuppressed;
@@ -57,7 +75,8 @@ namespace GhostLap
                 return;
             }
 
-            // Already wrapped this rig: keep the existing root, just refresh the references.
+            // Already wrapped this rig: keep the existing root (and an active follow) alive,
+            // just refresh the references.
             if (_locomotionRoot != null && _rigRoot == rigRoot)
             {
                 _ready = true;
@@ -74,6 +93,11 @@ namespace GhostLap
                     Destroy(_locomotionRoot.gameObject);
                 _locomotionRoot = null;
             }
+
+            // A follow anchor is only meaningful for the rig it was captured against.
+            IsFollowing = false;
+            _followVelocity = Vector3.zero;
+            _followAppliedVelocity = Vector3.zero;
 
             _rigRoot = rigRoot;
 
@@ -100,7 +124,7 @@ namespace GhostLap
             }
 
             _baseWorldPosition = _locomotionRoot.position;
-            _offset = Vector3.zero;
+            _manualOffset = Vector3.zero;
             _velocity = Vector3.zero;
             _velocityDerivative = Vector3.zero;
             _ready = true;
@@ -121,21 +145,90 @@ namespace GhostLap
 
             if (!allowVertical)
             {
-                _offset.y = 0f;
+                _manualOffset.y = 0f;
                 _velocity.y = 0f;
                 _velocityDerivative.y = 0f;
             }
 
-            _offset = ClampOffset(_offset);
+            _manualOffset = ClampOffset(_manualOffset);
             ApplyOffset();
         }
 
-        /// <summary>Instantly return to the base viewpoint (used by Recenter).</summary>
+        /// <summary>Instantly return to the base viewpoint (used by Recenter). A follow target is
+        /// NOT cancelled: only the additive manual offset is cleared, the focus keep re-centring.</summary>
         public void ResetOffset()
         {
-            _offset = Vector3.zero;
+            _manualOffset = Vector3.zero;
             _velocity = Vector3.zero;
             _velocityDerivative = Vector3.zero;
+            ApplyOffset();
+        }
+
+        /// <summary>
+        /// Smoothly place the HEAD at targetWorldPos + desiredCameraOffsetFromTarget and keep it
+        /// there. Safe to call every frame (e.g. while the diorama is being pulled): the first
+        /// call captures the free-mode base, later calls only refresh target/offset.
+        /// Never changes rotation. NaN/Inf input is ignored.
+        /// </summary>
+        public void SetFollowWorldTarget(Vector3 targetWorldPos, Vector3 desiredCameraOffsetFromTarget, float smoothTime = 0.25f)
+        {
+            if (!IsFinite(targetWorldPos) || !IsFinite(desiredCameraOffsetFromTarget)) return;
+            if (float.IsNaN(smoothTime) || float.IsInfinity(smoothTime)) smoothTime = DefaultFollowSmoothTime;
+
+            _followTarget = targetWorldPos;
+            _followCameraOffset = desiredCameraOffsetFromTarget;
+            _followSmoothTime = Mathf.Clamp(smoothTime, MinFollowSmoothTime, MaxFollowSmoothTime);
+
+            if (IsFollowing) return;
+
+            // First frame of a new follow: remember where free locomotion was parked and drop
+            // the free-mode walk offset/velocity (the follow offset is measured from the target).
+            _freeBaseBeforeFollow = _baseWorldPosition;
+            _manualOffset = Vector3.zero;
+            _velocity = Vector3.zero;
+            _velocityDerivative = Vector3.zero;
+            _followVelocity = Vector3.zero;
+            _followAppliedVelocity = Vector3.zero;
+            IsFollowing = true;
+        }
+
+        /// <summary>Cut the follow rig to its target immediately (cinematic beat changes and
+        /// timeline scrubs need "follow exactly this frame", not a multi-second glide).
+        /// Translation only; rotation is never touched.</summary>
+        public void SnapFollowNow()
+        {
+            if (!IsFollowing || !_ready || _locomotionRoot == null || _headCamera == null) return;
+            Vector3 headDelta = _headCamera.position - _locomotionRoot.position;
+            _locomotionRoot.position = _followTarget + _followCameraOffset - headDelta + _manualOffset;
+            _followVelocity = Vector3.zero;
+            _followAppliedVelocity = Vector3.zero;
+        }
+
+        /// <summary>
+        /// Stop following. keepCurrentPosition = true turns the current root position into the new
+        /// free base (no pop); false returns to the free base saved when the follow started.
+        /// Follow state and velocities are cleared either way.
+        /// </summary>
+        public void ClearFollowTarget(bool keepCurrentPosition = false)
+        {
+            if (!IsFollowing)
+            {
+                _followVelocity = Vector3.zero;
+                _followAppliedVelocity = Vector3.zero;
+                return;
+            }
+
+            IsFollowing = false;
+            _followVelocity = Vector3.zero;
+            _followAppliedVelocity = Vector3.zero;
+            _velocity = Vector3.zero;
+            _velocityDerivative = Vector3.zero;
+            _manualOffset = Vector3.zero;
+
+            _baseWorldPosition = keepCurrentPosition && _locomotionRoot != null
+                ? _locomotionRoot.position
+                : _freeBaseBeforeFollow;
+
             ApplyOffset();
         }
 
@@ -188,9 +281,44 @@ namespace GhostLap
 
             _velocity = Vector3.SmoothDamp(_velocity, desired, ref _velocityDerivative, SmoothTime);
 
-            _offset += _velocity * Time.deltaTime;
-            _offset = ClampOffset(_offset);
-            ApplyOffset();
+            float dt = Time.deltaTime;
+            if (dt <= 0f) return;
+
+            _manualOffset += _velocity * dt;
+            _manualOffset = ClampOffset(_manualOffset);
+
+            if (IsFollowing) UpdateFollow(dt);
+            else ApplyOffset();
+        }
+
+        /// <summary>
+        /// Follow loop. Head tracking writes the rig's local pose between the root and the camera,
+        /// so the root target must subtract that head delta: the HEAD lands on
+        /// target + offset (+ manual), not the root. Translation only; rotation is never touched.
+        /// </summary>
+        void UpdateFollow(float dt)
+        {
+            Vector3 current = _locomotionRoot.position;
+            Vector3 headDelta = _headCamera.position - current;
+            Vector3 rootTarget = _followTarget + _followCameraOffset - headDelta + _manualOffset;
+
+            // SmoothDamp proposes the motion (natural ease-in/out); we then cap how fast the
+            // velocity may change so a sudden retarget never starts/stops with a jolt.
+            Vector3 smoothPos = Vector3.SmoothDamp(current, rootTarget, ref _followVelocity,
+                                                   _followSmoothTime, Mathf.Infinity, dt);
+            Vector3 desiredVelocity = (smoothPos - current) / dt;
+
+            // The acceleration cap scales with the requested speed. At tabletop scale (Overview
+            // focus) it stays at the gentle 6 m/s²; during the 1:1 theater chase the target
+            // legitimately travels tens of m/s, where a fixed cap would leave the camera
+            // hundreds of metres behind instead of following.
+            float speed = Mathf.Max(desiredVelocity.magnitude, _followAppliedVelocity.magnitude);
+            float maxDeltaV = Mathf.Max(FollowMaxAcceleration, speed * FollowAccelerationPerSpeed) * dt;
+            Vector3 applied = Vector3.MoveTowards(_followAppliedVelocity, desiredVelocity, maxDeltaV);
+
+            _followAppliedVelocity = applied;
+            _followVelocity = applied;   // keep the damper state in sync with what was applied
+            _locomotionRoot.position = current + applied * dt;
         }
 
         Vector3 ClampOffset(Vector3 offset)
@@ -239,7 +367,17 @@ namespace GhostLap
         void ApplyOffset()
         {
             if (_locomotionRoot == null) return;
-            _locomotionRoot.position = _baseWorldPosition + _offset;
+            // The follow pose is driven from the live head delta in UpdateFollow; forcing the
+            // free pose here would pop the player out of focus (e.g. via SetProfile/ResetOffset).
+            if (IsFollowing) return;
+            _locomotionRoot.position = _baseWorldPosition + _manualOffset;
+        }
+
+        static bool IsFinite(Vector3 v)
+        {
+            return !float.IsNaN(v.x) && !float.IsInfinity(v.x)
+                && !float.IsNaN(v.y) && !float.IsInfinity(v.y)
+                && !float.IsNaN(v.z) && !float.IsInfinity(v.z);
         }
 
 #if UNITY_EDITOR

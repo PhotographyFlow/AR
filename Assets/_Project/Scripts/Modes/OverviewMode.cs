@@ -69,6 +69,15 @@ namespace GhostLap
         public Beacon beaconPrefab;
         Beacon[] beacons;
 
+        // Point-select focus: glide the head to a comfortable viewing spot above the chosen
+        // corner. The offset is world-space; it is re-sent every frame because pulling/dragging
+        // the sand table moves the anchor.
+        const float FocusHorizontalDistance = 0.85f;   // metres from the corner (0.75–1.0)
+        const float FocusEyeHeight = 0.45f;            // metres above the corner (0.4–0.5)
+        const float FocusSmoothTime = 0.32f;           // seconds (0.28–0.35)
+        Beacon _focusBeacon;
+        Vector3 _focusOffset;
+
         [Header("Beacon 高低错落（世界米）")]
         [Tooltip("两个弯道锚点的 3D 距离小于该值（赛道米）即视为密集段，柱高按 0.24 / 0.36 / 0.48 m 错开，避免标签互相遮挡")]
         public float beaconClusterDistance = 400f;
@@ -221,6 +230,7 @@ namespace GhostLap
         {
             if (app == null) return;
             HandlePull();
+            UpdateFocusTarget();
             if (app.hud == null || ghost == null) return;
             if (app.State == AppState.Overview || app.State == AppState.Intro)
             {
@@ -229,12 +239,54 @@ namespace GhostLap
             }
         }
 
+        // RaySelector refreshes Current in Update, so running the click-away check in LateUpdate
+        // guarantees we read this frame's hit (and never mistake a theater-button click for empty
+        // space, which would turn ClearFollowTarget(true) into the theater zoom's starting pose).
+        void LateUpdate()
+        {
+            HandleFocusClickAway();
+        }
+
+        /// <summary>The focused corner is the follow anchor; re-send it every frame while the sand
+        /// table is being pulled/dragged. If anything external (Recenter, mode switch) cleared the
+        /// follow, drop the local focus instead of re-arming it.</summary>
+        void UpdateFocusTarget()
+        {
+            if (_focusBeacon == null) return;
+
+            var loco = app != null ? app.locomotion : null;
+            if (loco == null || !loco.IsFollowing || app.State != AppState.Overview)
+            {
+                _focusBeacon = null;
+                return;
+            }
+
+            loco.SetFollowWorldTarget(_focusBeacon.transform.position, _focusOffset, FocusSmoothTime);
+        }
+
+        /// <summary>Clicking empty space releases the point-select focus but keeps the camera
+        /// where it is (ClearFollowTarget(true)) and hides the corner card.</summary>
+        void HandleFocusClickAway()
+        {
+            if (_focusBeacon == null || app == null || app.input == null) return;
+            if (app.State != AppState.Overview) return;
+            if (!app.input.SelectPressed) return;
+            if (app.raySelector == null || app.raySelector.Current != null) return;
+
+            _focusBeacon = null;
+            if (app.locomotion != null) app.locomotion.ClearFollowTarget(true);
+            if (app.hud != null) app.hud.HideCornerCard();
+        }
+
         /// <summary>3DoF has no positional tracking, so walking forward can never get closer to
         /// the diorama. Vertical touchpad swipe pulls it in / pushes it out instead (A toggles
         /// a near view). The look-down ratio is preserved so the map stays centered in view.</summary>
         void HandlePull()
         {
             if (app.input == null || app.State != AppState.Overview) return;
+            // A focused beacon owns the camera translation; re-placing the table under it every
+            // frame would chase its own focus target. Deselect (tap empty space) to pull again.
+            if (app.locomotion != null && app.locomotion.IsFollowing) return;
             float pull = app.input.PullDelta;
             if (Mathf.Abs(pull) > 1e-5f)
             {
@@ -347,8 +399,12 @@ namespace GhostLap
 
         public void Exit()
         {
-            foreach (var b in beacons) if (b != null) b.SetVisible(false);
-            app.hud.HideCornerCard();
+            _focusBeacon = null;
+            // Release the point-select follow BEFORE the theater zoom (ToTheater calls Exit
+            // first) so the 1:1 morph starts from the pre-focus free base, not the corner view.
+            if (app != null && app.locomotion != null) app.locomotion.ClearFollowTarget(false);
+            if (beacons != null) foreach (var b in beacons) if (b != null) b.SetVisible(false);
+            if (app != null && app.hud != null) app.hud.HideCornerCard();
         }
 
         /// <summary>The player skipped the opening cinematic mid-flight: undo the camera
@@ -363,8 +419,43 @@ namespace GhostLap
 
         void OnBeacon(Beacon b)
         {
+            if (b == null) return;
             app.hud.ShowCornerCard(b.corner, false);
             // the "enter theater" button's persistent listener (AppController.ToTheater) is wired by the scene builder
+
+            // Point-select focus is an Overview-only affordance: Intro/Theater/Guide never set
+            // a follow target (the opening cinematic owns the camera until Overview starts).
+            if (app.State == AppState.Overview) BeginFocus(b);
+        }
+
+        /// <summary>Glide the head to 0.85 m horizontally from the corner (keeping the side the
+        /// player is already on) and 0.45 m above it, so the look-down angle stays comfortable.</summary>
+        void BeginFocus(Beacon b)
+        {
+            if (app == null || app.locomotion == null || app.cameraHead == null) return;
+
+            Vector3 corner = b.transform.position;   // live sand-table world anchor
+            Vector3 head = app.cameraHead.position;
+
+            // Horizontal corner → head direction = stay on the player's current side.
+            Vector3 flat = head - corner;
+            flat.y = 0f;
+            if (flat.sqrMagnitude < 1e-6f)
+            {
+                // Directly above the corner: fall back to the reverse of the head's gaze.
+                flat = -app.cameraHead.forward;
+                flat.y = 0f;
+            }
+            if (flat.sqrMagnitude < 1e-6f)
+            {
+                // Looking straight down: derive a stable side from the head yaw.
+                flat = Quaternion.Euler(0f, app.cameraHead.eulerAngles.y, 0f) * Vector3.forward;
+            }
+            flat.Normalize();
+
+            _focusOffset = flat * FocusHorizontalDistance + Vector3.up * FocusEyeHeight;
+            _focusBeacon = b;
+            app.locomotion.SetFollowWorldTarget(corner, _focusOffset, FocusSmoothTime);
         }
 
         void EnterTheater() => app.ToTheater();
