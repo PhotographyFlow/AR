@@ -9,30 +9,37 @@ namespace GhostLap.EditorTools
 {
     /// <summary>
     /// Imports the Assetto Corsa v7 AI spline (Assets/_Project/Data/Raw/fast_lane.ai) as the
-    /// GhostLap centerline. The output is written in the same Diorama-local metre frame as the
-    /// legacy TrackCenterline asset (GhostCar.trackRoot = Diorama, Env_Direct identity):
+    /// GhostLap centerline in NeonCenterline-local metres (Diorama-local scene frame).
     ///
-    ///   parse (v7 header / points / AiPointExtra) -> road-mesh based alignment (mirror/yaw/scale/
-    ///   translation ICP) -> direction check against the previous centerline -> uniform arc-length
-    ///   resample to N -> curvature/start-finish/corner anchors -> TrackCenterline.asset.
+    /// Sprint 5 hotfix: the alignment is FIXED, not searched. The Step 0 scene probe proved that
+    /// exactly one of the 8 orthogonal axial transforms matches the real road:
     ///
-    /// Road surface is the arbiter for the final transform. The previous centerline only seeds the
-    /// search and resolves the along-track ambiguity of a point-to-road distance (a racing line can
-    /// slide along a wide ribbon without changing its distance to the surface).
+    ///     x' = -AC.x,  z' = +AC.z,  scale = 1.0,  yaw = 0,  tx = tz = 0
+    ///
+    /// with a constant vertical offset ty = median(roadY - AC.y) clamped to [-1, +1]. The road
+    /// arbiter is the full Env_Direct mesh (all submeshes, transformed into NeonCenterline local
+    /// space by NeonCenterline.worldToLocalMatrix * Env_Direct.localToWorldMatrix); nearest
+    /// triangles come from an XZ grid of point-triangle distances (Ericson), never
+    /// Collider.ClosestPoint (a non-convex mesh returns the query point).
+    ///
+    /// The old 700-point centerline constraint and free scale/yaw/translation search are gone,
+    /// as is the legacy FBX road-collider fallback. The current asset only seeds the 12 corner
+    /// ids/indices; the AC point order is kept (no reverse) and startFinishIndex is 0.
     /// </summary>
     public static class AcAiSplineImporter
     {
         // Asset-relative paths only. No drive letters.
         const string SplinePath = "Assets/_Project/Data/Raw/fast_lane.ai";
         const string CenterlinePath = "Assets/_Project/Data/TrackCenterline.asset";
-        const string RoadCatsFbx = "Assets/_Project/Art/Track/road_cats.fbx";
-        const string EnvCatsFbx = "Assets/_Project/Art/Track/guia_cats.fbx";
-        const string EnvRoadMeshPath = "Assets/_Project/Art/Meshes/Env_Road.asset";
 
         const string P = "[AC-Import]";
         const int ExpectedPointCount = 4030;
         const int TargetPointCount = 4030;
         const int ExtraFloatCount = 18;
+
+        const string EnvObjectName = "Env_Direct";
+        const string NeonObjectName = "NeonCenterline";
+        const float RoadGridCellSize = 12f;
 
         static readonly string[] CanonicalCornerIds =
         {
@@ -45,8 +52,6 @@ namespace GhostLap.EditorTools
         [MenuItem("GhostLap/Tools/Import AC fast_lane.ai")]
         public static void Import()
         {
-            GameObject roadRoot = null;
-            RoadSurface road = null;
             try
             {
                 EditorUtility.DisplayProgressBar("AC Import", "Parsing fast_lane.ai", 0.02f);
@@ -54,150 +59,220 @@ namespace GhostLap.EditorTools
                 if (!TryParseSpline(SplinePath, out ac)) return;
 
                 var track = AssetDatabase.LoadAssetAtPath<TrackCenterline>(CenterlinePath);
-                if (track == null || track.points == null || track.points.Length < 4)
+                if (track == null)
                 {
-                    Err("TrackCenterline.asset is missing or has no points; cannot align or seed indices.");
+                    Err("TrackCenterline.asset not found at " + CenterlinePath + "; the corner ids/indices cannot be seeded.");
                     return;
                 }
-                var seed = CaptureSeed(track);
+                SeedData seed = CaptureSeed(track);
 
-                EditorUtility.DisplayProgressBar("AC Import", "Checking environment prefab", 0.08f);
-                SanityCheckEnvPrefab();
-
-                EditorUtility.DisplayProgressBar("AC Import", "Building road surface", 0.12f);
-                road = RoadSurface.Build(track.points, out roadRoot);
-                if (road == null || !road.ready)
+                EditorUtility.DisplayProgressBar("AC Import", "Locating Env_Direct / NeonCenterline", 0.08f);
+                var neonGo = GameObject.Find(NeonObjectName);
+                if (neonGo == null)
                 {
-                    Err("no usable road surface (road_cats MeshCollider, Env_Road MeshCollider and Env_Road vertex grid all failed).");
+                    Err("scene object '" + NeonObjectName + "' not found; open Main.unity before importing.");
                     return;
                 }
-
-                EditorUtility.DisplayProgressBar("AC Import", "Searching mirror / yaw / scale", 0.2f);
-                Candidate best;
-                if (!TryAlign(ac, track.points, road, out best))
+                var envGo = GameObject.Find(EnvObjectName);
+                if (envGo == null)
                 {
-                    Err("alignment failed; asset not written.");
+                    Err("scene object '" + EnvObjectName + "' not found; open Main.unity before importing.");
                     return;
                 }
 
-                // ------------------------------------------------------------------ direction
-                Vector3[] mappedOriginal = new Vector3[ac.pos.Length];
-                for (int i = 0; i < ac.pos.Length; i++) mappedOriginal[i] = best.Map(ac.pos[i]);
-                int inc, dec, eq;
-                DetectDirection(mappedOriginal, track.points, out inc, out dec, out eq, out _);
-                // The AC ForwardVector agrees with the point order at every sample (checked during parse),
-                // so the raw order is the real race direction. The legacy centerline was traced in the
-                // opposite direction (its corner indices were anchored under that assumption); matching it
-                // would run the whole circuit backwards and turn Lisboa/San Francisco into the wrong side.
-                bool reverse = false;
-                Log($"direction: keeping AC race order; legacy centerline inc/dec/eq={inc}/{dec}/{eq} ignored.");
+                EditorUtility.DisplayProgressBar("AC Import", "Building Env_Direct triangle grid", 0.12f);
+                TrackSurface road;
+                if (!TrackSurface.TryBuild(envGo, neonGo.transform, out road)) return;
 
-                int[] order = BuildOrder(ac.pos.Length, reverse);
-                Vector3[] orderedPos = new Vector3[order.Length];
-                float[] orderedSpeed = new float[order.Length];
-                float[] orderedRadius = new float[order.Length];
-                float[] orderedSideL = new float[order.Length];
-                float[] orderedSideR = new float[order.Length];
-                for (int i = 0; i < order.Length; i++)
+                EditorUtility.DisplayProgressBar("AC Import", "Measuring vertical offset", 0.35f);
+                float ty;
+                int tySamples;
+                if (!EstimateTy(ac, road, out ty, out tySamples))
                 {
-                    int o = order[i];
-                    orderedPos[i] = best.Map(ac.pos[o]);
-                    orderedSpeed[i] = ac.speed[o];
-                    orderedRadius[i] = ac.radius[o];
-                    orderedSideL[i] = ac.sideLeft[o] * best.scale;   // wall widths are metres, scaled with the track
-                    orderedSideR[i] = ac.sideRight[o] * best.scale;
+                    Err("vertical offset measurement failed (no road triangles under the AC spline); asset not written.");
+                    return;
                 }
-                if (reverse)
-                    Log($"rotated reversed order to start at raw AC point 0 (new[0]=raw[0], new[1]=raw[{ac.pos.Length - 1}]).");
 
-                // ------------------------------------------------------------------ walls
-                // TrackCenterline stores wall LEFT/RIGHT as scalar metres to each barrier. A reflection
-                // (exactly one mirrored axis) swaps left and right; a rotation (0 or 2 mirrors) does not.
-                bool swapped = best.mirrorX != best.mirrorZ;
-                if (swapped)
-                {
-                    var tmp = orderedSideL; orderedSideL = orderedSideR; orderedSideR = tmp;
-                    Log("wall sides: transform is a reflection -> wallLeft/wallRight exchanged once (AC SideLeft is scene-right after the X mirror).");
-                }
-                Vector3[] wallLPos = new Vector3[orderedPos.Length];
-                Vector3[] wallRPos = new Vector3[orderedPos.Length];
-                BuildWallPositions(orderedPos, orderedSideL, orderedSideR, wallLPos, wallRPos);
+                EditorUtility.DisplayProgressBar("AC Import", "8-axis uniqueness probe", 0.45f);
+                AxisProbe[] probes = ProbeAxes(ac, road);
 
-                if (road.selfCheckGrid != null)
+                // ------------------------------------------------------------------ fixed transform
+                // One mirror (-x, +z) => odd number of reflections, so the AC left/right wall widths
+                // exchange once. All widths are metres (scale 1.0).
+                int n = ac.pos.Length;
+                var pos = new Vector3[n];
+                var sideL = new float[n];
+                var sideR = new float[n];
+                var speed = new float[n];
+                var radius = new float[n];
+                for (int i = 0; i < n; i++)
                 {
-                    bool gridSwapped = WallSelfCheck(orderedPos, wallLPos, wallRPos, road.selfCheckGrid,
-                        out _, out _);
-                    Log($"wall self-check (diagnostic only, not applied): grid suggests {(gridSwapped ? "swapped" : "kept")}, reflection suggests {(swapped ? "swapped" : "kept")}.");
+                    pos[i] = FixedMap(ac.pos[i], ty);
+                    sideL[i] = ac.sideRight[i] * 1.0f;
+                    sideR[i] = ac.sideLeft[i] * 1.0f;
+                    speed[i] = ac.speed[i];
+                    radius[i] = ac.radius[i];
                 }
-                else
-                    Log("wall side self-check skipped: Env_Road mesh is not readable.");
 
                 // ------------------------------------------------------------------ resample
-                EditorUtility.DisplayProgressBar("AC Import", "Resampling", 0.9f);
+                EditorUtility.DisplayProgressBar("AC Import", "Resampling", 0.65f);
                 Vector3[] outPts;
-                float[] outWallL, outWallR;
-                float[] outSpeed, outRadius, outCurvature;
+                float[] outWallL, outWallR, outSpeed, outRadius;
                 float totalLength;
-                ResampleClosed(orderedPos, orderedSideL, orderedSideR, orderedSpeed, orderedRadius, TargetPointCount,
+                ResampleClosed(pos, sideL, sideR, speed, radius, TargetPointCount,
                     out outPts, out outWallL, out outWallR, out outSpeed, out outRadius, out totalLength);
-                outCurvature = BuildCurvature(outPts, outRadius);
+                float[] outCurvature = BuildCurvature(outPts, outRadius);
                 float step = totalLength / outPts.Length;
 
-                // ------------------------------------------------------------------ start/finish + corners
-                // AC fast_lane point 0 is the AC start/finish line (lap start); the legacy FBX
-                // "StartFinish" quad is an unrelated gantry on the reservoir straight. The AC timing
-                // line is authoritative for a lap rebuilt from AC — using the legacy quad would put
-                // the start gate 1.4 km into the lap.
-                Vector3 acOriginMapped = best.Map(ac.pos[0]);
-                float acOriginToLegacy = Vector3.Distance(acOriginMapped, seed.sfWorld);
-                int legacySfIndex = NearestIndexXZ(outPts, seed.sfWorld, out float legacySfDist);
+                // AC point 0 is the AC start/finish timing line. The legacy asset's startFinish
+                // seed is logged only, never adopted.
                 int sfIndex = 0;
-                Log($"start/finish: AC start line -> idx 0 world=({F3(outPts[0])}); legacy FBX StartFinish quad " +
-                    $"nearest idx={legacySfIndex} dXZ={legacySfDist:F3} m, AC origin to legacy quad d3D={acOriginToLegacy:F3} m " +
-                    "(legacy gantry is not used as the timing line).");
+                int legacySfIndex = -1;
+                float legacySfDist = 0f;
+                if (seed.hasOldSf)
+                    legacySfIndex = NearestIndexXZ(outPts, seed.oldSfWorld, out legacySfDist);
 
                 int[] cornerIndices = ResolveCornerIndices(seed, outPts, step);
-                string[] cornerIds = seed.ids;
 
-                // ------------------------------------------------------------------ report + abort gates
-                Report(ac, best, road, reverse, inc, dec, eq, swapped,
-                    outPts, outWallL, outWallR, outSpeed, outCurvature, totalLength, step,
-                    sfIndex, cornerIndices, cornerIds, seed);
+                // ------------------------------------------------------------------ final residual
+                EditorUtility.DisplayProgressBar("AC Import", "Measuring road residual", 0.85f);
+                SurfaceStats stats = ScoreSurface(outPts, road);
 
-                if (best.roadMed > 1.5f)
+                // ------------------------------------------------------------------ report
+                Log("================ import report ================");
+                Log($"scene road source: Env_Direct mesh='{road.mesh.name}' verts={road.verts.Length} " +
+                    $"submeshes={road.submeshCount} materials={road.materialNames.Length} triangles={road.triCount} " +
+                    $"(road-material triangles={road.roadTriangleCount}); all submeshes are used.");
+                Log($"Env_Direct localPos={F3(envGo.transform.localPosition)} localEuler={F3(envGo.transform.localEulerAngles)} " +
+                    $"localScale={F3(envGo.transform.localScale)}");
+                Log($"NeonCenterline localPos={F3(neonGo.transform.localPosition)} localEuler={F3(neonGo.transform.localEulerAngles)} " +
+                    $"localScale={F3(neonGo.transform.localScale)}; write frame = NeonCenterline local space.");
+                LogMatrix("M = NeonCenterline.worldToLocalMatrix * Env_Direct.MeshFilter.localToWorldMatrix:", road.vertexToNeon);
+                Log($"triangle grid: cell={road.cell:F1} m, occupiedCells={road.CellCount}, " +
+                    $"oversizedTriangles={road.oversizedTriangles}; skipped non-triangle submeshes={road.skippedSubmeshes}");
+
+                Log("8-axis probe (scale=1, t=0, ty=0; ~64 samples per axis; 3D point-to-triangle distance):");
+                Log("  rank axis                samples    med(m)    p90(m)");
+                for (int i = 0; i < probes.Length; i++)
                 {
-                    Err($"best road median {best.roadMed:F3} m > 1.5 m; aborting without writing the asset.");
+                    AxisProbe p = probes[i];
+                    string mark = p.isFixed ? "*" : " ";
+                    Log($"  {i + 1,2}. {mark} {p.Name,-19} {p.samples,6} {p.med,10:F3} {p.p90,10:F3}");
+                }
+                if (probes[0].isFixed)
+                    Log($"8-axis probe: x'=-AC.x, z'=+AC.z is the unique best " +
+                        $"({probes[0].med:F3} m; next best {probes[1].Name} {probes[1].med:F3} m).");
+                else
+                    Warn($"8-axis probe: the fixed axis is NOT the best (best={probes[0].Name} {probes[0].med:F3} m); " +
+                         "review the scene road source before trusting the transform.");
+
+                Log($"fixed transform (no scale/yaw/translation search was run): x'=-AC.x; y'=AC.y+ty; z'=+AC.z; " +
+                    "scale=1.0 (Env_Direct localScale is absorbed by M, not a spline scale); yaw=0; tx=tz=0; " +
+                    $"ty={ty:F4} m (median of {tySamples} quarter-sample road hits, clamped to [-1,+1]).");
+                Log("direction: AC raw point order kept as-is (ForwardVector agrees with point order; no reverse); " +
+                    "startFinishIndex=0 = AC timing line.");
+                int oldSfIdx = seed.hasOldSf ? track.startFinishIndex : -1;
+                Log($"legacy asset startFinish seed: oldIdx={oldSfIdx} nearest new idx={legacySfIndex} " +
+                    $"dXZ={legacySfDist:F3} m (diagnostic only, not adopted).");
+                Log("wall sides: exactly one mirror (-x) flips handedness; AC SideLeft/SideRight exchanged once; width scale=1.0.");
+
+                Log("residual definition: 3D distance from the centerline point to the closest point on ANY Env_Direct " +
+                    "triangle (all submeshes); dy = q.y - p.y at that closest point.");
+                Log($"FINAL residual ({stats.total} pts, {stats.hits} hits, {stats.misses} misses): " +
+                    $"road med/p90/p95/max={stats.med:F3}/{stats.p90:F3}/{stats.p95:F3}/{stats.max:F3} m; " +
+                    $"vertical dy med/p90={stats.dyMed:F3}/{stats.dyP90:F3} m.");
+                int topN = Mathf.Min(12, stats.submeshCounts.Count);
+                Log($"nearest-triangle material distribution (top {topN} of {stats.submeshCounts.Count} submeshes):");
+                for (int i = 0; i < topN; i++)
+                {
+                    int sub = stats.submeshCounts[i].Key;
+                    int cnt = stats.submeshCounts[i].Value;
+                    string matName = road.MaterialName(sub);
+                    float pct = 100f * cnt / Mathf.Max(1, stats.hits);
+                    Log($"  {cnt,5} ({pct,5:F1}%) sub {sub,3} {matName}" +
+                        (road.IsRoadSubmesh(sub) ? "  [road]" : ""));
+                }
+                Log($"road-material share of nearest triangles: {stats.roadHits}/{stats.hits} " +
+                    $"({stats.roadFraction:P1}); road predicate = names containing road/asphalt/curb/kerb/sidewalk/pavement/surface " +
+                    "or the Step-0 atlas road submeshes Cats_Atlas_Mat_01_6 / _2 / _5.");
+
+                float minY = float.MaxValue, maxY = float.MinValue, maxDy = 0f;
+                for (int i = 0; i < outPts.Length; i++)
+                {
+                    minY = Mathf.Min(minY, outPts[i].y);
+                    maxY = Mathf.Max(maxY, outPts[i].y);
+                    float dy = Mathf.Abs(outPts[(i + 1) % outPts.Length].y - outPts[i].y);
+                    if (dy > maxDy) maxDy = dy;
+                }
+                var widths = new float[outPts.Length];
+                var lefts = new float[outPts.Length];
+                var rights = new float[outPts.Length];
+                for (int i = 0; i < outPts.Length; i++)
+                {
+                    lefts[i] = outWallL[i];
+                    rights[i] = outWallR[i];
+                    widths[i] = outWallL[i] + outWallR[i];
+                }
+                Array.Sort(widths); Array.Sort(lefts); Array.Sort(rights);
+                Log($"points: count={outPts.Length}, totalLength(3D)={totalLength:F3} m, Step={step:F4} m, " +
+                    $"Y=[{minY:F3},{maxY:F3}], maxAdjacentDY={maxDy:F4} m");
+                Log($"widths: wallLeft=[{lefts[0]:F2},{lefts[lefts.Length - 1]:F2}] m, " +
+                    $"wallRight=[{rights[0]:F2},{rights[rights.Length - 1]:F2}] m, " +
+                    $"totalWidth=[{widths[0]:F2},{widths[widths.Length - 1]:F2}] m " +
+                    $"(med/p90 {PercentileSorted(widths, 0.5f):F2}/{PercentileSorted(widths, 0.9f):F2})");
+                Log($"refSpeed: raw AC Speed [{Min(outSpeed):F3},{Max(outSpeed):F3}] m/s (unscaled); " +
+                    $"curvature [{Min(outCurvature):F4},{Max(outCurvature):F4}] 1/m (|1/AC.Radius| with geometric turn sign, clamp 0.3)");
+                Log($"startFinishIndex={sfIndex}; cornerIndices=[{Join(cornerIndices)}]");
+                Log($"temporary corners (current asset cornerIds/cornerIndices -> nearest new point):");
+                for (int i = 0; i < cornerIndices.Length; i++)
+                {
+                    int idx = cornerIndices[i];
+                    Log($"  [{i}] {seed.ids[i]} idx={idx} s={idx * step:F1} world=({F3(outPts[idx])})");
+                }
+                Log("===============================================");
+
+                // ------------------------------------------------------------------ abort gates
+                if (stats.hits == 0)
+                {
+                    Err("no centerline point found a road triangle; asset not written.");
                     return;
                 }
-                if (best.oldMed > 30f)
+                if (stats.misses > 0)
                 {
-                    Err($"best previous-centerline median {best.oldMed:F3} m > 30 m (implausible transform); aborting.");
+                    Err($"{stats.misses}/{stats.total} centerline points found no triangle in Env_Direct; asset not written.");
                     return;
                 }
-                if (best.roadMed > 0.5f)
-                    Warn($"best road median {best.roadMed:F3} m is in the 0.5-1.5 m warning band; writing anyway.");
+                if (stats.med > 0.5f)
+                {
+                    Err($"road residual median {stats.med:F3} m > 0.5 m; asset not written.");
+                    return;
+                }
+                if (stats.roadHits == 0)
+                {
+                    Err("nearest-triangle material distribution contains no road/asphalt/curb material; asset not written.");
+                    return;
+                }
+                if (stats.roadFraction < 0.2f)
+                {
+                    Err($"road-material share of nearest triangles is only {stats.roadFraction:P1} (< 20%); asset not written.");
+                    return;
+                }
 
                 // ------------------------------------------------------------------ write
                 EditorUtility.DisplayProgressBar("AC Import", "Writing TrackCenterline.asset", 0.97f);
-                var so = AssetDatabase.LoadAssetAtPath<TrackCenterline>(CenterlinePath);
-                if (so == null)
-                {
-                    Err("TrackCenterline.asset disappeared before write; aborting.");
-                    return;
-                }
-                so.points = outPts;
-                so.totalLength = totalLength;
-                so.curvature = outCurvature;
-                so.cornerIndices = cornerIndices;
-                so.cornerIds = cornerIds;
-                so.startFinishIndex = sfIndex;
-                so.wallLeft = outWallL;
-                so.wallRight = outWallR;
-                so.refSpeed = outSpeed;
-                EditorUtility.SetDirty(so);
+                track.points = outPts;
+                track.totalLength = totalLength;
+                track.curvature = outCurvature;
+                track.cornerIndices = cornerIndices;
+                track.cornerIds = seed.ids;
+                track.startFinishIndex = sfIndex;
+                track.wallLeft = outWallL;
+                track.wallRight = outWallR;
+                track.refSpeed = outSpeed;
+                EditorUtility.SetDirty(track);
                 AssetDatabase.SaveAssets();
                 Log($"WROTE {CenterlinePath}: {outPts.Length} pts, length {totalLength:F2} m, step {step:F4} m, " +
-                    $"curvature [{Min(outCurvature):F4},{Max(outCurvature):F4}] 1/m, sf={sfIndex}, corners=[{Join(cornerIndices)}]");
+                    $"ty {ty:F4} m, sf={sfIndex}, corners=[{Join(cornerIndices)}]");
             }
             catch (Exception e)
             {
@@ -205,8 +280,6 @@ namespace GhostLap.EditorTools
             }
             finally
             {
-                if (road != null) road.Dispose();
-                if (roadRoot != null) UnityEngine.Object.DestroyImmediate(roadRoot);
                 EditorUtility.ClearProgressBar();
             }
         }
@@ -402,450 +475,106 @@ namespace GhostLap.EditorTools
             return true;
         }
 
-        // ------------------------------------------------------------------ alignment
+        // ------------------------------------------------------------------ fixed transform
 
-        sealed class Candidate
+        static Vector3 FixedMap(Vector3 p, float ty)
         {
-            public bool mirrorX;
-            public bool mirrorZ;
-            public float yawDeg;
-            public float scale;
-            public Vector3 t;
-
-            public float oldMed, oldP90, oldMax, oldDyMed;
-            public float roadMed, roadP90, roadMax;
-            public float roadHit = 1f;
-
-            public Candidate Clone() { return (Candidate)MemberwiseClone(); }
-
-            public Vector3 Map(Vector3 p)
-            {
-                float x = mirrorX ? -p.x : p.x;
-                float z = mirrorZ ? -p.z : p.z;
-                float yaw = yawDeg * Mathf.Deg2Rad;
-                float c = Mathf.Cos(yaw), s = Mathf.Sin(yaw);
-                float xr = x * c + z * s;
-                float zr = -x * s + z * c;
-                return new Vector3(xr * scale + t.x, p.y * scale + t.y, zr * scale + t.z);
-            }
-
-            public string MirrorName => (mirrorX ? "-x" : "+x") + "," + (mirrorZ ? "-z" : "+z");
-
-            public string Formula =>
-                "mirror=(" + MirrorName + ") yaw=" + yawDeg.ToString("F2") + "deg scale=" + scale.ToString("F4") +
-                " t=(" + t.x.ToString("F3") + "," + t.y.ToString("F3") + "," + t.z.ToString("F3") + ")";
+            return new Vector3(-p.x, p.y + ty, p.z);
         }
 
-        static bool TryAlign(AcData ac, Vector3[] oldPts, RoadSurface road, out Candidate best)
+        static Vector3 MapAxis(Vector3 p, bool swap, bool mirrorX, bool mirrorZ)
         {
-            best = null;
-            var oldTree = new KdTree2(oldPts);
-            int[] quarter = SampleIds(ac.pos.Length, 4);
-            int[] allIds = SampleIds(ac.pos.Length, 1);
+            float x = swap ? p.z : p.x;
+            float z = swap ? p.x : p.z;
+            if (mirrorX) x = -x;
+            if (mirrorZ) z = -z;
+            return new Vector3(x, p.y, z);
+        }
 
-            Vector3 acCenter = XZBoundsCenter(ac.pos);
-            Vector3 oldCenter = XZBoundsCenter(oldPts);
-            float acMedY = MedianY(ac.pos);
-            float oldMedY = MedianY(oldPts);
-            Log($"alignment seed: AC XZ center=({acCenter.x:F2},{acCenter.z:F2}) medY={acMedY:F3}; " +
-                $"previous XZ center=({oldCenter.x:F2},{oldCenter.z:F2}) medY={oldMedY:F3}");
-
-            float[] yaws = { -3f, -2.5f, -2f, -1.5f, -1f, -0.5f, 0f, 0.5f, 1f, 1.5f, 2f, 2.5f, 3f };
-            float[] scales = { 0.96f, 0.97f, 0.98f, 0.99f, 1.00f, 1.01f, 1.02f, 1.03f, 1.04f };
-
-            var coarse = new List<Candidate>(4 * yaws.Length * scales.Length);
-            int done = 0;
-            int total = 4 * yaws.Length * scales.Length;
-
-            foreach (bool mx in new[] { false, true })
+        static bool EstimateTy(AcData ac, TrackSurface road, out float ty, out int samples)
+        {
+            var dys = new List<float>(ac.pos.Length / 4 + 1);
+            for (int i = 0; i < ac.pos.Length; i += 4)
             {
-                foreach (bool mz in new[] { false, true })
-                {
-                    for (int yi = 0; yi < yaws.Length; yi++)
-                    {
-                        for (int si = 0; si < scales.Length; si++)
-                        {
-                            float yaw = yaws[yi];
-                            float scale = scales[si];
-                            var c = new Candidate
-                            {
-                                mirrorX = mx,
-                                mirrorZ = mz,
-                                yawDeg = yaw,
-                                scale = scale
-                            };
-
-                            // Bounding-box centres seed all four mirrors; the (-x,+z) / 0.98 region is
-                            // the known pre-align and is therefore always in this grid.
-                            float ax = mx ? -acCenter.x : acCenter.x;
-                            float az = mz ? -acCenter.z : acCenter.z;
-                            float rad = yaw * Mathf.Deg2Rad;
-                            float co = Mathf.Cos(rad), sn = Mathf.Sin(rad);
-                            float rx = ax * co + az * sn;
-                            float rz = -ax * sn + az * co;
-                            c.t = new Vector3(oldCenter.x - rx * scale, oldMedY - acMedY * scale, oldCenter.z - rz * scale);
-
-                            RefineTranslation(c, ac, oldPts, oldTree, quarter, 4);
-                            ScoreOld(c, ac, oldPts, oldTree, quarter, out c.oldMed, out c.oldP90, out c.oldMax, out c.oldDyMed);
-                            coarse.Add(c);
-                            done++;
-
-                            Debug.Log($"{P} cand mirror={c.MirrorName} yaw={yaw:F2} scale={scale:F4} " +
-                                      $"t=({c.t.x:F2},{c.t.y:F2},{c.t.z:F2}) oldMed={c.oldMed:F3} oldP90={c.oldP90:F3} oldMax={c.oldMax:F3} dyMed={c.oldDyMed:F3}");
-
-                            if ((done & 63) == 0)
-                                EditorUtility.DisplayProgressBar("AC Import", "Coarse alignment " + done + "/" + total, 0.2f + 0.35f * done / total);
-                        }
-                    }
-                }
+                Vector3 p = FixedMap(ac.pos[i], 0f);
+                if (!road.TryNearest(p, out RoadHit h)) continue;
+                dys.Add(h.q.y - p.y);
             }
 
-            coarse.Sort(CompareByOldMedian);
-            Log($"coarse best: mirror={coarse[0].MirrorName} yaw={coarse[0].yawDeg:F2} scale={coarse[0].scale:F4} " +
-                $"oldMed={coarse[0].oldMed:F3} oldP90={coarse[0].oldP90:F3} oldMax={coarse[0].oldMax:F3} t=({F3(coarse[0].t)})");
-
-            // Fine search around the three best coarse hypotheses; every scale is re-checked, and a
-            // metric scale of exactly 1.0 is always materialised for the road comparison.
-            var fine = new List<Candidate>();
-            int seedCount = Mathf.Min(3, coarse.Count);
-            for (int s = 0; s < seedCount; s++)
+            samples = dys.Count;
+            int needed = ac.pos.Length / 8; // half of the quarter sample
+            if (samples < needed)
             {
-                var seed = coarse[s];
-                for (int dy = -6; dy <= 6; dy++)
-                {
-                    for (int ds = -4; ds <= 4; ds++)
-                    {
-                        float yaw = seed.yawDeg + dy * 0.1f;
-                        float scale = Mathf.Clamp(seed.scale + ds * 0.003f, 0.95f, 1.05f);
-                        var c = seed.Clone();
-                        c.yawDeg = yaw;
-                        c.scale = scale;
-                        // Re-centre around the same bbox centres before the ICP pass.
-                        float ax = c.mirrorX ? -acCenter.x : acCenter.x;
-                        float az = c.mirrorZ ? -acCenter.z : acCenter.z;
-                        float rad = yaw * Mathf.Deg2Rad;
-                        float co = Mathf.Cos(rad), sn = Mathf.Sin(rad);
-                        c.t = new Vector3(oldCenter.x - (ax * co + az * sn) * scale,
-                                          oldMedY - acMedY * scale,
-                                          oldCenter.z - (-ax * sn + az * co) * scale);
-                        RefineTranslation(c, ac, oldPts, oldTree, quarter, 6);
-                        ScoreOld(c, ac, oldPts, oldTree, quarter, out c.oldMed, out c.oldP90, out c.oldMax, out c.oldDyMed);
-                        fine.Add(c);
-                    }
-                }
-            }
-            fine.Sort(CompareByOldMedian);
-
-            var finalists = new List<Candidate>();
-            AddUnique(finalists, fine[0]);
-            for (int i = 1; i < fine.Count && finalists.Count < 4; i++) AddUnique(finalists, fine[i]);
-
-            // Explicit metric-scale candidate (scale exactly 1.0), both at the fine best's yaw and yaw 0.
-            var metric = fine[0].Clone();
-            metric.scale = 1.0f;
-            float mrad = metric.yawDeg * Mathf.Deg2Rad;
-            float mco = Mathf.Cos(mrad), msn = Mathf.Sin(mrad);
-            float max = metric.mirrorX ? -acCenter.x : acCenter.x;
-            float maz = metric.mirrorZ ? -acCenter.z : acCenter.z;
-            metric.t = new Vector3(oldCenter.x - (max * mco + maz * msn) * 1.0f,
-                                   oldMedY - acMedY,
-                                   oldCenter.z - (-max * msn + maz * mco) * 1.0f);
-            RefineTranslation(metric, ac, oldPts, oldTree, quarter, 8);
-            ScoreOld(metric, ac, oldPts, oldTree, quarter, out metric.oldMed, out metric.oldP90, out metric.oldMax, out metric.oldDyMed);
-            AddUnique(finalists, metric);
-
-            var metric0 = metric.Clone();
-            metric0.yawDeg = 0f;
-            RefineTranslation(metric0, ac, oldPts, oldTree, quarter, 8);
-            ScoreOld(metric0, ac, oldPts, oldTree, quarter, out metric0.oldMed, out metric0.oldP90, out metric0.oldMax, out metric0.oldDyMed);
-            AddUnique(finalists, metric0);
-
-            // Explicit ~0.98 reference candidate (the pre-align scale) for the scale decision.
-            var s098 = fine[0].Clone();
-            s098.scale = 0.98f;
-            RefineTranslation(s098, ac, oldPts, oldTree, quarter, 8);
-            ScoreOld(s098, ac, oldPts, oldTree, quarter, out s098.oldMed, out s098.oldP90, out s098.oldMax, out s098.oldDyMed);
-            AddUnique(finalists, s098);
-
-            Log($"fine search: {fine.Count} candidates; finalists={finalists.Count}");
-
-            // Road scoring on 1/4 of the points for the shortlist, after letting every finalist find
-            // its best road placement. Translation-only polish uses a 1/8 sample (global 3-DOF),
-            // bounded to +/-10 m so the previous centerline keeps the along-track correspondence.
-            foreach (var f in finalists)
-                RefineTranslationByRoad(f, ac, road, 8);
-
-            foreach (var f in finalists)
-            {
-                ScoreOld(f, ac, oldPts, oldTree, quarter, out f.oldMed, out f.oldP90, out f.oldMax, out f.oldDyMed);
-                ScoreRoad(f, ac, road, 4, out f.roadMed, out f.roadP90, out f.roadMax, out f.roadHit);
-                Debug.Log($"{P} road-cand mirror={f.MirrorName} yaw={f.yawDeg:F2} scale={f.scale:F4} " +
-                          $"oldMed={f.oldMed:F3} oldP90={f.oldP90:F3} oldMax={f.oldMax:F3} " +
-                          $"roadMed={f.roadMed:F3} roadP90={f.roadP90:F3} roadMax={f.roadMax:F3} roadHit={f.roadHit:P0} t=({F3(f.t)})");
+                ty = 0f;
+                Err($"ty: only {samples} quarter-samples found a road triangle, need at least {needed}.");
+                return false;
             }
 
-            Candidate chosen = SelectByRoad(finalists, out string rationale);
-            Log("scale/yaw decision: " + rationale);
-
-            // Final full-resolution measurement (all 4030 points, as required).
-            ScoreRoad(chosen, ac, road, 1, out chosen.roadMed, out chosen.roadP90, out chosen.roadMax, out chosen.roadHit);
-            ScoreOld(chosen, ac, oldPts, oldTree, allIds, out chosen.oldMed, out chosen.oldP90, out chosen.oldMax, out chosen.oldDyMed);
-            Log($"FINAL transform: {chosen.Formula}");
-            Log($"FINAL residual: road med/p90/max={chosen.roadMed:F3}/{chosen.roadP90:F3}/{chosen.roadMax:F3} m; " +
-                $"previous-centerline med/p90/max={chosen.oldMed:F3}/{chosen.oldP90:F3}/{chosen.oldMax:F3} m; dyMed={chosen.oldDyMed:F3} m");
-            Log("candidate table (road-validated, 1/4 sample):");
-            Log("  mirror      yaw    scale   oldMed  oldP90  oldMax  roadMed roadP90 roadMax");
-            foreach (var f in finalists)
-                Log($"  {f.MirrorName,-10} {f.yawDeg,5:F2} {f.scale,7:F4} {f.oldMed,7:F3} {f.oldP90,7:F3} {f.oldMax,7:F3} " +
-                    $"{f.roadMed,7:F3} {f.roadP90,7:F3} {f.roadMax,7:F3}");
-
-            best = chosen;
+            var arr = dys.ToArray();
+            Array.Sort(arr);
+            float med = PercentileSorted(arr, 0.5f);
+            ty = Mathf.Clamp(med, -1f, 1f);
+            Log($"ty: quarter-sample ({samples} hits) dy=q.y-p.y p10/p50/p90=" +
+                $"{PercentileSorted(arr, 0.1f):F4}/{med:F4}/{PercentileSorted(arr, 0.9f):F4} m -> ty={ty:F4} m " +
+                "(clamped to [-1,+1]; XZ translation stays 0).");
+            if (med < -1f || med > 1f)
+                Warn($"ty raw median {med:F4} m is outside [-1,+1] and was clamped; check the road frame.");
             return true;
         }
 
-        static int CompareByOldMedian(Candidate a, Candidate b)
+        sealed class AxisProbe
         {
-            int c = a.oldMed.CompareTo(b.oldMed);
-            if (c != 0) return c;
-            return a.oldP90.CompareTo(b.oldP90);
-        }
+            public bool swap;
+            public bool mirrorX;
+            public bool mirrorZ;
+            public bool isFixed;
+            public float med;
+            public float p90;
+            public int samples;
 
-        static void AddUnique(List<Candidate> list, Candidate c)
-        {
-            string key = (c.mirrorX ? "1" : "0") + (c.mirrorZ ? "1" : "0") + "|" +
-                         c.yawDeg.ToString("F2") + "|" + c.scale.ToString("F4") + "|" +
-                         c.t.x.ToString("F2") + "|" + c.t.z.ToString("F2");
-            foreach (var e in list)
+            public string Name
             {
-                string ek = (e.mirrorX ? "1" : "0") + (e.mirrorZ ? "1" : "0") + "|" +
-                            e.yawDeg.ToString("F2") + "|" + e.scale.ToString("F4") + "|" +
-                            e.t.x.ToString("F2") + "|" + e.t.z.ToString("F2");
-                if (ek == key) return;
-            }
-            list.Add(c);
-        }
-
-        static Candidate SelectByRoad(List<Candidate> finalists, out string rationale)
-        {
-            // The previously accepted centerline is a traced road-centerline in the exact scene
-            // frame; it owns the lateral (XZ) alignment. The AC racing line may sit a few metres
-            // to one side of it, but not off the road. The road surface only contributes height
-            // (and a sanity gate), because a vertical distance is blind to lateral position: a
-            // 2 % larger AC spline can sit at a different road patch with an equally good |dy|.
-            var best = finalists[0];
-            foreach (var f in finalists)
-                if (f.oldMed < best.oldMed - 1e-4f ||
-                    (Mathf.Abs(f.oldMed - best.oldMed) <= 1e-4f && f.oldP90 < best.oldP90))
-                    best = f;
-
-            rationale = $"lowest previous-centerline 2D median selected: mirror={best.MirrorName} yaw={best.yawDeg:F2} " +
-                        $"scale={best.scale:F4} (old med {best.oldMed:F3}, p90 {best.oldP90:F3}; " +
-                        $"road vertical med {best.roadMed:F3}, p90 {best.roadP90:F3}).";
-            return best;
-        }
-
-        static void RefineTranslation(Candidate c, AcData ac, Vector3[] oldPts, KdTree2 oldTree, int[] ids, int rounds)
-        {
-            var dx = new float[ids.Length];
-            var dy = new float[ids.Length];
-            var dz = new float[ids.Length];
-            for (int r = 0; r < rounds; r++)
-            {
-                for (int k = 0; k < ids.Length; k++)
+                get
                 {
-                    int id = ids[k];
-                    Vector3 mapped = c.Map(ac.pos[id]);
-                    int oi = oldTree.Nearest(mapped, out _);
-                    Vector3 d = oldPts[oi] - mapped;
-                    dx[k] = d.x; dy[k] = d.y; dz[k] = d.z;
+                    return (swap ? "swap(xz) " : "keep(xz) ") +
+                           (mirrorX ? "-x" : "+x") + (mirrorZ ? "-z" : "+z");
                 }
-                float mx = MedianInPlace(dx);
-                float my = MedianInPlace(dy);
-                float mz = MedianInPlace(dz);
-                if (!Finite(mx) || !Finite(my) || !Finite(mz)) break;
-                c.t += new Vector3(mx, my, mz);
-                if (Mathf.Abs(mx) + Mathf.Abs(my) + Mathf.Abs(mz) < 0.002f) break;
             }
         }
 
-        static void ScoreOld(Candidate c, AcData ac, Vector3[] oldPts, KdTree2 oldTree, int[] ids,
-            out float med, out float p90, out float max, out float dyMed)
+        static AxisProbe[] ProbeAxes(AcData ac, TrackSurface road)
         {
-            var dists = new float[ids.Length];
-            var dys = new float[ids.Length];
-            for (int k = 0; k < ids.Length; k++)
+            var list = new List<AxisProbe>(8);
+            foreach (bool swap in new[] { false, true })
             {
-                int id = ids[k];
-                Vector3 mapped = c.Map(ac.pos[id]);
-                int oi = oldTree.Nearest(mapped, out _);
-                // Lateral alignment is measured in XZ: the previous centerline's Y carries legacy
-                // bake defects (80 m spikes, 40-55 point lag) that must not steer the transform.
-                dists[k] = new Vector2(oldPts[oi].x - mapped.x, oldPts[oi].z - mapped.z).magnitude;
-                dys[k] = oldPts[oi].y - mapped.y;
-            }
-            Array.Sort(dists);
-            Array.Sort(dys);
-            med = PercentileSorted(dists, 0.5f);
-            p90 = PercentileSorted(dists, 0.9f);
-            max = dists.Length > 0 ? dists[dists.Length - 1] : 0f;
-            dyMed = PercentileSorted(dys, 0.5f);
-        }
-
-        static void ScoreRoad(Candidate c, AcData ac, RoadSurface road, int stride,
-            out float med, out float p90, out float max, out float hitRate)
-        {
-            int count = (ac.pos.Length + stride - 1) / stride;
-            var hits = new List<float>(count);
-            for (int i = 0; i < ac.pos.Length; i += stride)
-            {
-                Vector3 p = c.Map(ac.pos[i]);
-                if (road.TryQuery(p, out _, out float d)) hits.Add(d);
-            }
-            hits.Sort();
-            hitRate = count > 0 ? (float)hits.Count / count : 0f;
-            med = hits.Count > 0 ? PercentileSorted(hits.ToArray(), 0.5f) : 9999f;
-            p90 = hits.Count > 0 ? PercentileSorted(hits.ToArray(), 0.9f) : 9999f;
-            max = hits.Count > 0 ? hits[hits.Count - 1] : 9999f;
-        }
-
-        static void RefineTranslationByRoad(Candidate c, AcData ac, RoadSurface road, int stride)
-        {
-            Vector3 origin = c.t;
-            float best = CombinedRoadScore(c, ac, road, stride);
-            float[] steps = { 4f, 2f, 1f, 0.5f, 0.2f };
-            for (int sweep = 0; sweep < 2; sweep++)
-            {
-                foreach (float step in steps)
+                foreach (bool mx in new[] { false, true })
                 {
-                    // Y only: XZ is owned by the previous-centerline fit. A vertical road distance
-                    // barely changes with XZ, but allowing XZ drift would let the spline slide onto
-                    // a different road patch and silently lose the accepted lateral alignment.
-                    for (int sign = -1; sign <= 1; sign += 2)
+                    foreach (bool mz in new[] { false, true })
                     {
-                        var test = c.Clone();
-                        Vector3 t = test.t;
-                        t.y += sign * step;
-                        t.y = Mathf.Clamp(t.y, origin.y - 10f, origin.y + 10f);
-                        if (t == test.t) continue;
-                        test.t = t;
-                        float s = CombinedRoadScore(test, ac, road, stride);
-                        if (s < best - 1e-4f)
+                        var ds = new List<float>(80);
+                        int stride = Mathf.Max(1, ac.pos.Length / 64);
+                        for (int i = 0; i < ac.pos.Length; i += stride)
                         {
-                            c.t = t;
-                            best = s;
+                            Vector3 p = MapAxis(ac.pos[i], swap, mx, mz);
+                            if (road.TryNearest(p, out RoadHit h)) ds.Add(h.dist);
                         }
+                        var arr = ds.ToArray();
+                        Array.Sort(arr);
+                        list.Add(new AxisProbe
+                        {
+                            swap = swap,
+                            mirrorX = mx,
+                            mirrorZ = mz,
+                            isFixed = !swap && mx && !mz,
+                            samples = arr.Length,
+                            med = arr.Length > 0 ? PercentileSorted(arr, 0.5f) : 9999f,
+                            p90 = arr.Length > 0 ? PercentileSorted(arr, 0.9f) : 9999f
+                        });
                     }
                 }
             }
-        }
-
-        static float CombinedRoadScore(Candidate c, AcData ac, RoadSurface road, int stride)
-        {
-            ScoreRoad(c, ac, road, stride, out float med, out float p90, out _, out float hitRate);
-            // Median is the mission objective; p90 breaks ties. A low hit rate means the spline
-            // is not over the road mesh (coverage gap or wrong transform), so penalise it rather
-            // than letting unqueryable points fall out of the percentile silently.
-            return med + 0.2f * p90 + 10f * (1f - hitRate);
-        }
-
-        // ------------------------------------------------------------------ direction / walls
-
-        static int[] BuildOrder(int n, bool reverse)
-        {
-            var order = new int[n];
-            if (!reverse)
-            {
-                for (int i = 0; i < n; i++) order[i] = i;
-            }
-            else
-            {
-                // Reverse the travel direction, then rotate so raw AC point 0 (its start/finish
-                // origin) stays the first sample of the new order.
-                order[0] = 0;
-                for (int i = 1; i < n; i++) order[i] = n - i;
-            }
-            return order;
-        }
-
-        static void DetectDirection(Vector3[] mapped, Vector3[] oldPts, out int inc, out int dec, out int eq, out bool reverse)
-        {
-            var tree = new KdTree2(mapped);
-            int n = mapped.Length;
-            inc = dec = eq = 0;
-            int prev = -1;
-            for (int i = 0; i < oldPts.Length; i++)
-            {
-                int idx = tree.Nearest(oldPts[i], out _);
-                if (prev >= 0)
-                {
-                    int delta = (idx - prev + n) % n;
-                    if (delta == 0) eq++;
-                    else if (delta <= n / 2) inc++;
-                    else dec++;
-                }
-                prev = idx;
-            }
-            reverse = dec > inc;
-        }
-
-        static void BuildWallPositions(Vector3[] pts, float[] sideLeft, float[] sideRight,
-            Vector3[] wallL, Vector3[] wallR)
-        {
-            for (int i = 0; i < pts.Length; i++)
-            {
-                Vector3 t = HorizontalTangent(pts, i);
-                Vector3 right = Vector3.Cross(Vector3.up, t);
-                if (right.sqrMagnitude < 1e-8f) right = Vector3.right;
-                right.Normalize();
-                Vector3 left = -right;
-                wallL[i] = pts[i] + left * sideLeft[i];
-                wallR[i] = pts[i] + right * sideRight[i];
-            }
-        }
-
-        static bool WallSelfCheck(Vector3[] pts, Vector3[] wallL, Vector3[] wallR, MeshVertexGrid grid,
-            out float errCorrect, out float errSwapped)
-        {
-            const int samples = 64;
-            var u = new List<float>(256);
-            float sumCorrect = 0f, sumSwapped = 0f;
-            int used = 0;
-            for (int s = 0; s < samples; s++)
-            {
-                int i = (int)((long)s * pts.Length / samples);
-                Vector3 t = HorizontalTangent(pts, i);
-                Vector3 right = Vector3.Cross(Vector3.up, t);
-                if (right.sqrMagnitude < 1e-8f) continue;
-                right.Normalize();
-                u.Clear();
-                grid.CollectLateral(pts[i], t, right, 30f, 6f, 8f, u);
-                if (u.Count < 8) continue;
-                u.Sort();
-                float uMin = u[Mathf.Clamp((int)(u.Count * 0.02f), 0, u.Count - 1)];
-                float uMax = u[Mathf.Clamp((int)(u.Count * 0.98f), 0, u.Count - 1)];
-                float leftOff = Vector3.Dot(wallL[i] - pts[i], right);   // negative
-                float rightOff = Vector3.Dot(wallR[i] - pts[i], right);  // positive
-                sumCorrect += Mathf.Abs(leftOff - uMin) + Mathf.Abs(rightOff - uMax);
-                sumSwapped += Mathf.Abs(leftOff - uMax) + Mathf.Abs(rightOff - uMin);
-                used++;
-            }
-            errCorrect = used > 0 ? sumCorrect / used : 0f;
-            errSwapped = used > 0 ? sumSwapped / used : 0f;
-            Log($"wall side self-check ({used} samples): correct avg err={errCorrect:F3} m, swapped avg err={errSwapped:F3} m");
-            return used > 0 && errSwapped < errCorrect - 0.5f;
-        }
-
-        static Vector3 HorizontalTangent(Vector3[] pts, int i)
-        {
-            int n = pts.Length;
-            Vector3 d = pts[(i + 1) % n] - pts[(i - 1 + n) % n];
-            d.y = 0f;
-            if (d.sqrMagnitude < 1e-8f)
-            {
-                d = pts[(i + 1) % n] - pts[i];
-                d.y = 0f;
-            }
-            return d.sqrMagnitude > 1e-10f ? d.normalized : Vector3.forward;
+            list.Sort((a, b) => a.med.CompareTo(b.med));
+            return list.ToArray();
         }
 
         // ------------------------------------------------------------------ resample / curvature
@@ -890,7 +619,8 @@ namespace GhostLap.EditorTools
                 totalLength += Vector3.Distance(outPts[i], outPts[(i + 1) % target]);
 
             Log($"resample: {n} -> {target} pts, raw 3D loop {rawTotal:F2} m, resampled loop {totalLength:F2} m, " +
-                $"step {totalLength / target:F4} m; refSpeed is raw AC m/s (unscaled).");
+                $"step {totalLength / target:F4} m; points/wallLeft/wallRight/refSpeed/radius share the arc-length " +
+                "interpolation (width scale 1.0, refSpeed raw AC m/s).");
         }
 
         static float[] BuildCurvature(Vector3[] pts, float[] radius)
@@ -918,15 +648,16 @@ namespace GhostLap.EditorTools
             return k;
         }
 
-        // ------------------------------------------------------------------ seeds / reports
+        // ------------------------------------------------------------------ corner seeds
 
         sealed class SeedData
         {
             public string[] ids;
-            public Vector3 sfWorld;
-            public bool hasSf;
+            public int[] cornerIndices;
             public Vector3[] cornerWorld;
             public bool[] cornerValid;
+            public Vector3 oldSfWorld;
+            public bool hasOldSf;
         }
 
         static SeedData CaptureSeed(TrackCenterline track)
@@ -935,28 +666,19 @@ namespace GhostLap.EditorTools
             s.ids = (track.cornerIds != null && track.cornerIds.Length > 0)
                 ? (string[])track.cornerIds.Clone()
                 : (string[])CanonicalCornerIds.Clone();
-
-            if (track.points != null && track.startFinishIndex >= 0 && track.startFinishIndex < track.points.Length)
-            {
-                s.sfWorld = track.points[track.startFinishIndex];
-                s.hasSf = true;
-            }
-            else
-            {
-                s.sfWorld = track.points != null && track.points.Length > 0 ? track.points[0] : Vector3.zero;
-                s.hasSf = track.points != null && track.points.Length > 0;
-                Warn("previous asset has no valid startFinishIndex; using point 0 as SF seed.");
-            }
-
             int count = s.ids.Length;
+            s.cornerIndices = new int[count];
             s.cornerWorld = new Vector3[count];
             s.cornerValid = new bool[count];
+            for (int i = 0; i < count; i++) s.cornerIndices[i] = -1;
+
             if (track.cornerIndices != null && track.points != null)
             {
                 int m = Mathf.Min(count, track.cornerIndices.Length);
                 for (int i = 0; i < m; i++)
                 {
                     int idx = track.cornerIndices[i];
+                    s.cornerIndices[i] = idx;
                     if (idx >= 0 && idx < track.points.Length)
                     {
                         s.cornerWorld[i] = track.points[idx];
@@ -964,621 +686,537 @@ namespace GhostLap.EditorTools
                     }
                 }
             }
+
+            if (track.points != null && track.startFinishIndex >= 0 && track.startFinishIndex < track.points.Length)
+            {
+                s.oldSfWorld = track.points[track.startFinishIndex];
+                s.hasOldSf = true;
+            }
+
             int valid = 0;
-            foreach (bool v in s.cornerValid) if (v) valid++;
-            Log($"seed: cornerIds={count}, valid corner points={valid}, SF valid={s.hasSf}");
+            for (int i = 0; i < count; i++) if (s.cornerValid[i]) valid++;
+            Log($"seed: {count} cornerIds from the current asset; {valid}/{count} corner points resolvable; " +
+                $"old startFinishIndex={track.startFinishIndex} (diagnostic only).");
             return s;
         }
 
         static int[] ResolveCornerIndices(SeedData seed, Vector3[] newPts, float step)
         {
             int count = seed.ids.Length;
+            int n = newPts.Length;
             var result = new int[count];
+            int maxAbsDelta = 0;
             for (int i = 0; i < count; i++)
             {
                 if (seed.cornerValid[i])
                 {
-                    result[i] = NearestIndexXZ(newPts, seed.cornerWorld[i], out float d);
-                    Vector3 p = newPts[result[i]];
-                    Log($"corner[{i}] id={seed.ids[i]} seed=({F3(seed.cornerWorld[i])}) -> idx={result[i]} " +
-                        $"s={result[i] * step:F1} world=({F3(p)}) dXZ={d:F3} m");
+                    int nearest = NearestIndexXZ(newPts, seed.cornerWorld[i], out float d);
+                    int seedIdx = seed.cornerIndices[i];
+                    int delta = seedIdx >= 0 ? CircularDelta(nearest, seedIdx, n) : 0;
+                    maxAbsDelta = Mathf.Max(maxAbsDelta, Mathf.Abs(delta));
+                    if (seedIdx >= 0 && Mathf.Abs(delta) > 100)
+                    {
+                        Warn($"corner[{i}] id={seed.ids[i]}: xz-nearest idx {nearest} is {delta} points from seed idx {seedIdx}; " +
+                             "keeping the seed index (a raw nearest would jump to another part of the loop).");
+                        result[i] = Mathf.Clamp(seedIdx, 0, n - 1);
+                    }
+                    else
+                    {
+                        result[i] = nearest;
+                        Log($"corner[{i}] id={seed.ids[i]} assetIdx={seedIdx} -> idx={nearest} " +
+                            $"(delta {delta}) s={nearest * step:F1} dXZ={d:F3} m");
+                    }
                 }
                 else
                 {
-                    result[i] = (int)((long)i * newPts.Length / Mathf.Max(1, count));
-                    Warn($"corner[{i}] id={seed.ids[i]} had no seed point; using evenly spaced idx {result[i]} (temporary).");
+                    result[i] = (int)((long)i * n / Mathf.Max(1, count));
+                    Warn($"corner[{i}] id={seed.ids[i]} has no seed point in the current asset; " +
+                         $"using evenly spaced idx {result[i]} (temporary).");
                 }
             }
+            if (maxAbsDelta > 5)
+                Log($"corner seed summary: nearest-point seeding moved indices by up to {maxAbsDelta} points " +
+                    $"({maxAbsDelta * step:F1} m); the current asset is the pre-hotfix scaled product, so its " +
+                    "corner world positions are not exactly in the new frame. Nearest wins as specified; final " +
+                    "calibration owns the apex.");
             return result;
         }
 
-        static void Report(AcData ac, Candidate c, RoadSurface road, bool reverse, int inc, int dec, int eq, bool swapped,
-            Vector3[] pts, float[] wallL, float[] wallR, float[] speed, float[] curvature, float totalLength, float step,
-            int sf, int[] corners, string[] ids, SeedData seed)
+        static int CircularDelta(int a, int b, int n)
         {
-            float minY = float.MaxValue, maxY = float.MinValue, maxDy = 0f;
-            for (int i = 0; i < pts.Length; i++)
-            {
-                minY = Mathf.Min(minY, pts[i].y);
-                maxY = Mathf.Max(maxY, pts[i].y);
-                float dy = Mathf.Abs(pts[(i + 1) % pts.Length].y - pts[i].y);
-                if (dy > maxDy) maxDy = dy;
-            }
-            var widths = new float[pts.Length];
-            var lefts = new float[pts.Length];
-            var rights = new float[pts.Length];
-            for (int i = 0; i < pts.Length; i++)
-            {
-                lefts[i] = wallL[i];
-                rights[i] = wallR[i];
-                widths[i] = wallL[i] + wallR[i];
-            }
-            Array.Sort(widths); Array.Sort(lefts); Array.Sort(rights);
-
-            Log("================ import report ================");
-            Log($"source: {ac.pointCount} AC points, detail={ac.detailCount}, direction={(reverse ? "reversed" : "as parsed")}, " +
-                $"old-order inc/dec/eq={inc}/{dec}/{eq}");
-            Log($"road surface: {road.mode}; wall sides {(swapped ? "SWAPPED" : "kept")}");
-            Log($"transform: {c.Formula}");
-            Log($"residual: road med/p90/max={c.roadMed:F3}/{c.roadP90:F3}/{c.roadMax:F3} m (hit {c.roadHit:P0}); " +
-                $"previous 2D med/p90/max={c.oldMed:F3}/{c.oldP90:F3}/{c.oldMax:F3} m; dyMed={c.oldDyMed:F3}");
-            Log($"write frame: x'=scale*(cos*yaw*(mirrorX*x)+sin*yaw*(mirrorZ*z))+tx, " +
-                $"y'=scale*y+ty, z'=scale*(-sin*yaw*(mirrorX*x)+cos*yaw*(mirrorZ*z))+tz; " +
-                $"ty(applied)={c.t.y:F4} m (asset stays in Diorama elevation frame).");
-            Log($"points: count={pts.Length}, totalLength(3D)={totalLength:F3} m, Step={step:F4} m, " +
-                $"Y=[{minY:F3},{maxY:F3}], maxAdjacentDY={maxDy:F3} m");
-            Log($"refSpeed: raw AC Speed [{Min(speed):F3},{Max(speed):F3}] m/s (not scaled); " +
-                $"wallLeft [{lefts[0]:F2},{lefts[lefts.Length - 1]:F2}] m, wallRight [{rights[0]:F2},{rights[rights.Length - 1]:F2}] m, " +
-                $"total width [{widths[0]:F2},{widths[widths.Length - 1]:F2}] m (med/p90 {PercentileSorted(widths, 0.5f):F2}/{PercentileSorted(widths, 0.9f):F2})");
-            Log($"curvature: [{Min(curvature):F4},{Max(curvature):F4}] 1/m, clamp=0.3");
-            Log($"startFinishIndex={sf} (seed world=({F3(seed.sfWorld)}))");
-            Log("temporary cornerIndices (final calibration owned by the corner-calibration step):");
-            for (int i = 0; i < corners.Length; i++)
-                Log($"  [{i}] {ids[i]} idx={corners[i]} s={corners[i] * step:F1} world=({F3(pts[corners[i]])})");
-            Log("===============================================");
+            if (n <= 0) return 0;
+            int d = ((a - b) % n + n) % n;
+            if (d > n / 2) d -= n;
+            return d;
         }
 
         // ------------------------------------------------------------------ road surface
 
-        sealed class RoadSurface : IDisposable
+        struct RoadHit
         {
-            public string mode;
-            public bool ready;
-            public bool verticalRay;   // road_cats raw mesh: ClosestPoint is unusable on a non-convex mesh,
-                                       // a downward ray gives the true road-surface height under the point
-            public List<Collider> colliders = new List<Collider>();
-            public MeshVertexGrid vertexGrid;
-            public MeshVertexGrid selfCheckGrid;
-            public GameObject root;
+            public Vector3 p;
+            public Vector3 q;
+            public float dist;
+            public int triangle;
+            public int submesh;
+        }
 
-            public bool TryQuery(Vector3 p, out Vector3 q, out float d)
+        sealed class SurfaceStats
+        {
+            public int total;
+            public int hits;
+            public int misses;
+            public int roadHits;
+            public float med, p90, p95, max;
+            public float dyMed, dyP90;
+            public float roadFraction;
+            public List<KeyValuePair<int, int>> submeshCounts;
+        }
+
+        static SurfaceStats ScoreSurface(Vector3[] pts, TrackSurface road)
+        {
+            var stats = new SurfaceStats { total = pts.Length };
+            var dists = new List<float>(pts.Length);
+            var dys = new List<float>(pts.Length);
+            var counts = new Dictionary<int, int>();
+
+            for (int i = 0; i < pts.Length; i++)
             {
-                if (verticalRay)
+                if (!road.TryNearest(pts[i], out RoadHit h)) continue;
+                dists.Add(h.dist);
+                dys.Add(h.q.y - pts[i].y);
+                counts.TryGetValue(h.submesh, out int c);
+                counts[h.submesh] = c + 1;
+                if (road.IsRoadSubmesh(h.submesh)) stats.roadHits++;
+            }
+
+            stats.hits = dists.Count;
+            stats.misses = pts.Length - stats.hits;
+            stats.submeshCounts = new List<KeyValuePair<int, int>>(counts);
+            stats.submeshCounts.Sort((a, b) => b.Value.CompareTo(a.Value));
+
+            if (stats.hits == 0)
+            {
+                stats.med = stats.p90 = stats.p95 = stats.max = 9999f;
+                stats.roadFraction = 0f;
+                return stats;
+            }
+
+            var da = dists.ToArray();
+            Array.Sort(da);
+            var ya = dys.ToArray();
+            Array.Sort(ya);
+            stats.med = PercentileSorted(da, 0.5f);
+            stats.p90 = PercentileSorted(da, 0.9f);
+            stats.p95 = PercentileSorted(da, 0.95f);
+            stats.max = da[da.Length - 1];
+            stats.dyMed = PercentileSorted(ya, 0.5f);
+            stats.dyP90 = PercentileSorted(ya, 0.9f);
+            stats.roadFraction = (float)stats.roadHits / stats.hits;
+            return stats;
+        }
+
+        static bool IsRoadMaterial(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return false;
+            string n = name.Trim().ToLowerInvariant();
+            if (n.Contains("road") || n.Contains("asphalt") || n.Contains("curb") || n.Contains("kerb") ||
+                n.Contains("sidewalk") || n.Contains("pavement") || n.Contains("surface"))
+                return true;
+            // Atlas submeshes that carried hill-road triangles in the Step 0 scene probe.
+            return n == "cats_atlas_mat_01_6" || n == "cats_atlas_mat_01_2" || n == "cats_atlas_mat_01_5";
+        }
+
+        sealed class TrackSurface
+        {
+            public Mesh mesh;
+            public Matrix4x4 vertexToNeon;
+            public Vector3[] verts;
+            public int[] tri;
+            public int[] triSub;
+            public float[] triMinX, triMaxX, triMinZ, triMaxZ;
+            public int triCount;
+            public int submeshCount;
+            public string[] materialNames;
+            public bool[] roadMaterialFlags;
+            public int roadTriangleCount;
+            public int oversizedTriangles;
+            public int skippedSubmeshes;
+            public float cell;
+
+            readonly Dictionary<long, List<int>> grid = new Dictionary<long, List<int>>();
+
+            struct QueryState
+            {
+                public float bestSq;
+                public int bestTri;
+                public Vector3 bestQ;
+                public bool found;
+            }
+
+            public int CellCount => grid.Count;
+
+            public bool IsRoadSubmesh(int sub)
+            {
+                return sub >= 0 && sub < roadMaterialFlags.Length && roadMaterialFlags[sub];
+            }
+
+            public string MaterialName(int sub)
+            {
+                return sub >= 0 && sub < materialNames.Length ? materialNames[sub] : "<unknown>";
+            }
+
+            public static bool TryBuild(GameObject envGo, Transform neon, out TrackSurface surface)
+            {
+                surface = null;
+
+                var mf = envGo.GetComponent<MeshFilter>();
+                if (mf == null) mf = envGo.GetComponentInChildren<MeshFilter>(true);
+                if (mf == null || mf.sharedMesh == null)
                 {
-                    if (Physics.Raycast(p + Vector3.up * 5f, Vector3.down, out RaycastHit hit, 12f))
-                    {
-                        q = hit.point;
-                        d = Mathf.Abs(hit.point.y - p.y);
-                        return true;
-                    }
-                    q = p;
-                    d = 9999f;
+                    Err("Env_Direct has no MeshFilter.sharedMesh; open Main.unity and verify the scene road mesh.");
                     return false;
                 }
-                if (colliders != null && colliders.Count > 0)
-                    return TryClosestColliders(colliders, p, out q, out d);
-                if (vertexGrid != null)
-                {
-                    int idx = vertexGrid.Nearest(p, out d);
-                    if (idx >= 0) { q = vertexGrid.VertexAt(idx); return true; }
-                }
-                q = p;
-                d = float.MaxValue;
-                return false;
-            }
+                var mr = mf.GetComponent<MeshRenderer>();
+                if (mr == null) mr = envGo.GetComponent<MeshRenderer>();
+                if (mr == null) mr = envGo.GetComponentInChildren<MeshRenderer>(true);
 
-            public void Dispose()
-            {
-                if (root != null)
+                Mesh mesh = mf.sharedMesh;
+                if (!mesh.isReadable)
                 {
-                    UnityEngine.Object.DestroyImmediate(root);
-                    root = null;
-                }
-                colliders.Clear();
-                vertexGrid = null;
-                selfCheckGrid = null;
-            }
-
-            public static RoadSurface Build(Vector3[] reference, out GameObject root)
-            {
-                root = new GameObject("AC_Import_RoadSurface_Temp");
-                var r = new RoadSurface { root = root };
-
-                // 0) road_cats raw mesh at identity. Its asset vertices are already scene metres; the
-                // model-prefab node carries a bogus x100 scale, so instantiating the prefab is wrong.
-                // The mesh is non-convex, so ClosestPoint returns the query point; a vertical ray gives
-                // the actual road-surface height under each spline point.
-                var roadCatsMesh = AssetDatabase.LoadAssetAtPath<Mesh>(RoadCatsFbx);
-                if (roadCatsMesh == null)
-                {
-                    var imp = AssetImporter.GetAtPath(RoadCatsFbx) as ModelImporter;
-                    if (imp != null && !imp.isReadable)
-                    {
-                        imp.isReadable = true;
-                        imp.SaveAndReimport();
-                        roadCatsMesh = AssetDatabase.LoadAssetAtPath<Mesh>(RoadCatsFbx);
-                    }
-                }
-                if (roadCatsMesh != null)
-                {
-                    var rawGo = new GameObject("RoadCats_Raw");
-                    rawGo.transform.SetParent(root.transform, false);
-                    var rawMf = rawGo.AddComponent<MeshFilter>();
-                    rawMf.sharedMesh = roadCatsMesh;
-                    var rawMc = rawGo.AddComponent<MeshCollider>();
-                    rawMc.sharedMesh = roadCatsMesh;
-                    rawMc.convex = false;
-                    Physics.SyncTransforms();
-                    r.colliders.Add(rawMc);
-                    r.verticalRay = true;
-                    float hitRate = VerticalHitRate(reference, 64);
-                    Log($"road_cats raw MeshCollider: vertical hit {hitRate:P0} on reference");
-                    if (hitRate >= 0.5f)
-                    {
-                        r.mode = "road_cats raw MeshCollider (vertical ray)";
-                        r.ready = true;
-                        return r;
-                    }
-                    Warn("road_cats raw vertical hit rate too low; falling back to Env_Road.");
-                    r.verticalRay = false;
-                    r.colliders.Clear();
-                    UnityEngine.Object.DestroyImmediate(rawGo);
-                }
-                else Warn("road_cats.fbx mesh not readable.");
-
-                // Env_Road is the scene-space bucket built from guia_cats prefab transforms; keep a
-                // readable vertex copy for the wall-side self-check even when road_cats colliders win.
-                var envMesh = AssetDatabase.LoadAssetAtPath<Mesh>(EnvRoadMeshPath);
-                if (envMesh != null)
-                {
-                    try { r.selfCheckGrid = new MeshVertexGrid(envMesh, 8f); }
-                    catch (Exception e) { r.selfCheckGrid = null; Warn("Env_Road vertex grid unavailable: " + e.Message); }
+                    Err($"mesh '{mesh.name}' is not readable; enable Read/Write on its model importer and retry.");
+                    return false;
                 }
 
-                // 1) road_cats scene prefab meshes as MeshColliders (non-readable meshes are fine for colliders).
-                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(RoadCatsFbx);
-                if (prefab != null)
+                var s = new TrackSurface { mesh = mesh };
+                s.vertexToNeon = neon.worldToLocalMatrix * mf.transform.localToWorldMatrix;
+
+                Vector3[] raw = mesh.vertices;
+                if (raw == null || raw.Length == 0)
                 {
-                    GameObject inst = null;
-                    bool keep = false;
-                    try
-                    {
-                        inst = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
-                        inst.name = "RoadCats_Instance";
-                        inst.transform.SetParent(root.transform, false);
-                        AddMeshColliders(inst, r.colliders);
-                        Physics.SyncTransforms();
-                        int before = r.colliders.Count;
-                        ValidateColliders(r.colliders);
-                        Log($"road_cats: {before} MeshCollider(s), {r.colliders.Count} validated");
-                        if (r.colliders.Count > 0)
-                        {
-                            float med = MedianRoadDistance(reference, r, 64);
-                            Log($"road_cats reference XZ median distance: {med:F3} m");
-                            if (med <= 5f)
-                            {
-                                r.mode = "road_cats MeshCollider";
-                                r.ready = true;
-                                keep = true;
-                                return r;
-                            }
-                            Warn("road_cats colliders do not line up with the previous centerline; trying Env_Road.");
-                        }
-                    }
-                    catch (Exception e)
-                    {
-                        Warn("road_cats prefab/MeshCollider build failed: " + e.Message);
-                    }
-                    finally
-                    {
-                        if (!keep)
-                        {
-                            if (inst != null) UnityEngine.Object.DestroyImmediate(inst);
-                            r.colliders.Clear();
-                        }
-                    }
+                    Err("Env_Direct mesh has no vertices.");
+                    return false;
                 }
-                else Warn("road_cats.fbx prefab not found.");
+                s.verts = new Vector3[raw.Length];
+                for (int i = 0; i < raw.Length; i++)
+                    s.verts[i] = s.vertexToNeon.MultiplyPoint3x4(raw[i]);
 
-                // 2) Env_Road mesh as a MeshCollider (readable asset, known scene frame).
-                if (envMesh != null)
+                s.submeshCount = mesh.subMeshCount;
+                var mats = mr != null ? mr.sharedMaterials : null;
+                s.materialNames = new string[s.submeshCount];
+                s.roadMaterialFlags = new bool[s.submeshCount];
+                for (int sub = 0; sub < s.submeshCount; sub++)
                 {
-                    GameObject go = null;
-                    bool keep = false;
-                    try
-                    {
-                        go = new GameObject("EnvRoad_Collider");
-                        go.transform.SetParent(root.transform, false);
-                        var mc = go.AddComponent<MeshCollider>();
-                        mc.sharedMesh = envMesh;
-                        mc.convex = false;
-                        Physics.SyncTransforms();
-                        r.colliders.Add(mc);
-                        ValidateColliders(r.colliders);
-                        if (r.colliders.Count > 0)
-                        {
-                            float med = MedianRoadDistance(reference, r, 64);
-                            Log($"Env_Road MeshCollider reference XZ median distance: {med:F3} m");
-                            if (med <= 5f)
-                            {
-                                r.mode = "Env_Road MeshCollider";
-                                r.ready = true;
-                                keep = true;
-                                return r;
-                            }
-                        }
-                    }
-                    catch (Exception e) { Warn("Env_Road MeshCollider failed: " + e.Message); }
-                    finally
-                    {
-                        if (!keep)
-                        {
-                            r.colliders.Clear();
-                            if (go != null) UnityEngine.Object.DestroyImmediate(go);
-                        }
-                    }
+                    Material mat = mats != null && sub < mats.Length ? mats[sub] : null;
+                    s.materialNames[sub] = mat != null ? mat.name : "<none>";
+                    s.roadMaterialFlags[sub] = IsRoadMaterial(s.materialNames[sub]);
                 }
+                if (mats != null && mats.Length != s.submeshCount)
+                    Warn($"Env_Direct renderer has {mats.Length} material slots for {s.submeshCount} submeshes; " +
+                         "missing slots map to '<none>'.");
 
-                // 3) Nearest-vertex grid over Env_Road (least accurate; recorded).
-                if (envMesh != null)
+                long indexCount = 0;
+                for (int sub = 0; sub < s.submeshCount; sub++)
                 {
-                    try
+                    if (mesh.GetTopology(sub) != MeshTopology.Triangles)
                     {
-                        if (r.vertexGrid == null) r.vertexGrid = r.selfCheckGrid ?? new MeshVertexGrid(envMesh, 8f);
-                        float med = MedianVertexDistance(reference, r.vertexGrid, 64);
-                        Log($"Env_Road vertex-grid reference XZ median distance: {med:F3} m");
-                        if (med <= 5f)
-                        {
-                            r.mode = "Env_Road vertex grid (fallback)";
-                            r.ready = true;
-                            return r;
-                        }
-                        Warn("Env_Road vertex grid does not line up with the previous centerline.");
-                    }
-                    catch (Exception e) { Warn("Env_Road vertex grid failed: " + e.Message); }
-                }
-
-                r.ready = false;
-                return r;
-            }
-
-            static void AddMeshColliders(GameObject root, List<Collider> outColliders)
-            {
-                var filters = root.GetComponentsInChildren<MeshFilter>(true);
-                foreach (var mf in filters)
-                {
-                    if (mf.sharedMesh == null || mf.sharedMesh.vertexCount == 0) continue;
-                    var existing = mf.GetComponent<MeshCollider>();
-                    if (existing != null)
-                    {
-                        existing.sharedMesh = mf.sharedMesh;
-                        existing.convex = false;
-                        outColliders.Add(existing);
+                        s.skippedSubmeshes++;
                         continue;
                     }
-                    var mc = mf.gameObject.AddComponent<MeshCollider>();
-                    mc.sharedMesh = mf.sharedMesh;
-                    mc.convex = false;
-                    outColliders.Add(mc);
+                    indexCount += (long)mesh.GetIndexCount(sub);
                 }
-            }
-
-            static void ValidateColliders(List<Collider> list)
-            {
-                for (int i = list.Count - 1; i >= 0; i--)
+                if (indexCount <= 0)
                 {
-                    var c = list[i];
-                    bool ok = c != null;
-                    if (ok && c is MeshCollider mc && mc.sharedMesh == null) ok = false;
-                    if (ok)
+                    Err("Env_Direct mesh has no triangle submeshes.");
+                    return false;
+                }
+                if (indexCount % 3 != 0)
+                {
+                    Err($"Env_Direct triangle index total {indexCount} is not divisible by 3.");
+                    return false;
+                }
+                if (indexCount / 3 > int.MaxValue / 3)
+                {
+                    Err("Env_Direct triangle count is too large for the editor importer.");
+                    return false;
+                }
+
+                int capacity = (int)(indexCount / 3);
+                var tri = new int[capacity * 3];
+                var triSub = new int[capacity];
+                int t = 0;
+                int skippedTris = 0;
+                for (int sub = 0; sub < s.submeshCount; sub++)
+                {
+                    if (mesh.GetTopology(sub) != MeshTopology.Triangles) continue;
+                    int[] idx = mesh.GetIndices(sub);
+                    if (idx == null) continue;
+                    int triN = idx.Length / 3;
+                    for (int k = 0; k < triN; k++)
                     {
-                        Bounds b = c.bounds;
-                        if (b.size.sqrMagnitude < 1e-6f) ok = false;
-                    }
-                    if (ok)
-                    {
-                        try
+                        int a = idx[k * 3];
+                        int b = idx[k * 3 + 1];
+                        int c = idx[k * 3 + 2];
+                        if (a < 0 || b < 0 || c < 0 ||
+                            a >= s.verts.Length || b >= s.verts.Length || c >= s.verts.Length)
                         {
-                            Bounds b = c.bounds;
-                            Vector3 probe = b.center + Vector3.up * (b.extents.magnitude + 100f);
-                            Vector3 q = c.ClosestPoint(probe);
-                            if (!Finite(q) || (q - probe).sqrMagnitude < 1e-6f) ok = false;
-                            else if (!Finite(c.ClosestPoint(b.center))) ok = false;
+                            skippedTris++;
+                            continue;
                         }
-                        catch
+                        Vector3 va = s.verts[a], vb = s.verts[b], vc = s.verts[c];
+                        if (!Finite(va) || !Finite(vb) || !Finite(vc))
                         {
-                            ok = false;
+                            skippedTris++;
+                            continue;
                         }
+                        tri[t * 3] = a;
+                        tri[t * 3 + 1] = b;
+                        tri[t * 3 + 2] = c;
+                        triSub[t] = sub;
+                        t++;
                     }
-                    if (!ok) list.RemoveAt(i);
                 }
-            }
-
-            static bool TryClosestColliders(List<Collider> list, Vector3 p, out Vector3 q, out float d)
-            {
-                float best = float.MaxValue;
-                q = p;
-                bool found = false;
-                foreach (var c in list)
+                if (t == 0)
                 {
-                    if (c == null) continue;
-                    Bounds b = c.bounds;
-                    if (best < float.MaxValue)
+                    Err("Env_Direct produced zero usable triangles.");
+                    return false;
+                }
+                if (t != capacity)
+                {
+                    Array.Resize(ref tri, t * 3);
+                    Array.Resize(ref triSub, t);
+                }
+                s.tri = tri;
+                s.triSub = triSub;
+                s.triCount = t;
+
+                s.triMinX = new float[t];
+                s.triMaxX = new float[t];
+                s.triMinZ = new float[t];
+                s.triMaxZ = new float[t];
+
+                s.cell = RoadGridCellSize;
+                const float cell = RoadGridCellSize;
+                for (int i = 0; i < t; i++)
+                {
+                    int a = tri[i * 3], b = tri[i * 3 + 1], c = tri[i * 3 + 2];
+                    Vector3 va = s.verts[a], vb = s.verts[b], vc = s.verts[c];
+                    float minX = Mathf.Min(va.x, Mathf.Min(vb.x, vc.x));
+                    float maxX = Mathf.Max(va.x, Mathf.Max(vb.x, vc.x));
+                    float minZ = Mathf.Min(va.z, Mathf.Min(vb.z, vc.z));
+                    float maxZ = Mathf.Max(va.z, Mathf.Max(vb.z, vc.z));
+                    s.triMinX[i] = minX;
+                    s.triMaxX[i] = maxX;
+                    s.triMinZ[i] = minZ;
+                    s.triMaxZ[i] = maxZ;
+
+                    int cx0 = Mathf.FloorToInt(minX / cell);
+                    int cx1 = Mathf.FloorToInt(maxX / cell);
+                    int cz0 = Mathf.FloorToInt(minZ / cell);
+                    int cz1 = Mathf.FloorToInt(maxZ / cell);
+                    long nx = (long)cx1 - cx0 + 1;
+                    long nz = (long)cz1 - cz0 + 1;
+                    if (nx <= 0 || nz <= 0) continue;
+                    if (nx * nz > 65536L)
                     {
-                        Vector3 bc = b.ClosestPoint(p);
-                        if ((bc - p).sqrMagnitude >= best) continue;
+                        s.oversizedTriangles++;
+                        s.AddTriangle((cx0 + cx1) / 2, (cz0 + cz1) / 2, i);
+                        continue;
                     }
-                    Vector3 cq;
-                    try { cq = c.ClosestPoint(p); }
-                    catch { continue; }
-                    if (!Finite(cq)) continue;
-                    float sq = (cq - p).sqrMagnitude;
-                    // A ClosestPoint API that returns the query point for points outside the
-                    // collider bounds is unusable; skip it instead of reporting a false zero.
-                    if (sq < 1e-12f && !b.Contains(p)) continue;
-                    if (sq < best) { best = sq; q = cq; found = true; }
+                    for (int cx = cx0; cx <= cx1; cx++)
+                    {
+                        for (int cz = cz0; cz <= cz1; cz++)
+                            s.AddTriangle(cx, cz, i);
+                    }
                 }
-                d = found ? Mathf.Sqrt(best) : float.MaxValue;
-                return found;
+
+                for (int i = 0; i < t; i++)
+                {
+                    if (s.IsRoadSubmesh(triSub[i]))
+                        s.roadTriangleCount++;
+                }
+
+                Log($"Env_Direct road source: mesh='{mesh.name}' verts={s.verts.Length} submeshes={s.submeshCount} " +
+                    $"materials={s.materialNames.Length} triangles={s.triCount} " +
+                    $"(road-material triangles={s.roadTriangleCount}); skippedIndexTris={skippedTris} " +
+                    $"skippedSubmeshes={s.skippedSubmeshes}");
+                LogMatrix("M = NeonCenterline.worldToLocalMatrix * Env_Direct.MeshFilter.localToWorldMatrix:", s.vertexToNeon);
+                Log($"triangle grid: cell={s.cell:F1} m, occupiedCells={s.grid.Count}, " +
+                    $"oversizedTriangles={s.oversizedTriangles}");
+                if (s.oversizedTriangles > 0)
+                    Warn($"{s.oversizedTriangles} triangle(s) with a huge XZ footprint were indexed by their centre cell only.");
+
+                surface = s;
+                return true;
             }
 
-            static float VerticalHitRate(Vector3[] pts, int samples)
+            void AddTriangle(int cx, int cz, int triIndex)
             {
-                int hits = 0;
-                for (int i = 0; i < samples; i++)
+                long key = ((long)cx << 32) | (uint)cz;
+                if (!grid.TryGetValue(key, out List<int> list))
                 {
-                    int idx = (int)((long)i * pts.Length / samples);
-                    if (Physics.Raycast(pts[idx] + Vector3.up * 5f, Vector3.down, out RaycastHit _, 12f)) hits++;
+                    list = new List<int>(8);
+                    grid[key] = list;
                 }
-                return samples > 0 ? (float)hits / samples : 0f;
+                list.Add(triIndex);
             }
 
-            static float MedianRoadDistance(Vector3[] pts, RoadSurface r, int samples)
+            public bool TryNearest(Vector3 p, out RoadHit hit)
             {
-                // For the raw road_cats mode this is the median vertical |dy| to the road surface;
-                // otherwise the XZ distance to the nearest collider/vertex.
-                var ds = new float[samples];
-                for (int i = 0; i < samples; i++)
+                hit = new RoadHit();
+                if (triCount == 0) return false;
+
+                int cx = Mathf.FloorToInt(p.x / cell);
+                int cz = Mathf.FloorToInt(p.z / cell);
+                var st = new QueryState
                 {
-                    int idx = (int)((long)i * pts.Length / samples);
-                    if (r.TryQuery(pts[idx], out Vector3 q, out float d))
-                        ds[i] = r.verticalRay ? d : new Vector2(q.x - pts[idx].x, q.z - pts[idx].z).magnitude;
+                    bestSq = float.MaxValue,
+                    bestTri = -1,
+                    bestQ = p,
+                    found = false
+                };
+
+                const int MaxRing = 128;
+                for (int r = 0; r <= MaxRing; r++)
+                {
+                    if (r == 0)
+                    {
+                        ScanCell(cx, cz, p, ref st);
+                    }
                     else
-                        ds[i] = 9999f;
-                }
-                Array.Sort(ds);
-                return PercentileSorted(ds, 0.5f);
-            }
-
-            static float MedianVertexDistance(Vector3[] pts, MeshVertexGrid grid, int samples)
-            {
-                var ds = new float[samples];
-                for (int i = 0; i < samples; i++)
-                {
-                    int idx = (int)((long)i * pts.Length / samples);
-                    int vi = grid.Nearest(pts[idx], out _);
-                    if (vi >= 0)
                     {
-                        Vector3 v = grid.VertexAt(vi);
-                        ds[i] = new Vector2(v.x - pts[idx].x, v.z - pts[idx].z).magnitude;
-                    }
-                    else ds[i] = 9999f;
-                }
-                Array.Sort(ds);
-                return PercentileSorted(ds, 0.5f);
-            }
-        }
-
-        sealed class MeshVertexGrid
-        {
-            readonly Vector3[] verts;
-            readonly Dictionary<Vector2Int, List<int>> cells = new Dictionary<Vector2Int, List<int>>();
-            readonly float cell;
-
-            public MeshVertexGrid(Mesh mesh, float cellSize)
-            {
-                cell = cellSize;
-                verts = mesh.vertices;
-                if (verts == null || verts.Length == 0) throw new InvalidOperationException("mesh has no readable vertices");
-                for (int i = 0; i < verts.Length; i++)
-                {
-                    var key = new Vector2Int(Mathf.FloorToInt(verts[i].x / cell), Mathf.FloorToInt(verts[i].z / cell));
-                    if (!cells.TryGetValue(key, out var l)) cells[key] = l = new List<int>();
-                    l.Add(i);
-                }
-            }
-
-            public Vector3 VertexAt(int idx) => verts[idx];
-
-            public int Nearest(Vector3 p, out float dist)
-            {
-                int cx = Mathf.FloorToInt(p.x / cell), cz = Mathf.FloorToInt(p.z / cell);
-                int bestIdx = -1;
-                float best = float.MaxValue;
-                for (int radius = 0; radius <= 256; radius++)
-                {
-                    for (int dx = -radius; dx <= radius; dx++)
-                    {
-                        for (int dz = -radius; dz <= radius; dz++)
+                        for (int dx = -r; dx <= r; dx++)
                         {
-                            if (Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dz)) != radius) continue;
-                            if (!cells.TryGetValue(new Vector2Int(cx + dx, cz + dz), out var l)) continue;
-                            foreach (int i in l)
-                            {
-                                float d2 = (verts[i] - p).sqrMagnitude;
-                                if (d2 < best) { best = d2; bestIdx = i; }
-                            }
+                            ScanCell(cx + dx, cz - r, p, ref st);
+                            ScanCell(cx + dx, cz + r, p, ref st);
+                        }
+                        for (int dz = -r + 1; dz <= r - 1; dz++)
+                        {
+                            ScanCell(cx - r, cz + dz, p, ref st);
+                            ScanCell(cx + r, cz + dz, p, ref st);
                         }
                     }
-                    if (bestIdx >= 0 && Mathf.Sqrt(best) <= radius * cell) break;
+                    if (st.found && Mathf.Sqrt(st.bestSq) <= r * cell) break;
                 }
-                dist = bestIdx >= 0 ? Mathf.Sqrt(best) : float.MaxValue;
-                return bestIdx;
+
+                if (!st.found) return false;
+                hit.p = p;
+                hit.q = st.bestQ;
+                hit.dist = Mathf.Sqrt(st.bestSq);
+                hit.triangle = st.bestTri;
+                hit.submesh = triSub[st.bestTri];
+                return true;
             }
 
-            public void CollectLateral(Vector3 center, Vector3 tangent, Vector3 right,
-                float radius, float halfLength, float yTolerance, List<float> uOut)
+            void ScanCell(int cx, int cz, Vector3 p, ref QueryState st)
             {
-                int minX = Mathf.FloorToInt((center.x - radius) / cell);
-                int maxX = Mathf.FloorToInt((center.x + radius) / cell);
-                int minZ = Mathf.FloorToInt((center.z - radius) / cell);
-                int maxZ = Mathf.FloorToInt((center.z + radius) / cell);
-                for (int cx = minX; cx <= maxX; cx++)
+                long key = ((long)cx << 32) | (uint)cz;
+                if (!grid.TryGetValue(key, out List<int> list)) return;
+                for (int k = 0; k < list.Count; k++)
+                    ConsiderTriangle(list[k], p, ref st);
+            }
+
+            void ConsiderTriangle(int ti, Vector3 p, ref QueryState st)
+            {
+                float dx = 0f, dz = 0f;
+                if (p.x < triMinX[ti]) dx = triMinX[ti] - p.x;
+                else if (p.x > triMaxX[ti]) dx = p.x - triMaxX[ti];
+                if (p.z < triMinZ[ti]) dz = triMinZ[ti] - p.z;
+                else if (p.z > triMaxZ[ti]) dz = p.z - triMaxZ[ti];
+                float bboxSq = dx * dx + dz * dz;
+                if (bboxSq >= st.bestSq) return;
+
+                int a = tri[ti * 3], b = tri[ti * 3 + 1], c = tri[ti * 3 + 2];
+                Vector3 q = ClosestPointOnTriangle(p, verts[a], verts[b], verts[c]);
+                float d2 = (q - p).sqrMagnitude;
+                if (d2 < st.bestSq)
                 {
-                    for (int cz = minZ; cz <= maxZ; cz++)
-                    {
-                        if (!cells.TryGetValue(new Vector2Int(cx, cz), out var l)) continue;
-                        foreach (int i in l)
-                        {
-                            Vector3 d = verts[i] - center;
-                            if (Mathf.Abs(d.y) > yTolerance) continue;
-                            if (Mathf.Abs(Vector3.Dot(d, tangent)) > halfLength) continue;
-                            uOut.Add(Vector3.Dot(d, right));
-                        }
-                    }
+                    st.bestSq = d2;
+                    st.bestTri = ti;
+                    st.bestQ = q;
+                    st.found = true;
                 }
             }
         }
 
-        // ------------------------------------------------------------------ environment sanity
-
-        static void SanityCheckEnvPrefab()
+        // Ericson, Real-Time Collision Detection: closest point on a triangle (no Collider.ClosestPoint).
+        static Vector3 ClosestPointOnTriangle(Vector3 p, Vector3 a, Vector3 b, Vector3 c)
         {
-            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(EnvCatsFbx);
-            if (prefab == null) { Warn("guia_cats.fbx prefab missing; env footprint sanity skipped."); return; }
-            GameObject go = null;
-            try
+            Vector3 ab = b - a;
+            Vector3 ac = c - a;
+            Vector3 ap = p - a;
+            float d1 = Vector3.Dot(ab, ap);
+            float d2 = Vector3.Dot(ac, ap);
+            if (d1 <= 0f && d2 <= 0f) return a;
+
+            Vector3 bp = p - b;
+            float d3 = Vector3.Dot(ab, bp);
+            float d4 = Vector3.Dot(ac, bp);
+            if (d3 >= 0f && d4 <= d3) return b;
+
+            float vc = d1 * d4 - d3 * d2;
+            if (vc <= 0f && d1 >= 0f && d3 <= 0f)
             {
-                go = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
-                Physics.SyncTransforms();
-                var renderers = go.GetComponentsInChildren<Renderer>(true);
-                if (renderers.Length == 0) { Warn("guia_cats prefab has no renderers."); return; }
-                Bounds b = new Bounds();
-                bool hasBounds = false;
-                for (int i = 0; i < renderers.Length; i++)
-                {
-                    var rb = renderers[i].bounds;
-                    if (rb.size.sqrMagnitude < 1e-6f) continue;
-                    if (!hasBounds) { b = rb; hasBounds = true; }
-                    else b.Encapsulate(rb);
-                }
-                if (!hasBounds) { Warn("guia_cats prefab renderers have empty bounds."); return; }
-                float footprint = Mathf.Max(b.size.x, b.size.z);
-                Log($"guia_cats scene-prefab bounds: size=({b.size.x:F0},{b.size.y:F0},{b.size.z:F0}) m " +
-                    $"footprint={footprint:F0} m, Y=[{b.min.y:F0},{b.max.y:F0}]");
-                if (footprint < 500f || footprint > 10000f)
-                    Warn($"guia_cats footprint {footprint:F0} m is outside the expected ~2 km scale.");
+                float den = d1 - d3;
+                if (Mathf.Abs(den) < 1e-12f) return a;
+                return a + ab * (d1 / den);
             }
-            catch (Exception e) { Warn("guia_cats sanity failed: " + e.Message); }
-            finally
+
+            Vector3 cp = p - c;
+            float d5 = Vector3.Dot(ab, cp);
+            float d6 = Vector3.Dot(ac, cp);
+            if (d6 >= 0f && d5 <= d6) return c;
+
+            float vb = d5 * d2 - d1 * d6;
+            if (vb <= 0f && d2 >= 0f && d6 <= 0f)
             {
-                if (go != null) UnityEngine.Object.DestroyImmediate(go);
+                float den = d2 - d6;
+                if (Mathf.Abs(den) < 1e-12f) return a;
+                return a + ac * (d2 / den);
+            }
+
+            float va = d3 * d6 - d5 * d4;
+            if (va <= 0f && (d4 - d3) >= 0f && (d5 - d6) >= 0f)
+            {
+                float den = (d4 - d3) + (d5 - d6);
+                if (Mathf.Abs(den) < 1e-12f) return b;
+                return b + (c - b) * ((d4 - d3) / den);
+            }
+
+            float denom = va + vb + vc;
+            if (!Finite(denom) || Mathf.Abs(denom) < 1e-12f)
+                return ClosestOnTriangleEdges(p, a, b, c);
+            float v = vb / denom;
+            float w = vc / denom;
+            return a + ab * v + ac * w;
+        }
+
+        static Vector3 ClosestOnTriangleEdges(Vector3 p, Vector3 a, Vector3 b, Vector3 c)
+        {
+            Vector3 best = a;
+            float bestSq = (a - p).sqrMagnitude;
+            ConsiderSegment(p, a, b, ref best, ref bestSq);
+            ConsiderSegment(p, b, c, ref best, ref bestSq);
+            ConsiderSegment(p, c, a, ref best, ref bestSq);
+            return best;
+        }
+
+        static void ConsiderSegment(Vector3 p, Vector3 a, Vector3 b, ref Vector3 best, ref float bestSq)
+        {
+            Vector3 ab = b - a;
+            float len2 = ab.sqrMagnitude;
+            float t = len2 > 1e-12f ? Vector3.Dot(p - a, ab) / len2 : 0f;
+            t = Mathf.Clamp01(t);
+            Vector3 q = a + ab * t;
+            float d2 = (q - p).sqrMagnitude;
+            if (d2 < bestSq)
+            {
+                bestSq = d2;
+                best = q;
             }
         }
 
         // ------------------------------------------------------------------ math / small helpers
-
-        sealed class KdTree2
-        {
-            sealed class Node
-            {
-                public Vector2 p;
-                public int index;
-                public int left = -1, right = -1;
-                public int axis;
-            }
-
-            readonly List<Node> nodes = new List<Node>();
-            readonly int root;
-
-            public KdTree2(Vector3[] pts)
-            {
-                var ids = new List<int>(pts.Length);
-                for (int i = 0; i < pts.Length; i++) ids.Add(i);
-                root = Build(ids, pts, 0);
-            }
-
-            int Build(List<int> ids, Vector3[] pts, int depth)
-            {
-                if (ids.Count == 0) return -1;
-                int axis = depth & 1;
-                ids.Sort((a, b) => axis == 0
-                    ? pts[a].x.CompareTo(pts[b].x)
-                    : pts[a].z.CompareTo(pts[b].z));
-                int mid = ids.Count / 2;
-                int ni = nodes.Count;
-                var node = new Node
-                {
-                    p = new Vector2(pts[ids[mid]].x, pts[ids[mid]].z),
-                    index = ids[mid],
-                    axis = axis
-                };
-                nodes.Add(node);
-                var left = ids.GetRange(0, mid);
-                var right = ids.GetRange(mid + 1, ids.Count - mid - 1);
-                node.left = Build(left, pts, depth + 1);
-                node.right = Build(right, pts, depth + 1);
-                return ni;
-            }
-
-            public int Nearest(Vector3 p, out float dist)
-            {
-                float best = float.MaxValue;
-                int bestIdx = -1;
-                NearestRec(new Vector2(p.x, p.z), root, ref best, ref bestIdx);
-                dist = bestIdx >= 0 ? Mathf.Sqrt(best) : float.MaxValue;
-                return bestIdx;
-            }
-
-            void NearestRec(Vector2 q, int ni, ref float best, ref int bestIdx)
-            {
-                if (ni < 0) return;
-                var n = nodes[ni];
-                float d = (n.p - q).sqrMagnitude;
-                if (d < best) { best = d; bestIdx = n.index; }
-                float diff = n.axis == 0 ? q.x - n.p.x : q.y - n.p.y;
-                int first = diff < 0 ? n.left : n.right;
-                int second = diff < 0 ? n.right : n.left;
-                NearestRec(q, first, ref best, ref bestIdx);
-                if (diff * diff < best) NearestRec(q, second, ref best, ref bestIdx);
-            }
-        }
-
-        static int[] SampleIds(int n, int stride)
-        {
-            var ids = new List<int>((n + stride - 1) / stride);
-            for (int i = 0; i < n; i += stride) ids.Add(i);
-            return ids.ToArray();
-        }
-
-        static Vector3 XZBoundsCenter(Vector3[] pts)
-        {
-            float minX = float.MaxValue, maxX = float.MinValue, minZ = float.MaxValue, maxZ = float.MinValue;
-            foreach (var p in pts)
-            {
-                minX = Mathf.Min(minX, p.x); maxX = Mathf.Max(maxX, p.x);
-                minZ = Mathf.Min(minZ, p.z); maxZ = Mathf.Max(maxZ, p.z);
-            }
-            return new Vector3((minX + maxX) * 0.5f, 0f, (minZ + maxZ) * 0.5f);
-        }
-
-        static float MedianY(Vector3[] pts)
-        {
-            var ys = new float[pts.Length];
-            for (int i = 0; i < pts.Length; i++) ys[i] = pts[i].y;
-            Array.Sort(ys);
-            return PercentileSorted(ys, 0.5f);
-        }
 
         static int NearestIndexXZ(Vector3[] pts, Vector3 target, out float distXZ)
         {
@@ -1593,12 +1231,6 @@ namespace GhostLap.EditorTools
             }
             distXZ = Mathf.Sqrt(bestSq);
             return best;
-        }
-
-        static float MedianInPlace(float[] a)
-        {
-            Array.Sort(a);
-            return PercentileSorted(a, 0.5f);
         }
 
         static float PercentileSorted(float[] sorted, float p)
@@ -1652,6 +1284,15 @@ namespace GhostLap.EditorTools
                 sb.Append(a[i]);
             }
             return sb.ToString();
+        }
+
+        static void LogMatrix(string label, Matrix4x4 m)
+        {
+            Log(label);
+            Log($"  [{m.m00,9:F4} {m.m01,9:F4} {m.m02,9:F4} {m.m03,9:F4}]");
+            Log($"  [{m.m10,9:F4} {m.m11,9:F4} {m.m12,9:F4} {m.m13,9:F4}]");
+            Log($"  [{m.m20,9:F4} {m.m21,9:F4} {m.m22,9:F4} {m.m23,9:F4}]");
+            Log($"  [{m.m30,9:F4} {m.m31,9:F4} {m.m32,9:F4} {m.m33,9:F4}]");
         }
 
         static string FullPath(string assetPath)

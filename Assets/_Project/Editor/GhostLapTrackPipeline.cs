@@ -551,7 +551,27 @@ namespace GhostLap.EditorTools
             if (track == null) { Debug.LogError("[GhostLap] run 01 first"); return; }
             // 1990 Macau F3: Häkkinen pole 2:20.88, fastest lap 2:20.81 → calibrate to 140.81 s
             var clip = TelemetryBuilder.Build(track, 140.81f);
-            AssetDatabase.CreateAsset(clip, TelemetryAsset);
+            // Update the existing asset in place: deleting/recreating it would null every scene
+            // reference (AppController.clip, both GhostCar.clip). The scene owns those refs.
+            var existingClip = AssetDatabase.LoadAssetAtPath<TelemetryClip>(TelemetryAsset);
+            if (existingClip != null)
+            {
+                existingClip.dt = clip.dt;
+                existingClip.lapTime = clip.lapTime;
+                existingClip.t = clip.t;
+                existingClip.s = clip.s;
+                existingClip.v = clip.v;
+                existingClip.ax = clip.ax;
+                existingClip.ay = clip.ay;
+                EditorUtility.SetDirty(existingClip);
+                AssetDatabase.SaveAssets();
+                UnityEngine.Object.DestroyImmediate(clip);
+                clip = existingClip;
+            }
+            else
+            {
+                AssetDatabase.CreateAsset(clip, TelemetryAsset);
+            }
             float vmax = 0f, vmin = float.MaxValue;
             foreach (float v in clip.v) { vmax = Mathf.Max(vmax, v); vmin = Mathf.Min(vmin, v); }
             Debug.Log($"[GhostLap] TelemetryClip saved: lap {clip.lapTime:F2}s  vMax {vmax * 3.6f:F0} km/h  vMin {vmin * 3.6f:F0} km/h");
@@ -1180,7 +1200,7 @@ namespace GhostLap.EditorTools
             if (track == null) { Debug.LogError("[GhostLap] run 01 first"); return; }
             if (track.points == null || track.points.Length < 2) { Debug.LogError("[GhostLap] centerline has < 2 points"); return; }
             EnsureDir(MeshDir);
-            SaveRibbon("NeonCenterline", track, RibbonSide.Center, 0.7f, 0.22f);
+            SaveRibbon("NeonCenterline", track, RibbonSide.Center, 0.7f, 0.08f);
             SaveRibbon("NeonEdgeLeft", track, RibbonSide.Left, 0.18f, 0.08f);
             SaveRibbon("NeonEdgeRight", track, RibbonSide.Right, 0.18f, 0.08f);
             SaveGate(track);
@@ -1229,12 +1249,30 @@ namespace GhostLap.EditorTools
                     tris[6 * i + 3] = b + 1; tris[6 * i + 4] = b + 2; tris[6 * i + 5] = b + 3;
                 }
             }
-            var mesh = new Mesh { indexFormat = IndexFormat.UInt32 };
-            mesh.SetVertices(new List<Vector3>(verts));
-            mesh.SetUVs(0, new List<Vector2>(uvs));
-            mesh.SetTriangles(new List<int>(tris), 0);
-            mesh.RecalculateBounds();
-            AssetDatabase.CreateAsset(mesh, $"{MeshDir}/{name}.asset");
+            var path = $"{MeshDir}/{name}.asset";
+            var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+            if (mesh != null)
+            {
+                // In-place update: the scene's MeshFilters already point at this object. Recreating
+                // the asset would null them (NeonCenterline/EdgeLeft/EdgeRight/StartGate).
+                mesh.Clear();
+                mesh.indexFormat = IndexFormat.UInt32;
+                mesh.SetVertices(new List<Vector3>(verts));
+                mesh.SetUVs(0, new List<Vector2>(uvs));
+                mesh.SetTriangles(new List<int>(tris), 0);
+                mesh.RecalculateBounds();
+                EditorUtility.SetDirty(mesh);
+                AssetDatabase.SaveAssets();
+            }
+            else
+            {
+                mesh = new Mesh { indexFormat = IndexFormat.UInt32 };
+                mesh.SetVertices(new List<Vector3>(verts));
+                mesh.SetUVs(0, new List<Vector2>(uvs));
+                mesh.SetTriangles(new List<int>(tris), 0);
+                mesh.RecalculateBounds();
+                AssetDatabase.CreateAsset(mesh, path);
+            }
         }
 
         static void SaveGate(TrackCenterline track)
@@ -1261,10 +1299,24 @@ namespace GhostLap.EditorTools
                 p - side * wl + Vector3.up * 0.24f, p + side * wr + Vector3.up * 0.24f,
                 p + t * 1.0f - side * wl + Vector3.up * 0.24f, p + t * 1.0f + side * wr + Vector3.up * 0.24f
             };
-            var mesh = new Mesh();
-            mesh.SetVertices(verts);
-            mesh.SetTriangles(new[] { 0, 2, 1, 1, 2, 3 }, 0);
-            AssetDatabase.CreateAsset(mesh, $"{MeshDir}/NeonStartGate.asset");
+            var gatePath = $"{MeshDir}/NeonStartGate.asset";
+            var gate = AssetDatabase.LoadAssetAtPath<Mesh>(gatePath);
+            if (gate != null)
+            {
+                gate.Clear();
+                gate.SetVertices(verts);
+                gate.SetTriangles(new[] { 0, 2, 1, 1, 2, 3 }, 0);
+                gate.RecalculateBounds();
+                EditorUtility.SetDirty(gate);
+                AssetDatabase.SaveAssets();
+            }
+            else
+            {
+                gate = new Mesh();
+                gate.SetVertices(verts);
+                gate.SetTriangles(new[] { 0, 2, 1, 1, 2, 3 }, 0);
+                AssetDatabase.CreateAsset(gate, gatePath);
+            }
         }
 
         // ---------- 06 Car mesh ----------

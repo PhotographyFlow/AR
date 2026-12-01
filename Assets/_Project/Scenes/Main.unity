@@ -1234,7 +1234,7 @@ MonoBehaviour:
     m_FontStyle: 0
     m_BestFit: 0
     m_MinSize: 10
-    m_MaxSize: 40
+    m_MaxSize: 110
     m_Alignment: 4
     m_AlignByGeometry: 0
     m_RichText: 1
@@ -1371,6 +1371,10 @@ MonoBehaviour:
   compassArrow: {fileID: 1949714526}
   arrivedBtn: {fileID: 291784158}
   guideBackBtn: {fileID: 1282077855}
+  hudDistance: 0.9
+  hudBuiltDistance: 2
+  hudBuiltScale: 0.000294
+  hudBuiltY: -0.26
 --- !u!21 &708653288
 Material:
   serializedVersion: 8
@@ -1489,6 +1493,7 @@ MonoBehaviour:
   overview: {fileID: 1869724943}
   theater: {fileID: 1869724942}
   guide: {fileID: 1869724941}
+  locomotion: {fileID: 0}
   track: {fileID: 11400000, guid: dceb12c009e791a40bf52cd0455a1a53, type: 2}
   clip: {fileID: 11400000, guid: e237eae3631f4da4e8e5dd1b130afe44, type: 2}
   strings: {fileID: 11400000, guid: d61dcbc7d9a31534885c074b9935cf21, type: 2}
@@ -1561,7 +1566,7 @@ MonoBehaviour:
     m_FontStyle: 0
     m_BestFit: 0
     m_MinSize: 10
-    m_MaxSize: 40
+    m_MaxSize: 44
     m_Alignment: 4
     m_AlignByGeometry: 0
     m_RichText: 1
@@ -1881,7 +1886,7 @@ MonoBehaviour:
     m_FontStyle: 0
     m_BestFit: 0
     m_MinSize: 10
-    m_MaxSize: 40
+    m_MaxSize: 130
     m_Alignment: 4
     m_AlignByGeometry: 0
     m_RichText: 1
@@ -1960,7 +1965,7 @@ MonoBehaviour:
     m_FontStyle: 0
     m_BestFit: 0
     m_MinSize: 10
-    m_MaxSize: 40
+    m_MaxSize: 50
     m_Alignment: 4
     m_AlignByGeometry: 0
     m_RichText: 1
@@ -2150,7 +2155,7 @@ MonoBehaviour:
     m_FontStyle: 0
     m_BestFit: 0
     m_MinSize: 10
-    m_MaxSize: 40
+    m_MaxSize: 48
     m_Alignment: 4
     m_AlignByGeometry: 0
     m_RichText: 1
@@ -2512,6 +2517,8 @@ MonoBehaviour:
   clip: {fileID: 11400000, guid: e237eae3631f4da4e8e5dd1b130afe44, type: 2}
   trackRoot: {fileID: 1936712240}
   rideHeight: 0.35
+  attitudeSmoothTime: 0.08
+  halfCarWidth: 1.1
   time: 0
   speed: 0
   ax: 0
@@ -2770,7 +2777,7 @@ MonoBehaviour:
     m_FontStyle: 0
     m_BestFit: 0
     m_MinSize: 10
-    m_MaxSize: 40
+    m_MaxSize: 62
     m_Alignment: 4
     m_AlignByGeometry: 0
     m_RichText: 1
@@ -3049,6 +3056,8 @@ MonoBehaviour:
   clip: {fileID: 11400000, guid: e237eae3631f4da4e8e5dd1b130afe44, type: 2}
   trackRoot: {fileID: 1936712240}
   rideHeight: 0.35
+  attitudeSmoothTime: 0.08
+  halfCarWidth: 1.1
   time: 0
   speed: 0
   ax: 0
@@ -3117,7 +3126,7 @@ MonoBehaviour:
     m_FontStyle: 0
     m_BestFit: 0
     m_MinSize: 10
-    m_MaxSize: 40
+    m_MaxSize: 56
     m_Alignment: 4
     m_AlignByGeometry: 0
     m_RichText: 1
@@ -3275,7 +3284,7 @@ MonoBehaviour:
     m_FontStyle: 0
     m_BestFit: 0
     m_MinSize: 10
-    m_MaxSize: 40
+    m_MaxSize: 46
     m_Alignment: 4
     m_AlignByGeometry: 0
     m_RichText: 1
@@ -4702,7 +4711,7 @@ MonoBehaviour:
     m_FontStyle: 0
     m_BestFit: 0
     m_MinSize: 10
-    m_MaxSize: 40
+    m_MaxSize: 72
     m_Alignment: 4
     m_AlignByGeometry: 0
     m_RichText: 1
@@ -4875,6 +4884,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 25d46a0982d097444830c536afcbadff, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  startYaw: 0
+  startPitch: 25
 --- !u!1 &1640099386
 GameObject:
   m_ObjectHideFlags: 0
@@ -5393,7 +5404,7 @@ MonoBehaviour:
     m_FontStyle: 0
     m_BestFit: 0
     m_MinSize: 10
-    m_MaxSize: 40
+    m_MaxSize: 56
     m_Alignment: 4
     m_AlignByGeometry: 0
     m_RichText: 1
@@ -5564,6 +5575,14 @@ MonoBehaviour:
   phaseCSeconds: 22
   phaseDSeconds: 22
   phaseESeconds: 22
+  theaterAnchorDistance: 10.5
+  theaterAnchorDrop: 3.2
+  zoomSeconds: 3.6
+  followCar: 1
+  followLateral: 2.5
+  postCrashDistance: 8
+  postCrashHeight: 2.5
+  followSmoothTime: 0.25
 --- !u!114 &1869724943
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -5576,11 +5595,31 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ac90e2cc9c4cf4446a615fd2e8d6a742, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  viewDistance: 1.8
+  eyeDrop: 0.9
+  yawOffsetDeg: 0
+  pitchDeg: 0
+  introStartScaleK: 0.5
+  introStartDistance: 2.1
+  introZoomDistance: 1.55
+  introHoldSeconds: 0.5
+  introZoomSeconds: 2
+  introTiltSeconds: 2.2
+  introTiltEndDeg: -38
+  introSettleSeconds: 3
+  minViewDistance: 0.8
+  maxViewDistance: 3.2
+  pullZoomRate: 2.2
+  confirmTogglesNear: 1
+  nearViewDistance: 0.95
+  brightenEnvironment: 1
+  environmentBoost: 1.35
   dioramaRoot: {fileID: 1936712240}
   ghost: {fileID: 957271714}
   trail: {fileID: 957271713}
   carMesh: {fileID: 10079511}
   beaconPrefab: {fileID: 1199529228}
+  beaconClusterDistance: 400
 --- !u!1 &1894352744
 GameObject:
   m_ObjectHideFlags: 0
@@ -5644,7 +5683,7 @@ MonoBehaviour:
     m_FontStyle: 0
     m_BestFit: 0
     m_MinSize: 10
-    m_MaxSize: 40
+    m_MaxSize: 44
     m_Alignment: 4
     m_AlignByGeometry: 0
     m_RichText: 1
@@ -5949,7 +5988,7 @@ MonoBehaviour:
     m_FontStyle: 0
     m_BestFit: 0
     m_MinSize: 10
-    m_MaxSize: 40
+    m_MaxSize: 52
     m_Alignment: 4
     m_AlignByGeometry: 0
     m_RichText: 1

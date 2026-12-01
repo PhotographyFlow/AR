@@ -1,8 +1,10 @@
 using System.Collections.Generic;
+using System.IO;
 using System.Text;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
 
 namespace GhostLap.EditorTools
 {
@@ -18,6 +20,10 @@ namespace GhostLap.EditorTools
     ///    suggested 12-index array. It never writes the asset.
     ///  - GhostLap/Tools/Corner Gizmos toggles a Scene-view overlay (s=0 arrow, 500 m ticks,
     ///    Chinese corner names + dots, faint centerline) for a fast top-down visual check.
+    ///  - GhostLap/Tools/Verify Neon Alignment compares the scene's NeonCenterline mesh with the
+    ///    Env_Direct road triangles (ALL sub-meshes, transformed into NeonCenterline local space),
+    ///    prints a 10-segment hit-rate / horizontal / |dy| table with hard PASS/FAIL gates and
+    ///    writes three Temp/verify_neon_*.png screenshots. It never touches the assets either.
     /// Nothing here writes to the assets it reads.
     /// </summary>
     [InitializeOnLoad]
@@ -1174,6 +1180,803 @@ namespace GhostLap.EditorTools
             if (r >= 0.85f) return "HIGH";
             if (r >= 0.60f) return "MED";
             return "LOW";
+        }
+
+        // ==================================================================== neon alignment verify
+        // Sprint 5 hotfix: the neon ribbon drifted off the road. This tool measures the drift
+        // instead of eyeballing it: NeonCenterline vertices vs. the Env_Direct road triangles.
+        // Everything is compared in NeonCenterline LOCAL space (worldToLocalMatrix * envLocalToWorld),
+        // so the ×100 Env_Direct node does not matter and the mesh does not need to be baked.
+        const string NeonVerifyMenu = "GhostLap/Tools/Verify Neon Alignment";
+        const string NeonSceneName = "NeonCenterline";
+        const string EnvSceneName = "Env_Direct";
+        const string DioramaSceneName = "Diorama";
+
+        const int VerifySegmentCount = 10;          // 0–10% … 90–100% by neon vertex index
+        const float VerifyGridCell = 12f;           // m, XZ acceleration cell (spec: 10–15 m)
+        const int VerifyGridMaxRing = 3;            // guaranteed search radius = ±3 cells
+        const int VerifyGridBigSpan = 1024;         // triangles covering more cells use the "big" list
+        const float VerifyHitRateMin = 0.90f;       // per segment, hard gate
+        const float VerifyMedianLimit = 0.20f;      // m, whole-lap horizontal AND vertical median
+        const float VerifyP95Limit = 0.50f;         // m, whole-lap 3D / horizontal / vertical p95
+        const float VerifyRayUp = 5f;               // m above the neon vertex
+        const float VerifyRayDown = 12f;            // m downward (the spec's y+5 → 12 m ray)
+        const int VerifyShotSize = 1024;            // square screenshot / render texture
+        const float VerifyCornerCameraHeight = 250f;
+        const float VerifyCornerOrthoSize = 150f;
+
+        [MenuItem(NeonVerifyMenu, false, 43)]
+        public static void VerifyNeonAlignment()
+        {
+            var sb = new StringBuilder(32768);
+            var fails = new List<string>();       // hard-gate failures → drive PASS/FAIL
+            var shotFails = new List<string>();   // screenshot failures → diagnostics only
+            var warns = new List<string>();
+
+            var neon = FindSceneTransform(NeonSceneName);
+            if (neon == null)
+            {
+                Debug.LogError($"[NeonVerify] '{NeonSceneName}' not found in the open scene — open Main.unity and rebuild the neon centerline first (nothing written).");
+                return;
+            }
+            var env = FindSceneTransform(EnvSceneName);
+            if (env == null)
+            {
+                Debug.LogError($"[NeonVerify] '{EnvSceneName}' not found in the open scene — cannot compare the neon line with the road mesh (nothing written).");
+                return;
+            }
+
+            var neonMf = FindVerificationMeshFilter(neon);
+            var envMf = FindVerificationMeshFilter(env);
+            if (neonMf == null || neonMf.sharedMesh == null)
+            {
+                Debug.LogError($"[NeonVerify] '{NeonSceneName}' (or a child) has no MeshFilter with a shared mesh — rebuild the neon centerline (nothing written).");
+                return;
+            }
+            if (envMf == null || envMf.sharedMesh == null)
+            {
+                Debug.LogError($"[NeonVerify] '{EnvSceneName}' (or a child) has no MeshFilter with a shared mesh — nothing written.");
+                return;
+            }
+
+            Mesh neonMesh = neonMf.sharedMesh;
+            Mesh envMesh = envMf.sharedMesh;
+            if (!neonMesh.isReadable)
+            {
+                Debug.LogError($"[NeonVerify] neon mesh '{neonMesh.name}' is not Read/Write enabled — the ribbon builder must set isReadable=true.");
+                return;
+            }
+            if (!envMesh.isReadable)
+            {
+                Debug.LogError($"[NeonVerify] env mesh '{envMesh.name}' is not Read/Write enabled — enable Read/Write on guia_cats.fbx in the model importer.");
+                return;
+            }
+
+            var track = AssetDatabase.LoadAssetAtPath<TrackCenterline>(CenterlinePath);
+            if (track == null)
+                warns.Add($"TrackCenterline not found ({CenterlinePath}) — s ranges / corner shots are skipped.");
+
+            // ---- transforms into NeonCenterline local space ----
+            Matrix4x4 envToNeon = neon.worldToLocalMatrix * envMf.transform.localToWorldMatrix;
+            Matrix4x4 neonToNeon = neon.worldToLocalMatrix * neonMf.transform.localToWorldMatrix;
+            Matrix4x4 neonToWorld = neonMf.transform.localToWorldMatrix;
+            Vector3 neonScale = neon.lossyScale;
+            bool uniformScale = Mathf.Abs(neonScale.x - neonScale.y) < 1e-3f
+                                && Mathf.Abs(neonScale.x - neonScale.z) < 1e-3f
+                                && Mathf.Abs(neonScale.x) > 1e-6f;
+            float unit = uniformScale ? Mathf.Abs(neonScale.x) : 1f;   // local units → metres
+            if (!uniformScale)
+                warns.Add($"NeonCenterline lossyScale={FmtScale(neonScale)} is not uniform — distances stay in local units (metres only if the scale is 1).");
+
+            var sw = new System.Diagnostics.Stopwatch();
+            sw.Start();
+
+            // ---- road triangles: ALL sub-meshes, no material-name filtering ----
+            var envVerts = envMesh.vertices;
+            var tris = new List<VerifyTri>(Mathf.Max(1024, envVerts.Length));
+            int skippedIdx = 0;
+            int skippedSliver = 0;
+            for (int sub = 0; sub < envMesh.subMeshCount; sub++)
+            {
+                var idx = envMesh.GetIndices(sub);
+                if (idx == null) continue;
+                for (int i = 0; i + 2 < idx.Length; i += 3)
+                {
+                    int i0 = idx[i], i1 = idx[i + 1], i2 = idx[i + 2];
+                    if (i0 < 0 || i1 < 0 || i2 < 0
+                        || i0 >= envVerts.Length || i1 >= envVerts.Length || i2 >= envVerts.Length)
+                    {
+                        skippedIdx++;
+                        continue;
+                    }
+                    Vector3 a = envToNeon.MultiplyPoint3x4(envVerts[i0]);
+                    Vector3 b = envToNeon.MultiplyPoint3x4(envVerts[i1]);
+                    Vector3 c = envToNeon.MultiplyPoint3x4(envVerts[i2]);
+                    if (IsDegenerateXz(a, b, c))
+                    {
+                        skippedSliver++;   // vertical wall / collinear: no XZ footprint, no road surface
+                        continue;
+                    }
+                    tris.Add(new VerifyTri(a, b, c));
+                }
+            }
+            if (tris.Count == 0)
+            {
+                Debug.LogError($"[NeonVerify] '{envMesh.name}' yielded 0 usable triangles (subMeshes={envMesh.subMeshCount}, skipped={skippedIdx}) — nothing written.");
+                return;
+            }
+            var grid = new VerifyTriGrid(tris, VerifyGridCell);
+            long buildMs = sw.ElapsedMilliseconds;
+
+            // ---- neon vertices, into the same local space ----
+            var neonVerts = neonMesh.vertices;
+            int nv = neonVerts.Length;
+            if (nv < 2)
+            {
+                Debug.LogError($"[NeonVerify] neon mesh '{neonMesh.name}' has {nv} vertices — rebuild the centerline first.");
+                return;
+            }
+            var neonLocal = new Vector3[nv];
+            var neonWorldBounds = new Bounds(neonToWorld.MultiplyPoint3x4(neonVerts[0]), Vector3.zero);
+            for (int i = 0; i < nv; i++)
+            {
+                neonLocal[i] = neonToNeon.MultiplyPoint3x4(neonVerts[i]);
+                neonWorldBounds.Encapsulate(neonToWorld.MultiplyPoint3x4(neonVerts[i]));
+            }
+
+            // Ribbon length ≈ one rail of the 2-vertex-per-section strip: a fast scale-bug detector.
+            float railLen = 0f;
+            for (int i = 2; i < nv; i += 2) railLen += Vector3.Distance(neonLocal[i], neonLocal[i - 2]);
+            railLen *= unit;
+
+            // ---- 10 segments by neon vertex index ----
+            var segs = new VerifySeg[VerifySegmentCount];
+            for (int i = 0; i < VerifySegmentCount; i++) segs[i] = new VerifySeg();
+            for (int i = 0; i < nv; i++)
+            {
+                int s = nv > 0 ? (int)((long)i * VerifySegmentCount / nv) : 0;
+                if (s < 0) s = 0;
+                if (s >= VerifySegmentCount) s = VerifySegmentCount - 1;
+                var seg = segs[s];
+                if (seg.count == 0) seg.firstIdx = i;
+                seg.lastIdx = i;
+                seg.count++;
+
+                Vector3 p = neonLocal[i];
+                float h2, d3sq, yDelta;
+                bool hit;
+                grid.Query(p, out h2, out d3sq, out yDelta, out hit);
+
+                if (float.IsInfinity(h2)) seg.uncovered++;
+                seg.h.Add((float.IsInfinity(h2) ? grid.CoverRadius : Mathf.Sqrt(h2)) * unit);
+                seg.d3.Add((float.IsInfinity(d3sq) ? grid.CoverRadius : Mathf.Sqrt(d3sq)) * unit);
+                if (hit)
+                {
+                    seg.hits++;
+                    seg.v.Add(yDelta * unit);
+                }
+            }
+            long scanMs = sw.ElapsedMilliseconds - buildMs;
+            sw.Stop();
+
+            float totalLength = track != null && track.totalLength > 0f ? track.totalLength : 0f;
+
+            // ---- header ----
+            sb.AppendLine("[NeonVerify] ===== 霓虹中心线 vs 路面 对齐校验（只读，不写资产） =====");
+            sb.AppendLine($"[NeonVerify] scene='{SceneManager.GetActiveScene().name}'  neon='{neon.name}' mesh='{neonMesh.name}' verts={nv} subMeshes={neonMesh.subMeshCount} scale={FmtScale(neon.lossyScale)}");
+            sb.AppendLine($"[NeonVerify] env='{env.name}' mesh='{envMesh.name}' verts={envVerts.Length} subMeshes={envMesh.subMeshCount} envScale={FmtScale(envMf.transform.lossyScale)} 三角面={tris.Count}（全部子网格，无材质名过滤；跳过坏索引={skippedIdx} 退化面={skippedSliver}）");
+            sb.AppendLine($"[NeonVerify] 坐标系=NeonCenterline 局部空间 (worldToLocal * envLocalToWorld)；1 局部单位={unit:F4} m；格网 cell={VerifyGridCell:F0} m ±{VerifyGridMaxRing} 格；垂直射线 y+{VerifyRayUp:F0} → −{VerifyRayDown - VerifyRayUp:F0} m");
+            sb.AppendLine($"[NeonVerify] 耗时: 三角面+格网 {buildMs} ms / {nv} 顶点扫描 {scanMs} ms  （Ericson point-triangle，无 Collider.ClosestPoint）");
+            sb.AppendLine($"[NeonVerify] 霓虹轨道长度≈{railLen:F1} m（2 顶点/段近似）  vs  TrackCenterline.totalLength={totalLength:F1} m" +
+                          (totalLength > 1f ? $"  ratio={railLen / totalLength:F4}" : "  ratio=--"));
+            if (totalLength > 1f && Mathf.Abs(railLen / totalLength - 1f) > 0.01f)
+                warns.Add($"neon ribbon length {railLen:F1} m != totalLength {totalLength:F1} m (ratio {railLen / totalLength:F4}) — check the importer scale (the 0.977 bug looked like this).");
+            if (track != null)
+            {
+                sb.AppendLine($"[NeonVerify] track: points={track.Count} step={track.Step:F3} m totalLength={totalLength:F1} m cornerIndices=[{(track.cornerIndices != null ? string.Join(",", track.cornerIndices) : "")}]");
+                if (track.Count == 700)
+                    warns.Add("TrackCenterline has 700 points — this is the LEGACY asset; rebuild the 4030-point centerline before trusting the s ranges.");
+            }
+
+            // ---- per-segment table ----
+            sb.AppendLine();
+            sb.AppendLine("[NeonVerify] 段 | 顶点区间 | s区间 | 垂直命中 | 水平XZ med/p95/max | |dy| med/p95/max | 3D med/p95 | 门禁");
+            bool allSegmentsHitOk = true;
+            float worstHitRate = float.MaxValue;
+            int worstSeg = 0;
+            for (int i = 0; i < VerifySegmentCount; i++)
+            {
+                var seg = segs[i];
+                float s0 = totalLength > 1f ? totalLength * i / VerifySegmentCount : 0f;
+                float s1 = totalLength > 1f ? totalLength * (i + 1) / VerifySegmentCount : 0f;
+                float rate = seg.count > 0 ? seg.hits / (float)seg.count : 0f;
+                if (rate < worstHitRate) { worstHitRate = rate; worstSeg = i; }
+                bool segOk = rate >= VerifyHitRateMin;
+                if (!segOk) { allSegmentsHitOk = false; fails.Add($"段 #{i:00} 垂直命中率 {rate * 100f:F1}% < {VerifyHitRateMin * 100f:F0}%"); }
+
+                float hMed, hP95, hMax, vMed, vP95, vMax, dMed, dP95, dMax;
+                Distribution(seg.h, out hMed, out hP95, out hMax);
+                Distribution(seg.v, out vMed, out vP95, out vMax);
+                Distribution(seg.d3, out dMed, out dP95, out dMax);
+
+                string sRange = totalLength > 1f ? $"{s0:F0}–{s1:F0}m" : "--";
+                sb.AppendLine($"[NeonVerify] #{i:00} | {seg.firstIdx}..{seg.lastIdx} ({seg.count}) | {sRange}" +
+                              $" | {seg.hits}/{seg.count} ({rate * 100f:F1}%) {(segOk ? "PASS" : "FAIL")}" +
+                              $" | 水平 {M3(hMed)}/{M3(hP95)}/{M3(hMax)}m" +
+                              $" | |dy| {M3(vMed)}/{M3(vP95)}/{M3(vMax)}m (n={seg.hits})" +
+                              $" | 3D {M3(dMed)}/{M3(dP95)}m" +
+                              $" | 未覆盖={seg.uncovered}");
+            }
+
+            // ---- whole lap ----
+            var allH = new List<float>(nv);
+            var allV = new List<float>(nv);
+            var allD3 = new List<float>(nv);
+            for (int i = 0; i < VerifySegmentCount; i++)
+            {
+                allH.AddRange(segs[i].h);
+                allV.AddRange(segs[i].v);
+                allD3.AddRange(segs[i].d3);
+            }
+            float medH, p95H, maxH, medV, p95V, maxV, medD, p95D, maxD;
+            Distribution(allH, out medH, out p95H, out maxH);
+            Distribution(allV, out medV, out p95V, out maxV);
+            Distribution(allD3, out medD, out p95D, out maxD);
+
+            int farCount = 0;
+            for (int i = 0; i < VerifySegmentCount; i++) farCount += segs[i].uncovered;
+
+            sb.AppendLine();
+            sb.AppendLine($"[NeonVerify] 全圈 n={nv} 顶点  垂直命中 {allV.Count}/{nv} ({(nv > 0 ? allV.Count * 100f / nv : 0f):F1}%)");
+            sb.AppendLine($"[NeonVerify] 全圈 水平 med={M3(medH)} p95={M3(p95H)} max={M3(maxH)} p99={M3(PercentileOf(allH, 0.99f))} m");
+            sb.AppendLine($"[NeonVerify] 全圈 |dy| med={M3(medV)} p95={M3(p95V)} max={M3(maxV)} m (n={allV.Count})");
+            sb.AppendLine($"[NeonVerify] 全圈 3D   med={M3(medD)} p95={M3(p95D)} max={M3(maxD)} m");
+            if (farCount > 0)
+                warns.Add($"{farCount} neon vertex/vertices have no road triangle within {grid.CoverRadius:F0} m (counted as {grid.CoverRadius:F0} m).");
+
+            // ---- hard gates ----
+            bool gateHit = allSegmentsHitOk;
+            bool gateHMed = !float.IsNaN(medH) && medH < VerifyMedianLimit;
+            bool gateVMed = !float.IsNaN(medV) && medV < VerifyMedianLimit;
+            float worstP95 = float.NaN;
+            string worstP95Name = "-";
+            ConsiderP95(p95D, "3D", ref worstP95, ref worstP95Name);
+            ConsiderP95(p95H, "水平", ref worstP95, ref worstP95Name);
+            ConsiderP95(p95V, "垂直", ref worstP95, ref worstP95Name);
+            bool gateP95 = !float.IsNaN(worstP95) && worstP95 < VerifyP95Limit;
+
+            // gateHit failures are already recorded per segment above.
+            if (!gateHMed) fails.Add($"全圈水平中位 {M3(medH)} m >= {VerifyMedianLimit:F2} m");
+            if (!gateVMed) fails.Add($"全圈垂直中位 {M3(medV)} m >= {VerifyMedianLimit:F2} m");
+            if (!gateP95) fails.Add($"全圈 p95 最差项({worstP95Name}) {M3(worstP95)} m >= {VerifyP95Limit:F2} m");
+
+            sb.AppendLine();
+            sb.AppendLine("[NeonVerify] ===== 硬门禁 =====");
+            sb.AppendLine($"[NeonVerify] [{(gateHit ? "PASS" : "FAIL")}] 10 段每段垂直命中率 >= {VerifyHitRateMin * 100f:F0}%: 最差 #{worstSeg:00} = {worstHitRate * 100f:F1}%");
+            sb.AppendLine($"[NeonVerify] [{(gateHMed ? "PASS" : "FAIL")}] 全圈水平中位 {M3(medH)} m (< {VerifyMedianLimit:F2} m)");
+            sb.AppendLine($"[NeonVerify] [{(gateVMed ? "PASS" : "FAIL")}] 全圈垂直中位 {M3(medV)} m (< {VerifyMedianLimit:F2} m)");
+            sb.AppendLine($"[NeonVerify] [{(gateP95 ? "PASS" : "FAIL")}] 全圈 p95: 3D={M3(p95D)} / 水平={M3(p95H)} / 垂直={M3(p95V)} m → 最差 {worstP95Name} {M3(worstP95)} (< {VerifyP95Limit:F2} m)");
+
+            bool pass = gateHit && gateHMed && gateVMed && gateP95;
+            sb.AppendLine(pass
+                ? "[NeonVerify] RESULT: PASS — 4/4 门禁通过，霓虹线与路面贴合。"
+                : $"[NeonVerify] RESULT: FAIL — {fails.Count} 项未通过:");
+            foreach (var f in fails) sb.AppendLine("  x " + f);
+
+            // ---- screenshots (Temp/ only) ----
+            sb.AppendLine();
+            sb.AppendLine("[NeonVerify] ===== 截图 (Temp/, 1024x1024, 正交) =====");
+
+            float minWorldY = neonWorldBounds.min.y;
+            float topY = neonWorldBounds.max.y + 200f;
+            var diorama = FindSceneTransform(DioramaSceneName);
+            if (diorama != null)
+            {
+                if (diorama.position != Vector3.zero || diorama.rotation != Quaternion.identity ||
+                    (diorama.lossyScale - Vector3.one).sqrMagnitude > 1e-6f)
+                    warns.Add($"Diorama transform is not identity (pos={Fmt(diorama.position)} scale={FmtScale(diorama.lossyScale)}) — corner shots use TrackCenterline points as WORLD positions.");
+                bool anyRenderer = false;
+                var db = new Bounds();
+                var renderers = diorama.GetComponentsInChildren<Renderer>(true);
+                foreach (var r in renderers)
+                {
+                    if (r == null) continue;
+                    if (!(r is MeshRenderer) && !(r is SkinnedMeshRenderer)) continue;
+                    var rb = r.bounds;
+                    if (float.IsNaN(rb.center.x) || rb.size.sqrMagnitude < 1e-6f) continue;
+                    if (!anyRenderer) { db = rb; anyRenderer = true; }
+                    else db.Encapsulate(rb);
+                }
+                if (anyRenderer)
+                {
+                    topY = Mathf.Max(topY, db.max.y + 150f);
+                    minWorldY = Mathf.Min(minWorldY, db.min.y);
+                    sb.AppendLine($"[NeonVerify] Diorama 包围盒 center={Fmt(db.center)} size={Fmt(db.size)}");
+                }
+            }
+            float topSize = Mathf.Max(Mathf.Max(neonWorldBounds.extents.x, neonWorldBounds.extents.z) * 1.10f, 5f);
+            float topFar = Mathf.Max(200f, topY - minWorldY + 500f);
+            var topPos = new Vector3(neonWorldBounds.center.x, topY, neonWorldBounds.center.z);
+            sb.AppendLine($"[NeonVerify] top: 赛道包围盒 center={Fmt(neonWorldBounds.center)} size={Fmt(neonWorldBounds.size)} → camY={topY:F1} orthoSize={topSize:F1} far={topFar:F0}");
+
+            string shotPath;
+            if (CaptureOrthoPng("verify_neon_top.png", topPos, topSize, topFar, out shotPath))
+                sb.AppendLine($"[NeonVerify] 截图 OK: {shotPath} ({FileSize(shotPath)})");
+            else
+            {
+                shotFails.Add("verify_neon_top.png");
+                sb.AppendLine("[NeonVerify] 截图失败: verify_neon_top.png（详见 Console 错误）");
+            }
+
+            var ci = track != null ? track.cornerIndices : null;
+            bool ciUsable = ci != null && ci.Length > MelcoCorner && track.Count > 0;
+            if (!ciUsable)
+            {
+                warns.Add("cornerIndices[2]/[8] unavailable — Lisboa/Melco screenshots skipped.");
+                sb.AppendLine("[NeonVerify] 截图跳过: cornerIndices 不足 9 项（需要 [2] 葡京 / [8] 美高）。");
+            }
+            else
+            {
+                CaptureCornerShot("verify_neon_lisboa.png", track, ci, LisboaCorner, "里斯本(Lisboa)", sb, shotFails);
+                CaptureCornerShot("verify_neon_melco.png", track, ci, MelcoCorner, "美高发夹(Melco)", sb, shotFails);
+            }
+
+            if (shotFails.Count > 0)
+            {
+                sb.AppendLine($"[NeonVerify] 截图失败 {shotFails.Count} 项: {string.Join(", ", shotFails)}（不影响对齐门禁判定）");
+            }
+
+            if (warns.Count > 0)
+            {
+                sb.AppendLine();
+                sb.AppendLine($"[NeonVerify] {warns.Count} 条提示:");
+                foreach (var w in warns) sb.AppendLine("  ! " + w);
+            }
+
+            Debug.Log(sb.ToString());
+            if (pass)
+                Debug.Log("[NeonVerify] RESULT: PASS — 10 段命中率/中位/p95 全部门禁通过（详见上表）。" +
+                          (shotFails.Count > 0 ? $" 注意: {shotFails.Count} 张截图失败。" : " 截图 3/3。"));
+            else
+                Debug.LogError($"[NeonVerify] RESULT: FAIL — {fails.Count} 项: {string.Join(" | ", fails)}");
+        }
+
+        static void ConsiderP95(float value, string name, ref float worst, ref string worstName)
+        {
+            if (float.IsNaN(value)) return;
+            if (float.IsNaN(worst) || value > worst) { worst = value; worstName = name; }
+        }
+
+        static void CaptureCornerShot(string fileName, TrackCenterline track, int[] ci, int corner,
+                                      string label, StringBuilder sb, List<string> fails)
+        {
+            int idx = ci[corner];
+            if (idx < 0 || idx >= track.Count)
+            {
+                fails.Add($"{label} 截图: cornerIndices[{corner}]={idx} 越界");
+                sb.AppendLine($"[NeonVerify] 截图失败: {label} cornerIndices[{corner}]={idx} 越界");
+                return;
+            }
+            Vector3 p = track.points[idx];
+            var camPos = new Vector3(p.x, p.y + VerifyCornerCameraHeight, p.z);
+            float far = VerifyCornerCameraHeight + 800f;
+            sb.AppendLine($"[NeonVerify] {label}: idx={idx} world={Fmt(p)} s={track.ArcAt(idx):F1}m → camY={p.y + VerifyCornerCameraHeight:F1} orthoSize={VerifyCornerOrthoSize:F0} far={far:F0}");
+            string shotPath;
+            if (CaptureOrthoPng(fileName, camPos, VerifyCornerOrthoSize, far, out shotPath))
+                sb.AppendLine($"[NeonVerify] 截图 OK: {shotPath} ({FileSize(shotPath)})");
+            else
+                fails.Add($"{label} 截图 {fileName} 失败");
+        }
+
+        /// <summary>Renders a square orthographic top-down shot into Temp/ (never Assets/).</summary>
+        static bool CaptureOrthoPng(string fileName, Vector3 camPos, float orthoSize, float farClip, out string path)
+        {
+            path = null;
+            RenderTexture rt = null;
+            GameObject camGo = null;
+            Texture2D tex = null;
+            var prevActive = RenderTexture.active;
+            try
+            {
+                string tempDir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Temp"));
+                Directory.CreateDirectory(tempDir);
+                path = Path.Combine(tempDir, fileName);
+
+                rt = new RenderTexture(VerifyShotSize, VerifyShotSize, 24, RenderTextureFormat.ARGB32);
+                rt.name = "~NeonVerifyRT";
+                rt.antiAliasing = 4;
+                rt.Create();
+
+                camGo = new GameObject("~NeonVerifyCam");
+                camGo.hideFlags = HideFlags.HideAndDontSave;
+                var cam = camGo.AddComponent<Camera>();
+                cam.enabled = false;
+                cam.orthographic = true;
+                cam.orthographicSize = Mathf.Max(1f, orthoSize);
+                cam.aspect = 1f;
+                cam.transform.position = camPos;
+                cam.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+                cam.nearClipPlane = 0.3f;
+                cam.farClipPlane = Mathf.Max(farClip, 100f);
+                cam.clearFlags = CameraClearFlags.SolidColor;
+                cam.backgroundColor = new Color(0.02f, 0.03f, 0.05f, 1f);
+                cam.cullingMask = ~0;
+                cam.allowHDR = false;
+                cam.allowMSAA = true;
+                cam.targetTexture = rt;
+                cam.Render();
+
+                tex = new Texture2D(VerifyShotSize, VerifyShotSize, TextureFormat.RGB24, false);
+                RenderTexture.active = rt;
+                tex.ReadPixels(new Rect(0, 0, VerifyShotSize, VerifyShotSize), 0, 0);
+                tex.Apply();
+                var png = tex.EncodeToPNG();
+                if (png == null || png.Length == 0) throw new IOException("EncodeToPNG returned no data");
+                File.WriteAllBytes(path, png);
+                if (png.Length < 2048)
+                    Debug.LogWarning($"[NeonVerify] {fileName} is only {png.Length} B — the render may be empty (camera framing?).");
+                return true;
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogError($"[NeonVerify] screenshot '{fileName}' failed: {e.Message}");
+                return false;
+            }
+            finally
+            {
+                RenderTexture.active = prevActive;
+                if (camGo != null)
+                {
+                    var cam = camGo.GetComponent<Camera>();
+                    if (cam != null) cam.targetTexture = null;
+                    UnityEngine.Object.DestroyImmediate(camGo);
+                }
+                if (tex != null) UnityEngine.Object.DestroyImmediate(tex);
+                if (rt != null) UnityEngine.Object.DestroyImmediate(rt);
+            }
+        }
+
+        static string FileSize(string path)
+        {
+            try
+            {
+                var fi = new FileInfo(path);
+                return fi.Exists ? $"{fi.Length} B" : "missing";
+            }
+            catch { return "?"; }
+        }
+
+        static string FmtScale(Vector3 s) => $"({s.x:F3}, {s.y:F3}, {s.z:F3})";
+
+        static string M3(float v) => float.IsNaN(v) ? "--" : v.ToString("F3");
+
+        static void Distribution(List<float> values, out float median, out float p95, out float max)
+        {
+            median = p95 = max = float.NaN;
+            if (values == null || values.Count == 0) return;
+            values.Sort();
+            int n = values.Count;
+            median = n % 2 == 1 ? values[n / 2] : 0.5f * (values[n / 2 - 1] + values[n / 2]);
+            p95 = values[Mathf.Clamp(Mathf.CeilToInt(0.95f * n) - 1, 0, n - 1)];
+            max = values[n - 1];
+        }
+
+        static float PercentileOf(List<float> values, float p)
+        {
+            if (values == null || values.Count == 0) return float.NaN;
+            var copy = new List<float>(values);
+            copy.Sort();
+            return copy[Mathf.Clamp(Mathf.CeilToInt(p * copy.Count) - 1, 0, copy.Count - 1)];
+        }
+
+        sealed class VerifySeg
+        {
+            public int firstIdx, lastIdx, count, hits, uncovered;
+            public readonly List<float> h = new List<float>();    // horizontal (XZ) distance to the nearest road triangle
+            public readonly List<float> v = new List<float>();    // |dy| of the vertical column hit
+            public readonly List<float> d3 = new List<float>();   // true 3D distance to the nearest road triangle
+        }
+
+        sealed class VerifyTri
+        {
+            public readonly Vector3 a, b, c;
+            public readonly float minX, maxX, minZ, maxZ;
+            public readonly float xzArea2;   // doubled area of the XZ projection
+
+            public VerifyTri(Vector3 p0, Vector3 p1, Vector3 p2)
+            {
+                a = p0; b = p1; c = p2;
+                minX = Mathf.Min(p0.x, Mathf.Min(p1.x, p2.x));
+                maxX = Mathf.Max(p0.x, Mathf.Max(p1.x, p2.x));
+                minZ = Mathf.Min(p0.z, Mathf.Min(p1.z, p2.z));
+                maxZ = Mathf.Max(p0.z, Mathf.Max(p1.z, p2.z));
+                xzArea2 = (p1.z - p2.z) * (p0.x - p2.x) + (p2.x - p1.x) * (p0.z - p2.z);
+            }
+        }
+
+        /// <summary>True when the XZ footprint is a sliver or a line (vertical wall, collinear
+        /// vertices): such a triangle has no usable "surface under the neon" answer and its
+        /// barycentric math is numerically unsafe. Relative to the longest edge² so it also
+        /// catches the float noise of ~1 km coordinates.</summary>
+        static bool IsDegenerateXz(Vector3 p0, Vector3 p1, Vector3 p2)
+        {
+            float ax = p1.x - p0.x, az = p1.z - p0.z;
+            float bx = p2.x - p0.x, bz = p2.z - p0.z;
+            float area2 = ax * bz - az * bx;
+            float e2 = Mathf.Max(ax * ax + az * az, bx * bx + bz * bz);
+            float cx = p2.x - p1.x, cz = p2.z - p1.z;
+            e2 = Mathf.Max(e2, cx * cx + cz * cz);
+            return Mathf.Abs(area2) < 1e-2f * Mathf.Max(e2, 1e-6f);
+        }
+
+        /// <summary>Uniform XZ bucket grid over the road triangles. Queries walk Chebyshev rings
+        /// outward and stop once the best hit is inside the guaranteed radius (all remaining
+        /// triangles are at least ring*cell away), so the result matches a brute-force scan.</summary>
+        sealed class VerifyTriGrid
+        {
+            public readonly List<VerifyTri> tris;
+            public readonly float cell;
+            readonly float minX, minZ;
+            readonly int nx, nz;
+            readonly List<int>[] cells;
+            readonly List<int> big = new List<int>();
+
+            public float CoverRadius => (VerifyGridMaxRing + 1) * cell;
+
+            public VerifyTriGrid(List<VerifyTri> triangles, float cellSize)
+            {
+                tris = triangles;
+                float c = Mathf.Max(1f, cellSize);
+
+                float maxX = float.NegativeInfinity, maxZ = float.NegativeInfinity;
+                minX = float.PositiveInfinity;
+                minZ = float.PositiveInfinity;
+                for (int i = 0; i < tris.Count; i++)
+                {
+                    var t = tris[i];
+                    if (t.minX < minX) minX = t.minX;
+                    if (t.maxX > maxX) maxX = t.maxX;
+                    if (t.minZ < minZ) minZ = t.minZ;
+                    if (t.maxZ > maxZ) maxZ = t.maxZ;
+                }
+                if (float.IsInfinity(minX) || float.IsInfinity(maxX) ||
+                    float.IsInfinity(minZ) || float.IsInfinity(maxZ) ||
+                    float.IsNaN(minX) || float.IsNaN(maxX) || float.IsNaN(minZ) || float.IsNaN(maxZ))
+                {
+                    minX = minZ = 0f;
+                    nx = nz = 1;
+                    cell = c;
+                    cells = new List<int>[1];
+                    return;
+                }
+
+                // Never allocate an absurd bucket array (a stray far-away vertex must not OOM us).
+                while (true)
+                {
+                    long gx = (long)Mathf.CeilToInt((maxX - minX) / c) + 1;
+                    long gz = (long)Mathf.CeilToInt((maxZ - minZ) / c) + 1;
+                    if (gx * gz <= 1000000L) break;
+                    c *= 1.5f;
+                }
+                cell = c;
+
+                nx = Mathf.Clamp(Mathf.CeilToInt((maxX - minX) / cell) + 1, 1, 8192);
+                nz = Mathf.Clamp(Mathf.CeilToInt((maxZ - minZ) / cell) + 1, 1, 8192);
+                cells = new List<int>[nx * nz];
+
+                for (int i = 0; i < tris.Count; i++)
+                {
+                    var t = tris[i];
+                    int x0 = CellX(t.minX), x1 = CellX(t.maxX);
+                    int z0 = CellZ(t.minZ), z1 = CellZ(t.maxZ);
+                    long span = (long)(x1 - x0 + 1) * (z1 - z0 + 1);
+                    if (span > VerifyGridBigSpan)
+                    {
+                        big.Add(i);
+                        continue;
+                    }
+                    for (int gz = z0; gz <= z1; gz++)
+                    {
+                        for (int gx = x0; gx <= x1; gx++)
+                        {
+                            int key = gz * nx + gx;
+                            var bucket = cells[key];
+                            if (bucket == null) { bucket = new List<int>(8); cells[key] = bucket; }
+                            bucket.Add(i);
+                        }
+                    }
+                }
+            }
+
+            int CellX(float x) => Mathf.Clamp((int)Mathf.Floor((x - minX) / cell), 0, nx - 1);
+            int CellZ(float z) => Mathf.Clamp((int)Mathf.Floor((z - minZ) / cell), 0, nz - 1);
+
+            /// <summary>Nearest-triangle query in one pass:
+            /// h2 = squared XZ distance, d3sq = squared 3D distance, yDelta = |dy| of the surface
+            /// hit by the vertical column (p.y+5 → p.y−7), hit = that column found a surface.</summary>
+            public void Query(Vector3 p, out float h2, out float d3sq, out float yDelta, out bool hit)
+            {
+                h2 = float.PositiveInfinity;
+                d3sq = float.PositiveInfinity;
+                yDelta = float.PositiveInfinity;
+                hit = false;
+
+                int cx = CellX(p.x);
+                int cz = CellZ(p.z);
+                for (int ring = 0; ring <= VerifyGridMaxRing; ring++)
+                {
+                    int gx0 = Mathf.Max(0, cx - ring), gx1 = Mathf.Min(nx - 1, cx + ring);
+                    int gz0 = Mathf.Max(0, cz - ring), gz1 = Mathf.Min(nz - 1, cz + ring);
+                    for (int gz = gz0; gz <= gz1; gz++)
+                    {
+                        for (int gx = gx0; gx <= gx1; gx++)
+                        {
+                            if (ring > 0 && Mathf.Abs(gx - cx) != ring && Mathf.Abs(gz - cz) != ring) continue;
+                            var bucket = cells[gz * nx + gx];
+                            if (bucket == null) continue;
+                            for (int k = 0; k < bucket.Count; k++)
+                                Eval(bucket[k], p, ref h2, ref d3sq, ref yDelta, ref hit);
+                        }
+                    }
+                    if (ring == 0 && big.Count > 0)
+                    {
+                        for (int k = 0; k < big.Count; k++)
+                            Eval(big[k], p, ref h2, ref d3sq, ref yDelta, ref hit);
+                    }
+                    // Everything outside the searched block is at least ring*cell away.
+                    if (ring > 0)
+                    {
+                        float reach = ring * cell;
+                        if (h2 < reach * reach) break;
+                    }
+                }
+            }
+
+            void Eval(int ti, Vector3 p, ref float h2, ref float d3sq, ref float yDelta, ref bool hit)
+            {
+                var t = tris[ti];
+                float u, v, w;
+                if (!BarycentricXZ(t, p.x, p.z, out u, out v, out w)) return;   // sliver footprint: no surface
+
+                float minBary = Mathf.Min(u, Mathf.Min(v, w));
+                if (minBary >= -1e-5f)
+                {
+                    float surfY = u * t.a.y + v * t.b.y + w * t.c.y;
+                    // Vertical ray from p.y+5 downwards 12 m → the [p.y-7, p.y+5] window.
+                    float rayLow = p.y + VerifyRayUp - VerifyRayDown;
+                    float rayHigh = p.y + VerifyRayUp;
+                    if (surfY >= rayLow && surfY <= rayHigh)
+                    {
+                        float dy = Mathf.Abs(p.y - surfY);
+                        if (dy < yDelta) { yDelta = dy; hit = true; }
+                    }
+                }
+                float d2 = minBary >= 0f ? 0f : XzDistanceSq(t, p);
+
+                if (d2 < h2) h2 = d2;
+                if (d2 < d3sq)
+                {
+                    Vector3 q = ClosestPointOnTriangle(p, t.a, t.b, t.c);
+                    float ex = q.x - p.x, ey = q.y - p.y, ez = q.z - p.z;
+                    float d3 = ex * ex + ey * ey + ez * ez;
+                    if (d3 < d3sq) d3sq = d3;
+                }
+            }
+
+            static float XzDistanceSq(VerifyTri t, Vector3 p)
+            {
+                Vector3 q = ClosestPointOnTriangle(
+                    new Vector3(p.x, 0f, p.z),
+                    new Vector3(t.a.x, 0f, t.a.z),
+                    new Vector3(t.b.x, 0f, t.b.z),
+                    new Vector3(t.c.x, 0f, t.c.z));
+                float dx = q.x - p.x, dz = q.z - p.z;
+                return dx * dx + dz * dz;
+            }
+        }
+
+        /// <summary>Barycentric coordinates of (x,z) in the XZ projection of the triangle.
+        /// Returns false for a degenerate (sliver) footprint — the caller must not use its y.</summary>
+        static bool BarycentricXZ(VerifyTri t, float x, float z, out float u, out float v, out float w)
+        {
+            float d = t.xzArea2;
+            if (Mathf.Abs(d) < 1e-9f)
+            {
+                u = v = w = 0f;
+                return false;
+            }
+            float cx = t.c.x, cz = t.c.z;
+            u = ((t.b.z - cz) * (x - cx) + (cx - t.b.x) * (z - cz)) / d;
+            v = ((cz - t.a.z) * (x - cx) + (t.a.x - cx) * (z - cz)) / d;
+            w = 1f - u - v;
+            return true;
+        }
+
+        /// <summary>Ericson, Real-Time Collision Detection §5.1.5 — closest point on a triangle.</summary>
+        static Vector3 ClosestPointOnTriangle(Vector3 p, Vector3 a, Vector3 b, Vector3 c)
+        {
+            Vector3 ab = b - a, ac = c - a, ap = p - a;
+            float d1 = Vector3.Dot(ab, ap), d2 = Vector3.Dot(ac, ap);
+            if (d1 <= 0f && d2 <= 0f) return a;                                  // vertex region A
+
+            Vector3 bp = p - b;
+            float d3 = Vector3.Dot(ab, bp), d4 = Vector3.Dot(ac, bp);
+            if (d3 >= 0f && d4 <= d3) return b;                                  // vertex region B
+
+            float vc = d1 * d4 - d3 * d2;
+            if (vc <= 0f && d1 >= 0f && d3 <= 0f)                                // edge region AB
+            {
+                float v = d1 / (d1 - d3);
+                return a + v * ab;
+            }
+
+            Vector3 cp = p - c;
+            float d5 = Vector3.Dot(ab, cp), d6 = Vector3.Dot(ac, cp);
+            if (d6 >= 0f && d5 <= d6) return c;                                  // vertex region C
+
+            float vb = d5 * d2 - d1 * d6;
+            if (vb <= 0f && d2 >= 0f && d6 <= 0f)                                // edge region AC
+            {
+                float w = d2 / (d2 - d6);
+                return a + w * ac;
+            }
+
+            float va = d3 * d6 - d5 * d4;
+            if (va <= 0f && (d4 - d3) >= 0f && (d5 - d6) >= 0f)                  // edge region BC
+            {
+                float w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
+                return b + w * (c - b);
+            }
+
+            float denom = 1f / (va + vb + vc);
+            float vv = vb * denom, ww = vc * denom;
+            return a + ab * vv + ac * ww;                                        // face region
+        }
+
+        static Transform FindSceneTransform(string objectName)
+        {
+            var go = GameObject.Find(objectName);
+            if (go != null) return go.transform;
+            var scene = SceneManager.GetActiveScene();
+            if (!scene.IsValid() || !scene.isLoaded) return null;
+            foreach (var root in scene.GetRootGameObjects())
+            {
+                var t = FindInChildren(root.transform, objectName);
+                if (t != null) return t;
+            }
+            return null;
+        }
+
+        static Transform FindInChildren(Transform t, string objectName)
+        {
+            if (t.name == objectName) return t;
+            for (int i = 0; i < t.childCount; i++)
+            {
+                var r = FindInChildren(t.GetChild(i), objectName);
+                if (r != null) return r;
+            }
+            return null;
+        }
+
+        /// <summary>MeshFilter on the object itself, else the biggest mesh under it (Env_Direct's
+        /// single MeshFilter can live on a prefab child).</summary>
+        static MeshFilter FindVerificationMeshFilter(Transform root)
+        {
+            var own = root.GetComponent<MeshFilter>();
+            if (own != null && own.sharedMesh != null) return own;
+            var all = root.GetComponentsInChildren<MeshFilter>(true);
+            MeshFilter best = null;
+            int bestVerts = -1;
+            foreach (var mf in all)
+            {
+                if (mf == null || mf.sharedMesh == null) continue;
+                if (mf.sharedMesh.vertexCount > bestVerts)
+                {
+                    bestVerts = mf.sharedMesh.vertexCount;
+                    best = mf;
+                }
+            }
+            return best;
         }
 
         // ==================================================================== scene gizmos
