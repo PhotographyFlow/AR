@@ -22,6 +22,8 @@ namespace GhostLap
 
         [Header("Theater")]
         public Text beatTitle, factChips, timelineLabel;
+        // Display-only progress bar (scale-x on an Image, not a Slider). Seeking is owned by
+        // TheaterMode's touchpad scrub in the free phase — do not add a draggable Slider here.
         public RectTransform timelineFill;
         public ButtonTarget replayBtn, slowmoBtn, theaterBackBtn;
         public Text aftermathTextZh, aftermathTextEn, aftermathTitle;
@@ -138,8 +140,9 @@ namespace GhostLap
         }
 
         /// <summary>Dim one-line control reminder in the bottom-left corner. It sits below the
-        /// bottom-left speed cluster (y≥130) and left of the bottom-center buttons/timeline, so
-        /// it never covers subtitles (y 470-630), the timeline or the interaction buttons.</summary>
+        /// bottom-left speed cluster (its lowest row, latG, ends at y≈70) and left of the
+        /// bottom-center buttons/timeline, so it never covers subtitles (y 470-630), the
+        /// timeline or the interaction buttons.</summary>
         void EnsureControlHint()
         {
             if (_controlHint != null) return;
@@ -163,7 +166,14 @@ namespace GhostLap
             t.supportRichText = false;
             t.horizontalOverflow = HorizontalWrapMode.Overflow;   // always one line
             t.verticalOverflow = VerticalWrapMode.Overflow;
-            t.text = "方向键移动 · 确认键交互 · Y/R 复位";
+            // Platform-accurate one-liner (sprint-6 input map). Editor preview: WASD/↑↓ walk,
+            // ←→ or J/L turn in place. Device: left stick walks, right stick turns, A/X confirm.
+            // Both variants fit the 880-unit strip: bottom-left, below the speed cluster's
+            // latG row (y≥70), left of the bottom-center lap time / timeline / buttons, and
+            // far below the subtitle band (y 470-630).
+            t.text = Application.isEditor
+                ? "WASD/↑↓ 移动 · ←→/J L 转向 · 确认交互 · Y/R 复位"
+                : "摇杆移动 · 滑动转向 · 确认交互 · Y/R 复位";
             if (_overlayMat != null) t.material = _overlayMat;
             AddTextLegibility(t);
             _controlHint = t;

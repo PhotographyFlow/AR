@@ -25,6 +25,10 @@ namespace GhostLap
         const float FollowAccelerationPerSpeed = 3f;   // 1/s — lets a fast (1:1 theater) target be tracked
         const float MinForwardLengthSqr = 1e-8f;    // (1e-4)^2, per the degenerate-look contract
         const float EditorSprintMultiplier = 1.8f;
+        const float DefaultTurnSpeedDegPerSec = 65f;
+        const float TurnSmoothTime = 0.12f;
+        const float TurnSpeedEpsilon = 1e-3f;       // deg/s, below this the yaw step is skipped
+        const float MinYawStepDeg = 1e-4f;          // smaller deltas are float noise, ignored
 
         IUXInput _input;
         Transform _headCamera;
@@ -37,6 +41,16 @@ namespace GhostLap
         float _verticalSpeed = 0.5f;
         float _maxRadius = 2.5f;
         bool _allowVertical = true;
+
+        // ---- In-place yaw ----
+        // Only ever a rotation around world up, pivoting on the eyes; the rig is never pitched
+        // or rolled here (head tracking owns that), so VR sickness can't come from locomotion.
+        float _turnSpeedDegPerSec = DefaultTurnSpeedDegPerSec;
+        bool _allowTurn = true;
+        float _turnVelocity;            // smoothed yaw speed, deg/s
+        float _turnVelocityDerivative;  // SmoothDamp state for _turnVelocity
+        Quaternion _initialRootRotation = Quaternion.identity;
+        bool _hasInitialRootRotation;
 
         // Player-driven offset. In free mode it is relative to _baseWorldPosition; while
         // following it is an additional relative offset on top of the follow target.
@@ -76,9 +90,15 @@ namespace GhostLap
             }
 
             // Already wrapped this rig: keep the existing root (and an active follow) alive,
-            // just refresh the references.
+            // just refresh the references. The yaw already applied (and the rotation recorded
+            // as "initial") must survive a repeated Init.
             if (_locomotionRoot != null && _rigRoot == rigRoot)
             {
+                if (!_hasInitialRootRotation)
+                {
+                    _initialRootRotation = _locomotionRoot.rotation;
+                    _hasInitialRootRotation = true;
+                }
                 _ready = true;
                 ApplyOffset();
                 return;
@@ -127,6 +147,13 @@ namespace GhostLap
             _manualOffset = Vector3.zero;
             _velocity = Vector3.zero;
             _velocityDerivative = Vector3.zero;
+
+            // A fresh rig starts at its own heading: that pose is what ResetOffset returns to.
+            _initialRootRotation = _locomotionRoot.rotation;
+            _hasInitialRootRotation = true;
+            _turnVelocity = 0f;
+            _turnVelocityDerivative = 0f;
+
             _ready = true;
             ApplyOffset();
 
@@ -154,14 +181,99 @@ namespace GhostLap
             ApplyOffset();
         }
 
-        /// <summary>Instantly return to the base viewpoint (used by Recenter). A follow target is
-        /// NOT cancelled: only the additive manual offset is cleared, the focus keep re-centring.</summary>
+        /// <summary>Per-mode turn envelope. allowYaw = false treats TurnAxis as 0 and lets the
+        /// current yaw rate decay to rest, but KEEPS the heading (no snap back). AddYawDegrees
+        /// remains usable while disabled, so an explicit zoom/rubber-band lock still works.</summary>
+        public void SetTurnProfile(float yawSpeedDegPerSec, bool allowYaw = true)
+        {
+            if (float.IsNaN(yawSpeedDegPerSec) || float.IsInfinity(yawSpeedDegPerSec))
+                yawSpeedDegPerSec = 0f;
+
+            _turnSpeedDegPerSec = Mathf.Max(0f, yawSpeedDegPerSec);
+            _allowTurn = allowYaw;
+            // _turnVelocity is deliberately untouched: it eases to 0 in LateUpdate instead of
+            // stopping dead, and the accumulated root rotation is never rewound here.
+        }
+
+        /// <summary>
+        /// Instantly yaw the rig by deltaDeg (positive = clockwise seen from above / turn right)
+        /// around world up, pivoting on the current eye position. Rotation only: pitch and roll of
+        /// the rig are never touched, and the head's world position is preserved exactly.
+        /// Works even when SetTurnProfile(..., false) disabled input turning; NaN/Inf is ignored.
+        /// </summary>
+        public void AddYawDegrees(float deltaDeg)
+        {
+            if (float.IsNaN(deltaDeg) || float.IsInfinity(deltaDeg)) return;
+            if (!_ready || _locomotionRoot == null || _headCamera == null) return;
+            if (Mathf.Abs(deltaDeg) < MinYawStepDeg) return;
+
+            RotateYawAroundHead(deltaDeg);
+            ApplyOffset();   // no-op while following; keeps the free pose consistent right away
+        }
+
+        /// <summary>
+        /// Turn the rig so the head looks straight at worldPoint, horizontally (yaw only).
+        /// The target is projected onto the head's horizontal plane; a point directly above/below
+        /// or a degenerate head forward is ignored.
+        /// </summary>
+        public void AlignFacingWorldPoint(Vector3 worldPoint)
+        {
+            if (!_ready || _locomotionRoot == null || _headCamera == null) return;
+            if (!IsFinite(worldPoint)) return;
+
+            Vector3 toTarget = worldPoint - _headCamera.position;
+            toTarget.y = 0f;
+
+            Vector3 forward = _headCamera.forward;
+            forward.y = 0f;
+
+            if (toTarget.sqrMagnitude < MinForwardLengthSqr) return;
+            if (forward.sqrMagnitude < MinForwardLengthSqr) return;
+
+            float angle = Vector3.SignedAngle(forward, toTarget, Vector3.up);
+            if (float.IsNaN(angle) || float.IsInfinity(angle)) return;
+            AddYawDegrees(angle);
+        }
+
+        /// <summary>Instantly return to the base viewpoint (used by Recenter), cancelling both the
+        /// walked offset and the accumulated yaw. A follow target is NOT cancelled: only the
+        /// additive manual offset is cleared, the focus keeps re-centring. The yaw is rewound
+        /// around the eyes, so the head's world position never jumps.</summary>
         public void ResetOffset()
         {
             _manualOffset = Vector3.zero;
             _velocity = Vector3.zero;
             _velocityDerivative = Vector3.zero;
+            _turnVelocity = 0f;
+            _turnVelocityDerivative = 0f;
+
+            // Drop the walked offset BEFORE rewinding yaw, so the offset is really cancelled
+            // instead of being baked into the new base by the rotation. (Follow mode: no-op.)
             ApplyOffset();
+
+            // Rotate the root back to the pose recorded in Init. The delta is the yaw of the
+            // quaternion difference (initial * inverse(current)), so pitch/roll are preserved.
+            if (_ready && _hasInitialRootRotation && _locomotionRoot != null && _headCamera != null)
+            {
+                float yawBack = YawOfQuaternionRelativeToInitial();
+                if (Mathf.Abs(yawBack) >= MinYawStepDeg) RotateYawAroundHead(yawBack);
+            }
+
+            if (!IsFollowing && _locomotionRoot != null)
+                _baseWorldPosition = _locomotionRoot.position;   // rebase after the rewind
+
+            ApplyOffset();
+        }
+
+        /// <summary>Signed yaw (deg, around world up) that takes the root from its current
+        /// rotation back to _initialRootRotation. Non-yaw content of the delta is discarded.</summary>
+        float YawOfQuaternionRelativeToInitial()
+        {
+            Quaternion delta = _initialRootRotation * Quaternion.Inverse(_locomotionRoot.rotation);
+            Vector3 f = delta * Vector3.forward;
+            f.y = 0f;
+            if (f.sqrMagnitude < MinForwardLengthSqr) return 0f;
+            return Vector3.SignedAngle(Vector3.forward, f, Vector3.up);
         }
 
         /// <summary>
@@ -248,6 +360,12 @@ namespace GhostLap
             SuppressLegacyPreviewController();
 #endif
 
+            float dt = Time.deltaTime;
+
+            // Turn first: the head pose is current (LateUpdate runs after tracking) and the walk
+            // basis below must be the post-turn one. Pure yaw about the eyes, never pitch/roll.
+            if (dt > 0f) ApplyTurn(dt);
+
             Vector3 forward = _headCamera.forward;
             forward.y = 0f;
             if (forward.sqrMagnitude < MinForwardLengthSqr)
@@ -281,7 +399,6 @@ namespace GhostLap
 
             _velocity = Vector3.SmoothDamp(_velocity, desired, ref _velocityDerivative, SmoothTime);
 
-            float dt = Time.deltaTime;
             if (dt <= 0f) return;
 
             _manualOffset += _velocity * dt;
@@ -289,6 +406,59 @@ namespace GhostLap
 
             if (IsFollowing) UpdateFollow(dt);
             else ApplyOffset();
+        }
+
+        /// <summary>
+        /// Reads TurnAxis, damps it into a yaw rate and applies the frame's yaw step. With
+        /// allowYaw = false the input reads as 0 and the residual rate decays to rest; the
+        /// current heading is kept (never snapped back). AddYawDegrees bypasses this entirely.
+        /// </summary>
+        void ApplyTurn(float dt)
+        {
+            float axis = 0f;
+            if (_allowTurn && _input != null)
+            {
+                axis = _input.TurnAxis;
+                if (float.IsNaN(axis) || float.IsInfinity(axis)) axis = 0f;
+                axis = Mathf.Clamp(axis, -1f, 1f);
+            }
+
+            float targetSpeed = axis * _turnSpeedDegPerSec;
+            _turnVelocity = Mathf.SmoothDamp(_turnVelocity, targetSpeed, ref _turnVelocityDerivative,
+                                             TurnSmoothTime, Mathf.Infinity, dt);
+
+            if (Mathf.Abs(_turnVelocity) < TurnSpeedEpsilon) return;
+            AddYawDegrees(_turnVelocity * dt);
+        }
+
+        /// <summary>
+        /// The one place the rig is rotated. Yaw around world up only, pivoting on the eyes:
+        /// the head's world position is unchanged, the whole subtree (and therefore the view)
+        /// turns in place. Rotating the root is enough because the rig's local pose belongs to
+        /// head tracking; nothing here writes the head's local transform.
+        /// </summary>
+        void RotateYawAroundHead(float deltaDeg)
+        {
+            if (_locomotionRoot == null || _headCamera == null) return;
+            if (float.IsNaN(deltaDeg) || float.IsInfinity(deltaDeg)) return;
+
+            Quaternion q = Quaternion.Euler(0f, deltaDeg, 0f);
+            Vector3 pivot = _headCamera.position;
+            Vector3 rp = _locomotionRoot.position;
+            _locomotionRoot.position = pivot + q * (rp - pivot);
+            _locomotionRoot.rotation = q * _locomotionRoot.rotation;
+
+            // Following: UpdateFollow owns root.position (translation only) and recomputes its
+            // target from the live head delta, so the rotated pose is already consistent.
+            if (IsFollowing) return;
+
+            // Free mode: ApplyOffset() writes base + manual, so both have to turn with the rig or
+            // the next frame would yank the root back to the pre-turn base and throw the head
+            // sideways. Rotating them about the same pivot keeps base + manual == the pose above,
+            // and keeps the walk radius (measured from base) unchanged.
+            _manualOffset = q * _manualOffset;
+            _velocity = q * _velocity;
+            _baseWorldPosition = _locomotionRoot.position - _manualOffset;
         }
 
         /// <summary>

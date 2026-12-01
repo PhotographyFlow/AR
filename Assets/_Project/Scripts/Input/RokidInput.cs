@@ -5,7 +5,8 @@ namespace GhostLap
 {
     /// <summary>
     /// Station 2 controller input via Rokid UXR SDK: gaze ray + trigger select, touchpad swipe drag,
-    /// left stick analog walk (gamepad) and D-pad digital walk. Swipes are never mapped to movement.
+    /// left stick analog walk (gamepad) and D-pad digital walk, right stick horizontal = yaw.
+    /// Swipes are never mapped to movement.
     /// Falls back gracefully in the editor (no native bridge → all events false).
     /// </summary>
     public class RokidInput : IUXInput
@@ -66,6 +67,32 @@ namespace GhostLap
 
         /// <summary>Station 2 has no vertical hardware mapping — CameraLocomotion treats 0 as "stay".</summary>
         public float ElevateAxis => 0f;
+
+        /// <summary>Right stick horizontal (AxisEvent.Horizontal_Right) turned into a yaw rate.
+        /// Same dead zone / rescale as the walk stick so just past 0.15 is a slow turn and a
+        /// full throw reads 1. KEY_LEFT/RIGHT stay on MoveAxis (D-pad walk), never on turn.</summary>
+        public float TurnAxis
+        {
+            get
+            {
+                // Direct try/catch (instead of Safe(Func)) so the per-frame turn read allocates nothing.
+                try { return ReadTurnAxis(); }
+                catch { return 0f; }
+            }
+        }
+
+        /// <summary>Single-axis stick read: NaN/Inf → 0, linear rescale out of the radial dead zone.</summary>
+        static float ReadTurnAxis()
+        {
+            float x = RKNativeInput.Instance.GetAxis(AxisEvent.Horizontal_Right);
+            if (float.IsNaN(x) || float.IsInfinity(x)) return 0f;
+
+            float mag = Mathf.Abs(x);
+            if (mag < StickDeadzone) return 0f;
+
+            float t = Mathf.Clamp01((mag - StickDeadzone) / (1f - StickDeadzone));
+            return Mathf.Clamp(x < 0f ? -t : t, -1f, 1f);
+        }
 
         /// <summary>Analog stick with a radial dead zone, summed with the D-pad, clamped to a unit circle.</summary>
         static Vector2 ReadMoveAxis()

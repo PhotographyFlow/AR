@@ -137,8 +137,10 @@ namespace GhostLap
             // Overview point-focus also owns the camera translation: drop it before re-placing
             // the table so Recenter restores the global sand-table view, not the focused corner.
             if (State != AppState.Theater && locomotion != null) locomotion.ClearFollowTarget(false);
-            // Zero the locomotion offset FIRST: every placement below anchors on cameraHead.position,
-            // so content must be re-placed against the rested head, not the walked-off one.
+            // Zero the locomotion offset FIRST: ResetOffset also drops the accumulated turn yaw
+            // (CameraLocomotion contract), and every placement below anchors on cameraHead's
+            // position/yaw — content must be re-placed against the rested head, not the
+            // walked-off or turned-away one. Do not reorder, and never write root rotation here.
             if (locomotion != null) locomotion.ResetOffset();
             // 3DoF: re-anchor content in front of the current head yaw
             float yaw = cameraHead.eulerAngles.y;
@@ -159,8 +161,9 @@ namespace GhostLap
             overview.PlaceInFront(headYaw);
         }
 
-        /// <summary>Per-state movement envelope. Intro/Overview/Guide share the close tabletop
-        /// profile; Theater opens up to a wide 1:1 radius once the zoom has landed.</summary>
+        /// <summary>Per-state movement + turn envelope. Intro/Overview/Guide share the close
+        /// tabletop profile; Theater opens up to a wide 1:1 radius once the zoom has landed.
+        /// Turn speed rides the same call so in-place yaw can never lag a mode switch.</summary>
         public void ApplyLocomotionProfile(AppState state)
         {
             if (locomotion == null) return;
@@ -168,9 +171,11 @@ namespace GhostLap
             {
                 case AppState.Theater:
                     locomotion.SetProfile(4.5f, 1.5f, 35f, true);
+                    locomotion.SetTurnProfile(75f, true);
                     break;
                 default:   // Intro / Overview / Guide
                     locomotion.SetProfile(0.85f, 0.5f, 2.5f, true);
+                    locomotion.SetTurnProfile(65f, true);
                     break;
             }
         }

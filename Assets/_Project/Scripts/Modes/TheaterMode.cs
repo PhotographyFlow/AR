@@ -4,9 +4,43 @@ using UnityEngine;
 namespace GhostLap
 {
     /// <summary>
-    /// 1:1 Lisboa Bend theater — zooms the shared diorama from tabletop to real scale
-    /// and stages the 1990 final-lap Schumacher vs Häkkinen duel, phase-locked to the
-    /// five narration beats (~22 s each): staging, chase, slow-mo contact, aftermath, legacy.
+    /// One instant of the five-beat Lisboa choreography, in the theater's own units.
+    /// Everything here is a pure function of the master time T (no Time.deltaTime, no
+    /// AppController, no transform reads), so the live Sequence, the Beat E scrub and the
+    /// editor sampling tools all read exactly the same pose.
+    /// </summary>
+    public struct TheaterSample
+    {
+        public float sA, sB;              // arc length (m, track space; continuous across beats)
+        public float lateralA, lateralB;  // m, left-positive (GhostCar clamps against the walls)
+        public float speedA, speedB;      // m/s, d(arc)/dT
+        public bool carBCrashed;          // true from the contact instant on
+        public float crashT;              // 0..1 spin-out progress (0 = the frame of the hit)
+        public float flashIntensity;      // 0..1 contact burst / wall ember
+        public float carAShakeYaw;        // deg, decaying rear-end yaw kick on CarA
+        public float carBYawDeg;          // deg, spin-out yaw around up (impact-relative)
+        public bool wallHit;              // true once the slide has reached the outside wall
+    }
+
+    /// <summary>
+    /// 1:1 Lisboa Bend theater — zooms the shared diorama from tabletop to real scale and
+    /// stages the 1990 final-lap Schumacher vs Häkkinen duel, phase-locked to the five
+    /// narration beats (~22 s each): staging, chase, slow-mo contact, aftermath, legacy.
+    ///
+    /// Sprint 6 — the whole five-beat arc is now ONE master-time pose function
+    /// (SampleChoreography). Every frame of the live Sequence and every frame of the Beat E
+    /// scrub call it, so playback and timeline always agree.
+    ///
+    /// ROOT CAUSE of the sprint5-hotfix "cars do not run" bug, kept here so it cannot come
+    /// back: Init/Enter set carA.Playing = carB.Playing = false (the theater owns the cars and
+    /// GhostCar.Update must not advance them by telemetry time), and the old Sequence called
+    /// SetCarsArc(sContact-8, sContact-22) exactly ONCE at the start of Beat A. Its while loop
+    /// then advanced nothing but `timer` and the follow camera. With Playing=false nothing
+    /// else moved the cars, so both stood still for the whole ~23 s Beat A — a static tableaux,
+    /// not a coroutine/state/speed bug. (Beat B additionally teleported back 600 m, Beat C
+    /// crawled backwards to the contact point and the crash used a fixed 7.5 m offset straight
+    /// through the guardrail.) Sprint 6 replaces all of that with a continuous, wall-clamped
+    /// arc schedule.
     /// </summary>
     public class TheaterMode : MonoBehaviour
     {
@@ -15,6 +49,40 @@ namespace GhostLap
         // Beat A/B midpoint weights: carA leads into the corner, so the target leans forward.
         const float CarAWeight = 0.55f;
         const float CarBWeight = 0.45f;
+
+        // ---- Sprint 6 choreography, all arc offsets in metres relative to sContact ----
+        // The five beats must fill ~23 s of VO each, so the spans are sized for racing speeds
+        // (a 200 m Beat A would crawl at 8 m/s). Beat A opens 1300 m before the contact point
+        // and hands over at -820 m; Beat B is the flat-out run that crosses Mandarin (sContact
+        // -108 m) ~95 m before its end, which is where CarB pulls out of the tow.
+        public const float AFromMeters = 1300f;   // Beat A opening frame (also the zoom anchor)
+        public const float AToMeters = 820f;      // Beat A -> Beat B handover
+        public const float BToMeters = 14f;       // Beat B end; Beat C's lead covers the last 14 m
+        public const float CAfterMeters = 85f;    // CarA settles here at the end of Beat C
+        public const float DToMeters = 320f;      // Beat D finish (the climb out of Lisboa)
+
+        const float GapAStart = 16f;              // Beat A: CarB tucked in behind CarA
+        const float GapAEnd = 12f;
+        const float GapBEnd = 6f;                 // Beat B: the tow closes to bumper distance
+        const float ImpactGap = 4.6f;             // centre distance at contact (bumper touch)
+
+        const float AttackStartMeters = 80f;      // "last 80 m": CarB pulls out of the tow...
+        const float AttackFullMeters = 30f;       // ...and is fully alongside here
+        const float AttackMaxLateral = 2.6f;      // m outside the racing line (still clamped)
+        const float ImpactLateral = 1.2f;         // m outside at contact (overlaps A's rear corner)
+
+        public const float ContactLeadSeconds = 0.9f;   // Beat C start -> contact (master seconds)
+        public const float CrashDuration = 3.2f;         // master seconds of the spin-out slide
+        public const float WallHitCrashT = 0.45f;        // crashT of the barrier impact (~81% to the wall; +1.44 s after contact at 3.2 s spin)
+        const float CrashSlideMeters = 34f;              // forward slide along the tangent
+        const float CrashSpinDegrees = 140f;             // around up (spec: 120-160)
+        const float CrashPitchDegrees = 6f;              // small nose/roll tilt while spinning
+        const float ShakeSeconds = 0.35f;                // CarA rear-end kick after contact
+
+        // The crash pose is clamped with the SAME constants GhostCar uses, plus a safety margin,
+        // so the body never pokes through the sampled outside wall.
+        const float HalfCarWidth = 1.1f;                 // == GhostCar.halfCarWidth default
+        const float WallMargin = 0.2f;
 
         public Transform dioramaRoot;
         public GhostCar carA;             // Schumacher #3
@@ -25,9 +93,9 @@ namespace GhostLap
 
         [Header("Choreography")]
         public float contactApproachMeters = 55f;   // contact happens this far before the Lisboa apex
-        public float phaseASeconds = 22f;           // staging: both cars parked before the corner
-        public float phaseBSeconds = 22f;           // chase: approach from 600 m back, through view
-        public float phaseCSeconds = 22f;           // slow-mo contact + spin
+        public float phaseASeconds = 22f;           // staging: both cars rolling toward Lisboa
+        public float phaseBSeconds = 22f;           // chase: flat out, CarB attacks
+        public float phaseCSeconds = 22f;           // slow-mo contact + spin-out
         public float phaseDSeconds = 22f;           // Schumacher limps on
         public float phaseESeconds = 22f;           // legacy + free replay
 
@@ -50,25 +118,243 @@ namespace GhostLap
         public float postCrashHeight = 2.5f;
         [Tooltip("跟随平滑时间（秒）")]
         public float followSmoothTime = 0.25f;
+        [Tooltip("剧场内触控板横向拖动 → 转头灵敏度（度 / 输入单位）")]
+        public float theaterTouchYawSens = 1.2f;
 
         static readonly string[] BeatTitlesZh = { "两回合的棋局", "最后一圈的追逐", "葡京弯的 0.5 秒", "带伤冲线", "起点与传奇" };
         static readonly string[] BeatTitlesEn = { "The Two-Heat Gambit", "Final-Lap Chase", "Half a Second at Lisboa", "Limping Home", "Where Rivalries Begin" };
 
         float sContact, lisboaS, anchorS;
+        float crashArcS;                               // arc the wreck comes to rest at (camera pivot)
         float frozenYaw;
         Vector3 lisboaLocal, anchorLocal, impactLocal;
         AppController app => AppController.I;
         Coroutine scenario;
-        Coroutine crashTween;
         bool carBcrashed;
+        bool carBWallHit;                              // the spin-out already slammed the barrier
         float slowMo = 1f;                             // 1 = normal, 0.3 = slow-motion (affects A-D only)
         readonly float[] beatDur = new float[5];        // per-beat duration computed from the actual VO clips
-        float stageGap = 14f;                          // staging car separation (sContact-8 vs -22)
+        float stageGap = GapAStart;                    // staging separation (also the Beat A gap)
         int outsideSign = -1;                          // fixed camera side away from the Lisboa apex
 
         /// <summary>True while ZoomToRealScale is morphing the diorama and movement is frozen.
         /// AppController uses it to ignore a Recenter that the zoom would overwrite next frame.</summary>
         public bool IsZooming { get; private set; }
+
+        // =====================================================================================
+        //  Pure choreography (public static: the editor sampling tool feeds on these)
+        // =====================================================================================
+
+        /// <summary>Master-time instant of the contact. Derived from the beat durations ONLY, so
+        /// the live Sequence, the scrub and the sampling tool all agree without having to wait
+        /// for a coroutine to set a field. Contact sits ContactLeadSeconds into Beat C.</summary>
+        public static float ComputeImpactTime(float[] beatDur)
+        {
+            if (beatDur == null || beatDur.Length < 3) return -1f;
+            return beatDur[0] + beatDur[1] + ContactLeadSeconds;
+        }
+
+        /// <summary>Full five-beat pose at master time T. Pure: same T + same track = same pose,
+        /// forever. Speeds are the analytic arc derivative (central difference, 0.05 s), which is
+        /// what "km/h at this timeline instant" means for both playback and scrubbing.</summary>
+        public static TheaterSample SampleChoreography(float T, TrackCenterline track,
+                                                       float sContact, float[] beatDur, float impactT)
+        {
+            PoseCore(T, track, sContact, beatDur, impactT, out TheaterSample s);
+            const float h = 0.05f;
+            PoseCore(T - h, track, sContact, beatDur, impactT, out TheaterSample before);
+            PoseCore(T + h, track, sContact, beatDur, impactT, out TheaterSample after);
+            s.speedA = Mathf.Max(0f, (after.sA - before.sA) / (2f * h));
+            s.speedB = Mathf.Max(0f, (after.sB - before.sB) / (2f * h));
+            return s;
+        }
+
+        /// <summary>Sign of the corner's outside in the theater convention (same one Init derives
+        /// for the camera): +1 = outside is +right of travel, -1 = outside is left. Computed from
+        /// the signed turn between the approach and a point past the apex, so it is stable on a
+        /// straight (unlike a per-frame curvature test).</summary>
+        public static int OutsideSignAt(TrackCenterline track, float s)
+        {
+            if (track == null || track.totalLength <= 0f) return -1;
+            float L = track.totalLength;
+            Vector3 tIn = track.GetTangent(Mathf.Repeat(s - 40f, L));
+            Vector3 tOut = track.GetTangent(Mathf.Repeat(s + 120f, L));
+            tIn.y = 0f;
+            tOut.y = 0f;
+            if (tIn.sqrMagnitude < 1e-6f || tOut.sqrMagnitude < 1e-6f) return -1;
+            float turn = Vector3.SignedAngle(tIn.normalized, tOut.normalized, Vector3.up);
+            return turn >= 0f ? -1 : 1;
+        }
+
+        /// <summary>Largest |lateral| (m) the car centre may take toward the OUTSIDE wall at arc s,
+        /// keeping half a car body plus a 0.2 m margin inside the barrier. Widths are metres from
+        /// the racing line (wallLeft = +left), and outLatSign is the outside in the left-positive
+        /// lateral convention (+1 = outside is left). This is the crash wall clamp:
+        ///   lateralLimit = wall(outside, sCrash) - halfCarWidth - 0.2   (>= 0)</summary>
+        public static float LateralLimit(TrackCenterline track, float s, float outLatSign)
+        {
+            if (track == null) return 0f;
+            track.SampleWidths(s, out float wl, out float wr);
+            if (float.IsNaN(wl) || float.IsInfinity(wl)) wl = 4.5f;
+            if (float.IsNaN(wr) || float.IsInfinity(wr)) wr = 4.5f;
+            float wall = outLatSign > 0f ? wl : wr;
+            return Mathf.Max(0f, wall - HalfCarWidth - WallMargin);
+        }
+
+        static void PoseCore(float T, TrackCenterline track, float sContact, float[] dur,
+                             float impactT, out TheaterSample s)
+        {
+            s = new TheaterSample();
+            s.sA = sContact;
+            s.sB = sContact;
+            if (track == null || dur == null || dur.Length < 5) return;
+
+            float dA = Mathf.Max(0.01f, dur[0]);
+            float dB = Mathf.Max(0.01f, dur[1]);
+            float dC = Mathf.Max(0.01f, dur[2]);
+            float dD = Mathf.Max(0.01f, dur[3]);
+            if (impactT < 0f) impactT = ComputeImpactTime(dur);
+
+            float tB = dA, tC = tB + dB, tD = tC + dC, tEnd = tD + dD;
+            float Tc = Mathf.Clamp(T, 0f, tEnd);
+
+            // Outside of the corner in the left-positive lateral convention (+1 = left wall).
+            float outLatSign = OutsideSignAt(track, sContact) > 0 ? -1f : 1f;
+
+            if (Tc < tB)
+            {
+                // ---- Beat A: the two-heat gambit. Both cars are already rolling (v0 ≈ 10 m/s:
+                // visible displacement within the first second) and accelerate toward Lisboa;
+                // CarB tucks in 16 → 12 m behind, never parked.
+                float u = Tc / dA;
+                s.sA = Hermite(sContact - AFromMeters, sContact - AToMeters, 0.49f, 1.51f, u);
+                s.sB = s.sA - Mathf.Lerp(GapAStart, GapAEnd, u);
+                return;
+            }
+
+            if (Tc < tC)
+            {
+                // ---- Beat B: flat out. The tow closes 12 → 6 m; in the last 80 m CarB pulls out
+                // of the slipstream toward the outside wall, clamped by the real barrier width.
+                float u = (Tc - tB) / dB;
+                s.sA = Hermite(sContact - AToMeters, sContact - BToMeters, 0.90f, 1.10f, u);
+                s.sB = s.sA - Mathf.Lerp(GapAEnd, GapBEnd, u);
+                float attackU = Mathf.InverseLerp(sContact - AttackStartMeters, sContact - AttackFullMeters, s.sA);
+                float attack = Mathf.SmoothStep(0f, 1f, attackU);
+                float limit = LateralLimit(track, s.sB, outLatSign);
+                s.lateralB = outLatSign * Mathf.Min(AttackMaxLateral, limit) * attack;
+                return;
+            }
+
+            if (Tc < tD)
+            {
+                // ---- Beat C: braking lead-in, contact at impactT, then the slow-motion spin-out.
+                float tc = Tc - impactT;
+                float lead = Mathf.Max(0.01f, impactT - tC);
+
+                if (tc < 0f)
+                {
+                    // Last 14 m: CarA brakes hard (≈36 → 9 m/s) while CarB keeps coming and
+                    // closes from outside.
+                    float u = Mathf.Clamp01((Tc - tC) / lead);
+                    s.sA = Hermite(sContact - BToMeters, sContact, 2.30f, 0.58f, u);
+                    s.sB = s.sA - Mathf.Lerp(GapBEnd, ImpactGap, u);
+                    float limit = LateralLimit(track, s.sB, outLatSign);
+                    float from = Mathf.Min(AttackMaxLateral, limit);
+                    s.lateralB = outLatSign * Mathf.Lerp(from, Mathf.Min(ImpactLateral, limit), u);
+                    return;
+                }
+
+                s.carBCrashed = true;
+                float cu = Mathf.Clamp01(tc / CrashDuration);
+                s.crashT = cu;
+                float e = EaseOutCubic(cu);
+
+                // CarA: 0.35 s of decaying rear-end yaw (~3.5°), then settles and keeps braking
+                // through Lisboa to sContact + CAfterMeters.
+                float dCa = Mathf.Max(0.01f, dC - lead);
+                s.sA = Hermite(sContact, sContact + CAfterMeters, 2.40f, 0.08f, Mathf.Clamp01(tc / dCa));
+                s.carAShakeYaw = RearShakeYaw(tc);
+
+                // CarB: loses it, slides forward along the tangent and outward into the wall.
+                // The lateral target is re-sampled at the CURRENT slide arc, so the clamp follows
+                // the real barrier width (never a fixed 7.5 m through the fence). It starts from
+                // the contact lateral (continuous) and is clamped to the local wall limit every
+                // frame — the Lisboa outside wall narrows toward the apex, so the body scrapes
+                // inward along it instead of popping.
+                float slideS = sContact - ImpactGap + CrashSlideMeters * e;
+                s.sB = slideS;
+                float wallLimit = LateralLimit(track, slideS, outLatSign);
+                float startLat = Mathf.Min(ImpactLateral, LateralLimit(track, sContact - ImpactGap, outLatSign));
+                float latB = Mathf.Clamp(Mathf.Lerp(startLat, wallLimit, e), 0f, wallLimit);
+                s.lateralB = outLatSign * latB;
+                s.carBYawDeg = CrashSpinDegrees * e;
+
+                // Two spark spikes, both anchored at the wall side by FlashWorldPosition(): the
+                // touch itself and the barrier impact (what the brief calls the enhanced flash —
+                // the old code only fired at p0, in the middle of the racing line). Between and
+                // after them the wreck keeps a low ember flicker instead of going pitch black.
+                float touch = Mathf.Exp(-tc / 0.22f);
+                float wallT = CrashDuration * WallHitCrashT;
+                s.wallHit = tc >= wallT;
+                float slam = s.wallHit ? Mathf.Exp(-(tc - wallT) / 0.30f) : 0f;
+                float ember = ResidualGlow(Tc) * Mathf.SmoothStep(0f, 1f, cu);
+                s.flashIntensity = Mathf.Max(Mathf.Max(touch, slam), ember);
+                return;
+            }
+
+            // ---- Beat D / E tail: Schumacher climbs on, CarB parked against the outside wall. ----
+            float ud = Mathf.Clamp01((Tc - tD) / dD);
+            s.carBCrashed = true;
+            s.crashT = 1f;
+            s.sA = Hermite(sContact + CAfterMeters, sContact + DToMeters, 0.10f, 1.90f, ud);
+            s.sB = sContact - ImpactGap + CrashSlideMeters;
+            s.lateralB = outLatSign * LateralLimit(track, s.sB, outLatSign);
+            s.carBYawDeg = CrashSpinDegrees;
+            s.wallHit = true;
+            s.flashIntensity = ResidualGlow(Tc);   // lingering sparks / wall flicker
+        }
+
+        /// <summary>Cubic Hermite with ENDPOINT SPEEDS given relative to the segment's average
+        /// speed (0.5 / 1.5 = accelerate from half to 1.5x the mean). Expressing them relative
+        /// keeps the curve monotone for any VO-driven beat length, which absolute m/s tangents
+        /// would not (a longer beat would make the cubic overshoot backwards).</summary>
+        static float Hermite(float s0, float s1, float r0, float r1, float u)
+        {
+            float L = s1 - s0;
+            float m0 = r0 * L, m1 = r1 * L;
+            float u2 = u * u, u3 = u2 * u;
+            float h00 = 2f * u3 - 3f * u2 + 1f;
+            float h10 = u3 - 2f * u2 + u;
+            float h01 = -2f * u3 + 3f * u2;
+            float h11 = u3 - u2;
+            return h00 * s0 + h10 * m0 + h01 * s1 + h11 * m1;
+        }
+
+        static float EaseOutCubic(float u)
+        {
+            float k = 1f - u;
+            return 1f - k * k * k;
+        }
+
+        /// <summary>Decaying sine kick on CarA's rear after the hit (0 at the contact frame, so
+        /// the pose does not pop).</summary>
+        static float RearShakeYaw(float tc)
+        {
+            if (tc >= ShakeSeconds) return 0f;
+            return 3.5f * Mathf.Sin(tc * 55f) * (1f - tc / ShakeSeconds);
+        }
+
+        /// <summary>Deterministic wreck flicker (Perlin, not Random: a scrub to the same master
+        /// time must produce the same ember level).</summary>
+        static float ResidualGlow(float T)
+        {
+            return 0.085f + 0.05f * Mathf.PerlinNoise(Mathf.Max(0f, T) * 2.3f, 7.13f);
+        }
+
+        // =====================================================================================
+        //  Lifecycle
+        // =====================================================================================
 
         public void Init()
         {
@@ -76,17 +362,22 @@ namespace GhostLap
             lisboaLocal = track.points[track.cornerIndices[LisboaIdx]];
             lisboaS = track.ArcAt(track.cornerIndices[LisboaIdx]);
             sContact = Mathf.Max(1f, lisboaS - contactApproachMeters);
-            // The zoom must land on the staged duel, not on an empty corner: anchor on the
-            // same weighted midpoint the follow uses (CarA 0.55 / CarB 0.45). Ride height
-            // keeps the anchor on the cars' plane, so the last zoom frame and the first
-            // follow frame describe the same composition (no pop).
-            float sStageA = sContact - 8f;
-            float sStageB = sContact - 22f;
-            stageGap = Mathf.Abs(sStageA - sStageB);
-            anchorS = sStageA * CarAWeight + sStageB * CarBWeight;
+
+            // Beat durations first: the staging pose (and the whole choreography) is a function
+            // of them, so the zoom anchor can be sampled instead of hard-coded.
+            BuildBeatDurations();
+            float impactT = ComputeImpactTime(beatDur);
+            var stage = SampleChoreography(0f, track, sContact, beatDur, impactT);
+
+            // The zoom must land on the staged duel, not on an empty corner: anchor on the same
+            // weighted midpoint the follow uses (CarA 0.55 / CarB 0.45). Ride height keeps the
+            // anchor on the cars' plane, so the last zoom frame and the first follow frame
+            // describe the same composition (no pop).
+            stageGap = Mathf.Abs(stage.sA - stage.sB);
+            anchorS = stage.sA * CarAWeight + stage.sB * CarBWeight;
             float ride = carA != null ? carA.rideHeight : 0f;
-            anchorLocal = track.GetPosition(sStageA) * CarAWeight
-                        + track.GetPosition(sStageB) * CarBWeight
+            anchorLocal = track.GetPosition(stage.sA) * CarAWeight
+                        + track.GetPosition(stage.sB) * CarBWeight
                         + Vector3.up * ride;
             impactLocal = track.GetPosition(sContact) + Vector3.up * ride;
 
@@ -99,11 +390,27 @@ namespace GhostLap
             tIn.y = 0f; tOut.y = 0f;
             float lisboaTurn = Vector3.SignedAngle(tIn, tOut, Vector3.up);
             outsideSign = lisboaTurn >= 0f ? -1 : 1;
+
+            // The crash pose clamps against the wall with OutsideSignAt(sContact); if the two
+            // ever disagree the wreck would be pushed to the wrong side, so say so loudly.
+            int signAtContact = OutsideSignAt(track, sContact);
+            if (signAtContact != outsideSign)
+                Debug.LogWarning($"[Theater] outside sign mismatch: Lisboa={outsideSign}, contact={signAtContact}. Crash clamp uses {signAtContact}.");
+
+            float outLatSign = -signAtContact;
+            float crashS = sContact - ImpactGap + CrashSlideMeters;
+            crashArcS = crashS;
+            Debug.Log($"[Theater] Sprint6 beats (master s): A {sContact - AFromMeters:F0}→{sContact - AToMeters:F0} m | " +
+                      $"B {sContact - AToMeters:F0}→{sContact - BToMeters:F0} m | contact sContact={sContact:F0} @T={impactT:F2}s | " +
+                      $"C→{sContact + CAfterMeters:F0} m | D→{sContact + DToMeters:F0} m | " +
+                      $"Mandarin s={track.ArcAt(track.cornerIndices[1]):F0} | " +
+                      $"crash wall clamp {LateralLimit(track, crashS, outLatSign):F2} m outside @s={crashS:F0} " +
+                      $"(wall - halfCar {HalfCarWidth} - {WallMargin})");
+
             if (carMeshA != null) carMeshA.SetActive(false);
             if (carMeshB != null) carMeshB.SetActive(false);
             carA.Playing = false;
             carB.Playing = false;
-            BuildBeatDurations();
         }
 
         /// <summary>Root yaw that turns the track's travel direction at the anchor to face the viewer's forward.</summary>
@@ -153,9 +460,9 @@ namespace GhostLap
             }
         }
 
-        /// <summary>Zoom transition gate: locked = zero speed / no vertical; unlocked = the
-        /// standard theater envelope (walking speed, 35 m radius). Implemented with SetProfile
-        /// only so the movement contract stays exactly the one CameraLocomotion exposes.</summary>
+        /// <summary>Zoom transition gate: locked = zero speed / no vertical / no turn; unlocked =
+        /// the standard theater envelope (walking speed, 35 m radius, 75°/s turn — the same
+        /// baseline AppController applies for the Theater state).</summary>
         void SetLocomotionLocked(bool locked)
         {
             var loco = app != null ? app.locomotion : null;
@@ -163,8 +470,16 @@ namespace GhostLap
             // Keep the 35 m radius while locking speed: SetProfile(..., maxRadius=0, ...)
             // would clamp an existing walking offset back to the origin on the first zoom
             // frame (visible jump). Zero speeds are enough to lock movement.
-            if (locked) loco.SetProfile(0f, 0f, 35f, true);
-            else loco.SetProfile(4.5f, 1.5f, 35f, true);
+            if (locked)
+            {
+                loco.SetProfile(0f, 0f, 35f, true);
+                loco.SetTurnProfile(0f, false);   // the zoom owns the landing yaw: no touch turning
+            }
+            else
+            {
+                loco.SetProfile(4.5f, 1.5f, 35f, true);
+                loco.SetTurnProfile(75f, true);
+            }
         }
 
         public void Exit()
@@ -210,12 +525,16 @@ namespace GhostLap
             if (carB != null) carB.TimeScale = slowMo;
             // keep the HUD status badge in sync (Sprint 2 B contract); ShowMode also resets it
             if (app != null && app.hud != null) app.hud.SetSlowMoActive(slowMo < 0.5f);
+            // Note: slowMo scales the MASTER clock only (`timer += Time.deltaTime * slowMo`).
+            // The crash tween is expressed in master seconds too, so 0.3x stretches the
+            // spin-out for free and the scrub stays aligned with playback.
         }
 
         IEnumerator Sequence()
         {
             var hud = app.hud;
             var strings = app.strings;
+            var track = app.track;
             hud.ShowMode(2);
             hud.SetFactChips(string.Join("  ·  ", strings.factTagsZh));
             app.hud.SetHint(strings.Ui("look_hint", false) + "   " + strings.Ui("drag_time", false) + "   " + strings.Ui("drag_view", false),
@@ -225,11 +544,12 @@ namespace GhostLap
             Quaternion headYaw = Quaternion.Euler(0f, yaw, 0f);
             frozenYaw = yaw;
 
-            // Freeze walking while the city morphs from the 1:1500 table to 1:1: a moving head
-            // mid-morph would slide the anchor. Movement returns at the wide theater profile.
-            // Stage the duel first: the zoom scales the city around the two cars' midpoint,
-            // so the transition ends already framed as a chase (never on an empty corner).
-            SetCarsArc(sContact - 8f, 0f, sContact - 22f, 0f);
+            float impactT = ComputeImpactTime(beatDur);
+            float total = TotalTime();
+
+            // Stage the duel on the Beat A opening frame (T = 0). The zoom scales the city
+            // around the two cars, and the first follow frame reproduces this pose exactly.
+            ApplySample(SampleChoreography(0f, track, sContact, beatDur, impactT));
             IsZooming = true;
             SetLocomotionLocked(true);
             yield return ZoomToRealScale(zoomSeconds, headYaw);
@@ -239,113 +559,49 @@ namespace GhostLap
 
             if (carMeshA != null) carMeshA.SetActive(true);
             if (carMeshB != null) carMeshB.SetActive(true);
-            carBcrashed = false;
+            ResetCrashState();   // B on the racing line, sparks cleared before the chase starts
+
+            // The head kept whatever yaw it had when the zoom started (possibly 90° off the
+            // road). Face the two cars now; CameraLocomotion only translates while following,
+            // so this yaw is never overwritten by the chase.
+            if (app.locomotion != null) app.locomotion.AlignFacingWorldPoint(WeightedCarMidpoint());
             UpdateFollowTarget(0f);   // frame 1 of the chase == last zoom frame (no pop)
-
-            float impactT = -1f;
-            float total = TotalTime();
-
-            // ---------- Phase A: staging (cars parked on the approach, in view) ----------
-            PlayBeat(0);
-            SetCarsArc(sContact - 8f, 26f, sContact - 22f, 26f);
-            Debug.Log($"[Theater] phase A begin sContact={sContact:F0} carA={carA.transform.localPosition.ToString("F1")}");
-            float durA = beatDur[0];
-            float timer = 0f;
-            while (timer < durA)
-            {
-                timer += Time.deltaTime * slowMo;
-                UpdateFollowTarget(0f);
-                yield return null;
-            }
-
-            // ---------- Phase B: the chase (approach from 600 m, through Lisboa) ----------
-            PlayBeat(1);
-            Debug.Log($"[Theater] phase B begin");
-            float chaseFrom = sContact - 600f;
-            float chaseTo = sContact + 60f;
-            float durB = beatDur[1];
-            float tB = BeatStart(1);
-            // Beat B jumps 600 m back; a smooth follow would spend seconds flying backwards.
-            // Cut (position only) to the chase composition, then follow the approach.
-            SetCarsArc(chaseFrom, 0f, chaseFrom - 85f, 0f);
-            // Hard cut 600 m back: snap the ground attitude too, otherwise both cars spin
-            // into the new tangent over ~0.08 s after the teleport.
-            if (carA != null) carA.SnapAttitude();
-            if (carB != null) carB.SnapAttitude();
-            UpdateFollowTarget(0f);
             if (app.locomotion != null) app.locomotion.SnapFollowNow();
-            timer = 0f;
-            while (timer < durB)
-            {
-                timer += Time.deltaTime * slowMo;
-                float f = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(timer / durB));
-                float sA = Mathf.Lerp(chaseFrom, chaseTo, f);
-                float gapM = Mathf.Lerp(85f, 10f, f);
-                SetCarsArc(sA, 0f, sA - gapM, 0f, chaseFrom, chaseFrom - 85f);
-                UpdateFollowTarget(0f);   // chase: 10.5 m behind the weighted midpoint
-                hud.SetTimeline((tB + timer) / total, tB + timer);
-                yield return null;
-            }
 
-            // ---------- Phase C: slow-mo contact ----------
-            PlayBeat(2);
-            Debug.Log($"[Theater] phase C begin");
-            float durC = beatDur[2];
-            float tC = BeatStart(2);
-            timer = 0f;
-            float cFrom = sContact + 60f;
-            float contactAt = -1f;
-            while (timer < durC)
+            // ---------- Beats A-D: one continuous pose function, zero teleports ----------
+            for (int beat = 0; beat < 4; beat++)
             {
-                timer += Time.deltaTime * slowMo;
-                // crawl into the braking zone, hit, then hang in the wreck moment
-                float sA;
-                if (timer < 3f) sA = Mathf.Lerp(cFrom, sContact - 8f, timer / 3f);
-                else if (timer < 6f) sA = Mathf.Lerp(sContact - 8f, sContact, (timer - 3f) / 3f);
-                else sA = sContact;
-                SetCarsArc(sA, 0f, sA, 0f, cFrom, cFrom - 10f);
-                if (contactAt < 0f && sA >= sContact)
+                PlayBeat(beat);
+                float t0 = BeatStart(beat);
+                float dur = beatDur[beat];
+                float timer = 0f;
+                while (timer < dur)
                 {
-                    contactAt = timer;
-                    impactT = tC + timer;
-                    DoImpact();
+                    timer += Time.deltaTime * slowMo;
+                    float T = t0 + timer;
+                    var smp = SampleChoreography(T, track, sContact, beatDur, impactT);
+                    ApplySample(smp);
+                    // Beats A-D: touchpad x = look around. Beat E owns x for the timeline.
+                    TheaterTouchYaw();
+                    UpdateFollowTarget(ImpactBlendAt(T, impactT));
+                    hud.SetTimeline(T / total, T);
+                    yield return null;
                 }
-                UpdateFollowTarget(carBcrashed ? 0.5f : 0f);   // after contact: 50/50 crash-point blend
-                hud.SetTimeline((tC + timer) / total, tC + timer);
-                yield return null;
             }
 
-            // ---------- Phase D: Schumacher limps on ----------
-            PlayBeat(3);
-            Debug.Log($"[Theater] phase D begin");
-            float durD = beatDur[3];
-            float tD = BeatStart(3);
-            timer = 0f;
-            float dFrom = sContact;
-            while (timer < durD)
-            {
-                timer += Time.deltaTime * slowMo;
-                float f = Mathf.Clamp01(timer / durD);
-                float sA = Mathf.Lerp(dFrom, dFrom + 320f, f);
-                SetCarA(sA);
-                KeepBCrashed();
-                // Schumacher pulls away: ramp the target from the 50/50 contact blend to the
-                // parked wreck so CarB + sparks stay framed while carA recedes.
-                UpdateFollowTarget(Mathf.Lerp(0.5f, 1f, f));
-                hud.SetTimeline((tD + timer) / total, tD + timer);
-                yield return null;
-            }
-
-            // ---------- Phase E: legacy + free replay ----------
+            // ---------- Beat E: legacy + free replay (timeline scrub) ----------
             PlayBeat(4);
             Debug.Log("[Theater] phase E begin");
             hud.ShowAftermath(strings, false);
             float Tend = total;
-            float Tfree = BeatStart(4);
+            float Tfree = BeatStart(4);   // continues from the end of Beat D
             while (true)
             {
                 var d = app.input != null ? app.input.DragDelta : Vector2.zero;
                 bool scrub = false;
+                // Beat E priority: DragDelta.x scrubs and NEVER also turns the head. HudController
+                // exposes no IsTimelineDragging in this sprint, so the beat itself is the gate
+                // (Beats A-D call TheaterTouchYaw, this loop does not).
                 if (Mathf.Abs(d.x) > 0.01f)
                 {
                     Tfree = Mathf.Clamp(Tfree + d.x * 0.5f, 0f, Tend);
@@ -354,7 +610,8 @@ namespace GhostLap
                 if (app.input != null && app.input.ConfirmPressed) { Tfree = 0f; scrub = true; }
                 // Pose the cars for the current scrub instant every frame (not only on drag
                 // frames), then refresh the follow target from the freshly posed cars.
-                ApplyMasterTime(Tfree, impactT);
+                var smp = SampleChoreography(Tfree, track, sContact, beatDur, impactT);
+                ApplySample(smp);
                 if (Mathf.Abs(d.y) > 0.01f && app.cameraHead != null)
                 {
                     Vector3 pivot = dioramaRoot.TransformPoint(Scale * anchorLocal);
@@ -362,17 +619,82 @@ namespace GhostLap
                 }
                 UpdateFollowTarget(ImpactBlendAt(Tfree, impactT));
                 // A timeline jump must land on that instant, not glide there over seconds.
-                if (scrub)
-                {
-                    if (carA != null) carA.SnapAttitude();
-                    // B's wreck pose belongs to the crash tween; snapping it back to the
-                    // track tangent would destroy the parked-wreck composition.
-                    if (!carBcrashed && carB != null) carB.SnapAttitude();
-                    if (app.locomotion != null) app.locomotion.SnapFollowNow();
-                }
+                if (scrub && app.locomotion != null) app.locomotion.SnapFollowNow();
                 hud.SetTimeline(Tfree / Tend, Tfree);
                 yield return null;
             }
+        }
+
+        /// <summary>Write one sampled instant onto both cars + the flash. THE single place that
+        /// touches the cars, shared by live playback, the Beat E scrub and the zoom staging, so
+        /// a scrub always shows exactly the frame playback showed.</summary>
+        void ApplySample(TheaterSample smp)
+        {
+            if (carA != null)
+            {
+                carA.speed = smp.speedA;            // public GhostCar field (engine audio reads it)
+                carA.PlaceAtArc(smp.sA, smp.lateralA);
+                carA.SnapAttitude();                // exact LookRotation(tangent): no inverted/smoothed heading
+                // Contact kick: a small decaying yaw layered ON TOP of the ground attitude.
+                // GhostCar's grounding math is untouched; next frame rebuilds the base attitude.
+                if (Mathf.Abs(smp.carAShakeYaw) > 0.001f)
+                    carA.transform.localRotation *= Quaternion.Euler(0f, smp.carAShakeYaw, 0f);
+            }
+
+            if (carB != null)
+            {
+                carB.speed = smp.speedB;
+                // Both branches place by arc + lateral (GhostCar clamps the lateral inside the
+                // sampled walls); the crashed branch then replaces the racing attitude with the
+                // spin-out pose. Nothing outside ApplySample calls PlaceAtArc/SnapAttitude on B
+                // while carBcrashed is true — that guard is what keeps the wreck from being
+                // snapped back to the racing tangent.
+                carB.PlaceAtArc(smp.sB, smp.lateralB);
+                carB.SnapAttitude();
+                if (smp.carBCrashed)
+                {
+                    carB.transform.localRotation *= Quaternion.Euler(
+                        CrashPitchDegrees * smp.crashT, smp.carBYawDeg, 0f);
+                }
+            }
+
+            // Contact flash: one burst when the master time crosses the touch, a second (the
+            // enhanced one) when the slide slams the barrier, a full clear when the timeline is
+            // rewound below the contact, and a per-frame pose so the effect follows the wall and
+            // the ember flicker.
+            bool crossed = smp.carBCrashed && !carBcrashed;
+            bool wallCrossed = smp.wallHit && !carBWallHit;
+            bool rewound = !smp.carBCrashed && carBcrashed;
+            carBcrashed = smp.carBCrashed;
+            carBWallHit = smp.wallHit;
+            if (flash != null)
+            {
+                Vector3 flashPos = FlashWorldPosition(smp);
+                if (crossed) flash.Burst(flashPos, 0.7f);
+                if (wallCrossed) flash.Burst(flashPos, 1f);
+                if (rewound) flash.ResetFlash();
+                flash.SetPose(flashPos, smp.flashIntensity);
+            }
+        }
+
+        /// <summary>Flash anchor: at the wall beside the sliding/parked CarB (not at the contact
+        /// p0), pushed 0.5 m further out so the sparks read against the barrier.</summary>
+        Vector3 FlashWorldPosition(TheaterSample smp)
+        {
+            if (carB == null) return ImpactWorldPoint();
+            Vector3 tan = FollowTangent(smp.sB);
+            return carB.transform.position + Vector3.up * 0.55f + OutsideDirection(tan) * 0.5f;
+        }
+
+        /// <summary>Theater touch turning (Beats A-D only): add the horizontal swipe to the head
+        /// yaw on top of whatever the user already turned to. Follow only translates, so this
+        /// never fights the camera. Beat E consumes DragDelta.x for the timeline instead.</summary>
+        void TheaterTouchYaw()
+        {
+            if (app == null || app.input == null || app.locomotion == null) return;
+            float dx = app.input.DragDelta.x;
+            if (Mathf.Abs(dx) < 0.01f) return;
+            app.locomotion.AddYawDegrees(dx * theaterTouchYawSens);
         }
 
         /// <summary>Per-beat duration: never shorter than the Inspector value (22 s default),
@@ -421,138 +743,12 @@ namespace GhostLap
             }
         }
 
-        /// <summary>Place both cars by arc length. The two middle float slots are legacy
-        /// staging values from the old track and stay intentionally ignored: the 26 m call
-        /// sites were never lateral offsets, and applying them now would clamp both cars
-        /// against the guardrail and overlap them. Use the lateral overloads below instead.</summary>
-        void SetCarsArc(float sA, float legacyA, float sB, float legacyB, float trailFromA = -1f, float trailFromB = -1f)
-        {
-            SetCarA(sA);
-            SetCarB(sB);
-        }
-
-        /// <summary>Place CarA by arc length; lateralMeters is left-positive and is clamped
-        /// inside the guardrails by GhostCar.</summary>
-        void SetCarA(float s, float lateralMeters = 0f)
-        {
-            // carA keeps moving through phases D/E (carB is the one that stops after contact)
-            if (carA != null) carA.PlaceAtArc(s, lateralMeters);
-        }
-
-        void SetCarB(float s, float lateralMeters = 0f)
-        {
-            if (!carBcrashed && carB != null)
-            {
-                carB.PlaceAtArc(s, lateralMeters);
-            }
-        }
-
-        void KeepBCrashed()
-        {
-            if (!carBcrashed) DoImpact();   // safety: ensure B is parked if we skipped the impact
-        }
-
-        void DoImpact()
-        {
-            if (carBcrashed) return;
-            carBcrashed = true;
-            carB.Playing = false;
-            Vector3 p0 = carB.transform.position;
-            Quaternion r0 = carB.transform.rotation;
-            Vector3 tan = carA.track.GetTangent(carA.arcS);
-            Vector3 left = Vector3.Cross(Vector3.up, tan).normalized;
-            Vector3 p1Local = carA.track.GetPosition(Mathf.Repeat(carA.arcS + 22f, app.track.totalLength)) + left * 7.5f + Vector3.up * 0.6f;
-            Vector3 p1 = carA.trackRoot != null ? carA.trackRoot.TransformPoint(p1Local) : p1Local;
-            Quaternion r1 = Quaternion.LookRotation(-tan, Vector3.up) * Quaternion.Euler(28f, 140f, 0f);
-            Quaternion r1World = carA.trackRoot != null ? carA.trackRoot.rotation * r1 : r1;
-            crashTween = StartCoroutine(TweenCrash(carB, p0, r0, p1, r1World));
-            if (flash != null)
-            {
-                flash.transform.position = p0;
-                flash.Fire();
-            }
-        }
-
-        IEnumerator TweenCrash(GhostCar car, Vector3 p0, Quaternion r0, Vector3 p1, Quaternion r1)
-        {
-            float dur = 1.25f;
-            for (float t = 0f; t < dur; t += Time.deltaTime)
-            {
-                float k = 1f - Mathf.Pow(1f - Mathf.Clamp01(t / dur), 2.5f);
-                car.transform.position = Vector3.Lerp(p0, p1, k) + Vector3.up * (0.9f * Mathf.Sin(Mathf.PI * Mathf.Clamp01(t / dur)));
-                car.transform.rotation = Quaternion.Slerp(r0, r1, k);
-                yield return null;
-            }
-            car.transform.position = p1;
-            car.transform.rotation = r1;
-        }
-
-        /// <summary>Rewind/scrub the whole five-beat timeline. impactT is the master-time
-        /// instant of the contact; dragging back below it undoes the crash (stops the tween,
-        /// clears the flash, re-places B on the track) so the impact can fire again.</summary>
-        void ApplyMasterTime(float T, float impactT)
-        {
-            float pA = beatDur[0], pB = beatDur[1], pC = beatDur[2], pD = beatDur[3];
-
-            if (impactT >= 0f && T < impactT && carBcrashed)
-                ResetCrashState();   // rewound before contact → undo B's crash pose + sparks
-
-            if (impactT >= 0f && T >= impactT && !carBcrashed)
-            {
-                // scrubbed forward across contact (even in one big jump): anchor the wreck
-                // at the contact point, then let the branch below place A at the target time
-                SetCarA(sContact);
-                DoImpact();
-            }
-
-            if (T < pA)
-            {
-                SetCarsArc(sContact - 45f, 0f, sContact - 85f, 0f);
-            }
-            else if (T < pA + pB)
-            {
-                float f = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((T - pA) / pB));
-                float sA = Mathf.Lerp(sContact - 600f, sContact + 60f, f);
-                SetCarsArc(sA, 0f, sA - Mathf.Lerp(85f, 10f, f), 0f);
-            }
-            else if (T < pA + pB + pC)
-            {
-                float timer = T - pA - pB;
-                float cFrom = sContact + 60f;
-                float sA;
-                if (timer < 3f) sA = Mathf.Lerp(cFrom, sContact - 8f, timer / 3f);
-                else if (timer < 6f) sA = Mathf.Lerp(sContact - 8f, sContact, (timer - 3f) / 3f);
-                else sA = sContact;
-                SetCarA(sA);
-                if (!carBcrashed)
-                {
-                    if (impactT < 0f && sA >= sContact) DoImpact();   // fallback if impactT is unknown
-                    else SetCarB(sA);
-                }
-            }
-            else if (T < pA + pB + pC + pD)
-            {
-                float f = Mathf.Clamp01((T - pA - pB - pC) / pD);
-                SetCarA(Mathf.Lerp(sContact, sContact + 320f, f));
-                KeepBCrashed();
-            }
-            else
-            {
-                SetCarA(sContact + 320f);
-                KeepBCrashed();
-            }
-        }
-
-        /// <summary>Undo a crashed B: stop the crash tween, clear the spark burst and let
-        /// the next ApplyMasterTime/SetCarB re-place the car on the racing line.</summary>
+        /// <summary>Undo a crashed B: clear the spark burst. The next ApplySample puts B back on
+        /// the racing line by itself (the pose is derived, not stored).</summary>
         void ResetCrashState()
         {
             carBcrashed = false;
-            if (crashTween != null)
-            {
-                StopCoroutine(crashTween);
-                crashTween = null;
-            }
+            carBWallHit = false;
             if (flash != null) flash.ResetFlash();
         }
 
@@ -617,8 +813,8 @@ namespace GhostLap
 
         /// <summary>Distance behind the WEIGHTED MIDPOINT such that the camera sits
         /// theaterAnchorDistance behind the rear car. The midpoint is gap*frontWeight ahead
-        /// of the rear car, so without this term the 14 m staging gap put CarB only ~2.8 m
-        /// from the camera and the 85 m chase gap put it behind the camera.</summary>
+        /// of the rear car, so without this term the gap put CarB only a few metres from the
+        /// camera and a large chase gap put it behind the camera.</summary>
         float ChaseDistance()
         {
             float gap = 0f;
@@ -651,25 +847,28 @@ namespace GhostLap
                 ? Vector3.Lerp(mid, ImpactWorldPoint(), impactBlend)
                 : mid;
 
-            // Post-contact B is off-track (crash tween); A's arc is the live tangent source.
-            float s = impactBlend > 0.001f && carA != null ? carA.arcS : WeightedArcMidpoint();
+            // Post-contact the camera frames the wreck: use its own arc for the offset direction
+            // (A's arc keeps running to sContact+320 and would swing the offset around the
+            // corner, orbiting the camera while Schumacher drives away).
+            float s = impactBlend > 0.001f
+                ? Mathf.Lerp(WeightedArcMidpoint(), crashArcS, impactBlend)
+                : WeightedArcMidpoint();
             Vector3 tangent = FollowTangent(s);
             float distance = impactBlend > 0.001f ? postCrashDistance : ChaseDistance();
             float height = impactBlend > 0.001f ? postCrashHeight : theaterAnchorDrop;
             loco.SetFollowWorldTarget(target, FollowOffset(tangent, s, distance, height), followSmoothTime);
         }
 
-        /// <summary>Master-time → contact blend for the free scrub (Beat E): pre-impact is
-        /// the moving two-car midpoint; C holds 50/50; D ramps to the parked wreck so CarB
-        /// and the sparks stay framed while Schumacher drives away.</summary>
+        /// <summary>Master-time → contact blend for the follow (live and scrub): pre-impact is
+        /// the moving two-car midpoint; C holds 50/50 on the wreck; D ramps to the parked CarB so
+        /// the sparks stay framed while Schumacher drives away; E holds 100%.</summary>
         float ImpactBlendAt(float T, float impactT)
         {
             if (impactT < 0f || T < impactT) return 0f;
-            float pA = beatDur[0], pB = beatDur[1], pC = beatDur[2], pD = beatDur[3];
-            if (T < pA + pB) return 0f;   // guard: impact cannot precede C
-            if (T < pA + pB + pC) return 0.5f;
-            if (T < pA + pB + pC + pD)
-                return Mathf.Lerp(0.5f, 1f, Mathf.Clamp01((T - pA - pB - pC) / pD));
+            float tD = BeatStart(3);
+            float tE = BeatStart(4);
+            if (T < tD) return 0.5f;
+            if (T < tE) return Mathf.Lerp(0.5f, 1f, Mathf.Clamp01((T - tD) / Mathf.Max(0.01f, beatDur[3])));
             return 1f;
         }
 

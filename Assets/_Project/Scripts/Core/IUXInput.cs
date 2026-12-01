@@ -21,6 +21,8 @@ namespace GhostLap
         Vector2 MoveAxis { get; }
         /// <summary>Vertical locomotion in [-1,1]: +1 up, -1 down. Returns 0 when the hardware has no mapping.</summary>
         float ElevateAxis { get; }
+        /// <summary>Horizontal turn input in [-1,1]. +1 = turn right / clockwise yaw, -1 = left.</summary>
+        float TurnAxis { get; }
         /// <summary>Primary selection ray (controller ray; head-forward fallback).</summary>
         Ray GetRay();
         /// <summary>Raised when the user asks to recenter (double-click back etc.).</summary>

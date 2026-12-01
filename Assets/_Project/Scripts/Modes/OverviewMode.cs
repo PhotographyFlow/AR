@@ -280,7 +280,10 @@ namespace GhostLap
 
         /// <summary>3DoF has no positional tracking, so walking forward can never get closer to
         /// the diorama. Vertical touchpad swipe pulls it in / pushes it out instead (A toggles
-        /// a near view). The look-down ratio is preserved so the map stays centered in view.</summary>
+        /// a near view). The look-down ratio is preserved so the map stays centered in view.
+        /// Input split: PullDelta (vertical swipe / right-drag Y) only re-places the table here.
+        /// Horizontal DragDelta is never read in Overview (it belongs to B's theater scrub), and
+        /// TurnAxis is consumed solely by CameraLocomotion's in-place yaw — one source, one owner.</summary>
         void HandlePull()
         {
             if (app.input == null || app.State != AppState.Overview) return;
@@ -390,7 +393,18 @@ namespace GhostLap
                 }
             if (carMesh != null) carMesh.SetActive(false);
             if (trail != null) trail.enabled = true;
-            if (ghost != null) { ghost.Playing = true; ghost.TimeScale = 1f; }
+            // The tabletop shows the comet ribbon, not the car body (theater re-enables the body).
+            // ghost.time is deliberately NOT reset: the lap resumes where the last Overview left it.
+            // clip.s runs 0 → 6336.2 m over 140.83 s and both ends are the start/finish point, so
+            // GhostCar's Wrap at TotalTime is seamless (no s=0 snap).
+            if (ghost != null)
+            {
+                ghost.Playing = true;
+                ghost.TimeScale = 1f;
+                // Pose on the freshly placed table this frame: after a theater round-trip the car
+                // transform still sits at its last 1:1 staging spot until the next GhostCar.Update.
+                ghost.SetTime(ghost.time);
+            }
             app.hud.ShowMode(1);
             app.hud.SetGhostLabel(app.strings.Ui("ghost_label", false), app.strings.Ui("ghost_label", true));
             app.hud.SetHint(app.strings.Ui("select_hint", false), app.strings.Ui("select_hint", true));
@@ -404,6 +418,9 @@ namespace GhostLap
             // first) so the 1:1 morph starts from the pre-focus free base, not the corner view.
             if (app != null && app.locomotion != null) app.locomotion.ClearFollowTarget(false);
             if (beacons != null) foreach (var b in beacons) if (b != null) b.SetVisible(false);
+            // The theater drives this same GhostCar (overview.ghost == theater.carA). Park its
+            // self-advancing lap clock on the way out; TheaterMode hands it back on re-entry.
+            if (ghost != null) ghost.Playing = false;
             if (app != null && app.hud != null) app.hud.HideCornerCard();
         }
 
