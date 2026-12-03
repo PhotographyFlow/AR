@@ -50,6 +50,16 @@ namespace GhostLap
             CacheSubtitleColors();
             BuildRuntimeDecorations();
             ApplyTextLegibility();
+            // A loaded/cloned HUD must never show the Overview speed/lap cluster, not even
+            // for the first frame before Start or a mode transition runs.
+            SetTelemetryVisible(false);
+        }
+
+        void Start()
+        {
+            // ShowMode can run before this Start (AppController.Start -> EnterIntro), so the
+            // clean state is enforced twice; repeated calls are a no-op after the first.
+            SetTelemetryVisible(false);
         }
 
         Material _overlayMat;
@@ -67,6 +77,13 @@ namespace GhostLap
         GameObject _slowMoBadge;
         bool _slowMoOn;
         Text _controlHint;
+
+        // --- Overview telemetry visibility (Speed/Kmh/LatG/Throttle/Brake/LapTime) ---
+        // Scene default is "visible"; the flag starts applied=false so the first call always
+        // writes, then repeated calls with the same state return immediately.
+        bool _telemetryVisible = true;
+        bool _telemetryStateApplied;
+        GameObject _kmhLabel;   // Kmh is a builder child, not serialized on any HudController field
 
         // --- follow toggle (runtime-created; the caller owns the actual follow state) ---
         ButtonTarget _followButton;
@@ -444,6 +461,10 @@ namespace GhostLap
             HideCornerCard();
             if (aftermathPanel) aftermathPanel.SetActive(false);
             SetSlowMoActive(false);   // every mode starts at 1×; don't leak the chip across theater entries
+            // Intro (0) and Overview (1) never show the speed/lap cluster. Theater (2) and
+            // Guide (3) panels don't contain those nodes, so hiding it for every mode is the
+            // single switch that guarantees no transition can re-show it.
+            SetTelemetryVisible(false);
         }
 
         public void SetSubtitle(string zh, string en)
@@ -560,6 +581,37 @@ namespace GhostLap
         {
             if (hintZh) hintZh.text = zh;
             if (hintEn) hintEn.text = en;
+        }
+
+        /// <summary>Single visibility switch for the whole Overview telemetry cluster:
+        /// Speed, Kmh, LatG, Throttle, Brake and LapTime. Intro and the sand-table Overview
+        /// never show it; the theater timeline label, corner card, guide station text and every
+        /// other HUD element are untouched. Null references are skipped, so this is safe
+        /// before Awake and before the scene builder has wired every field.</summary>
+        public void SetTelemetryVisible(bool visible)
+        {
+            if (_telemetryStateApplied && _telemetryVisible == visible) return;
+            _telemetryVisible = visible;
+            _telemetryStateApplied = true;
+
+            SetActiveIfPresent(speedNum != null ? speedNum.gameObject : null, visible);
+            SetActiveIfPresent(latG != null ? latG.gameObject : null, visible);
+            SetActiveIfPresent(lapTime != null ? lapTime.gameObject : null, visible);
+            SetActiveIfPresent(throttleBar != null ? throttleBar.gameObject : null, visible);
+            SetActiveIfPresent(brakeBar != null ? brakeBar.gameObject : null, visible);
+
+            // "Kmh" is not stored on a HudController field; find it once under the panel.
+            if (_kmhLabel == null && overviewPanel != null)
+            {
+                var kmh = overviewPanel.transform.Find("Kmh");
+                if (kmh != null) _kmhLabel = kmh.gameObject;
+            }
+            SetActiveIfPresent(_kmhLabel, visible);
+        }
+
+        static void SetActiveIfPresent(GameObject go, bool active)
+        {
+            if (go != null && go.activeSelf != active) go.SetActive(active);
         }
 
         public void SetSpeed(float kmh, float ax, float ay)

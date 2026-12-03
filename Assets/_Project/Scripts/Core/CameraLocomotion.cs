@@ -25,6 +25,7 @@ namespace GhostLap
         const float DefaultFollowSmoothTime = 0.25f;
         const float MinFollowSmoothTime = 0.05f;
         const float MaxFollowSmoothTime = 2f;
+        const float AutoAimManualPauseSeconds = 2.5f;   // manual turn owns the view this long
         const float FollowMaxAcceleration = 6f;        // m/s² at tabletop scale — gentle start/stop
         const float FollowAccelerationPerSpeed = 3f;   // 1/s — lets a fast (1:1 theater) target be tracked
         const float MinForwardLengthSqr = 1e-8f;    // (1e-4)^2, per the degenerate-look contract
@@ -74,6 +75,15 @@ namespace GhostLap
         Vector3 _followAppliedVelocity;     // velocity actually applied last frame (accel cap)
         Vector3 _freeBaseBeforeFollow;      // free-mode base saved on entering follow
 
+        // ---- Auto-aim (theater chase framing) ----
+        // Purely horizontal: the head keeps its tracked pitch/roll, only the shared root yaw is
+        // driven so the horizontal gaze projection points at the target every frame.
+        Vector3 _autoAimTarget;
+        bool _autoAimActive;
+        float _autoAimSmoothTime = DefaultFollowSmoothTime;
+        float _autoAimYawVelocity;          // SmoothDampAngle state, deg/s
+        float _autoAimPauseUntil;           // Time.time until which a manual turn owns the view
+
         /// <summary>True between a successful SetFollowWorldTarget and ClearFollowTarget.</summary>
         public bool IsFollowing { get; private set; }
 
@@ -90,6 +100,10 @@ namespace GhostLap
             _input = input;
             _headCamera = headCamera;
             _ready = false;
+
+            // A re-Init may target a different rig or scene; an aim captured for the old one is
+            // meaningless. The caller re-issues SetAutoAimTarget on its next follow frame.
+            ClearAutoAim();
 
             if (input == null || headCamera == null || rigRoot == null)
             {
@@ -243,18 +257,38 @@ namespace GhostLap
         /// </summary>
         public void AddYawDegrees(float deltaDeg)
         {
+            ApplyYaw(deltaDeg, true);
+        }
+
+        /// <summary>
+        /// Single yaw entry point. manual = true marks the turn as player-driven: any active
+        /// auto-aim is paused for AutoAimManualPauseSeconds so the user owns the view, then
+        /// resumes by itself. Programmatic framing (AlignFacingWorldPoint / auto-aim) passes
+        /// manual = false and therefore never triggers the pause.
+        /// hardSnap additionally drops the follow damper state instead of rotating it.
+        /// </summary>
+        void ApplyYaw(float deltaDeg, bool manual, bool hardSnap = false)
+        {
             if (float.IsNaN(deltaDeg) || float.IsInfinity(deltaDeg)) return;
             if (!_ready || _locomotionRoot == null || _headCamera == null) return;
             if (Mathf.Abs(deltaDeg) < MinYawStepDeg) return;
 
-            RotateYawAroundHead(deltaDeg);
+            if (manual)
+            {
+                _autoAimPauseUntil = Time.time + AutoAimManualPauseSeconds;
+                _autoAimYawVelocity = 0f;   // resume from rest, never from the pre-pause rate
+            }
+            if (hardSnap) _autoAimYawVelocity = 0f;   // instant align: no residual aim rate
+
+            RotateYawAroundHead(deltaDeg, hardSnap);
             ApplyOffset();   // no-op while following; keeps the free pose consistent right away
         }
 
         /// <summary>
         /// Turn the rig so the head looks straight at worldPoint, horizontally (yaw only).
         /// The target is projected onto the head's horizontal plane; a point directly above/below
-        /// or a degenerate head forward is ignored.
+        /// or a degenerate head forward is ignored. A hard snap: while following it clears the
+        /// chase damper state, so the instant heading change cannot be pulled sideways next frame.
         /// </summary>
         public void AlignFacingWorldPoint(Vector3 worldPoint)
         {
@@ -272,7 +306,36 @@ namespace GhostLap
 
             float angle = Vector3.SignedAngle(forward, toTarget, Vector3.up);
             if (float.IsNaN(angle) || float.IsInfinity(angle)) return;
-            AddYawDegrees(angle);
+            ApplyYaw(angle, false, true);
+        }
+
+        /// <summary>
+        /// Damped, horizontal-only auto-aim: every frame the shared root is yawed (about the
+        /// eyes, never pitched or rolled) so the horizontal projection of the head's forward
+        /// points at worldTarget. worldTarget == null clears it. yawSmoothTime is clamped to the
+        /// follow range; NaN/Inf falls back to the default. Safe to call every frame.
+        ///
+        /// Manual turning (AddYawDegrees, TurnAxis) pauses the auto-aim for 2.5 s and then it
+        /// resumes by itself; the auto-aim's own yaw is applied through the non-manual path and
+        /// therefore never pauses itself. ClearFollowTarget/Init clear the aim state entirely.
+        /// </summary>
+        public void SetAutoAimTarget(Vector3? worldTarget, float yawSmoothTime = 0.25f)
+        {
+            if (!worldTarget.HasValue)
+            {
+                ClearAutoAim();
+                return;
+            }
+            if (!IsFinite(worldTarget.Value)) return;
+            if (float.IsNaN(yawSmoothTime) || float.IsInfinity(yawSmoothTime))
+                yawSmoothTime = DefaultFollowSmoothTime;
+
+            // A fresh aim must not inherit a leftover turn rate from the previous target.
+            if (!_autoAimActive) _autoAimYawVelocity = 0f;
+
+            _autoAimActive = true;
+            _autoAimTarget = worldTarget.Value;
+            _autoAimSmoothTime = Mathf.Clamp(yawSmoothTime, MinFollowSmoothTime, MaxFollowSmoothTime);
         }
 
         /// <summary>Instantly return to the base viewpoint (used by Recenter), cancelling both the
@@ -367,6 +430,8 @@ namespace GhostLap
         /// </summary>
         public void ClearFollowTarget(bool keepCurrentPosition = false)
         {
+            ClearAutoAim();
+
             if (!IsFollowing)
             {
                 _followVelocity = Vector3.zero;
@@ -408,7 +473,13 @@ namespace GhostLap
 
             // Turn first: the head pose is current (LateUpdate runs after tracking) and the walk
             // basis below must be the post-turn one. Pure yaw about the eyes, never pitch/roll.
-            if (dt > 0f) ApplyTurn(dt);
+            // Auto-aim runs after the user's turn so a manual turn pauses it in the same frame;
+            // both rotate the root before the walk basis is rebuilt.
+            if (dt > 0f)
+            {
+                ApplyTurn(dt);
+                ApplyAutoAim(dt);
+            }
 
             Vector3 forward = _headCamera.forward;
             forward.y = 0f;
@@ -478,7 +549,65 @@ namespace GhostLap
                                              TurnSmoothTime, Mathf.Infinity, dt);
 
             if (Mathf.Abs(_turnVelocity) < TurnSpeedEpsilon) return;
-            AddYawDegrees(_turnVelocity * dt);
+            // A live axis means the player is steering: mark the turn manual so auto-aim yields.
+            // The residual rate after release decays through the non-manual path.
+            ApplyYaw(_turnVelocity * dt, Mathf.Abs(axis) > TurnSpeedEpsilon);
+        }
+
+        /// <summary>
+        /// Damped horizontal auto-aim. While paused by a manual turn it applies nothing (and
+        /// resets its rate, so the resume is smooth). The absolute gaze yaw is damped toward the
+        /// absolute aim yaw every frame, which trails a moving target smoothly instead of
+        /// oscillating around it; the yaw is never pitched or rolled.
+        /// </summary>
+        void ApplyAutoAim(float dt)
+        {
+            if (!_autoAimActive) return;
+            if (Time.time < _autoAimPauseUntil)
+            {
+                _autoAimYawVelocity = 0f;
+                return;
+            }
+            if (_headCamera == null || _locomotionRoot == null) return;
+
+            Vector3 toTarget = _autoAimTarget - _headCamera.position;
+            toTarget.y = 0f;
+
+            Vector3 forward = _headCamera.forward;
+            forward.y = 0f;
+
+            if (toTarget.sqrMagnitude < MinForwardLengthSqr) return;
+            if (forward.sqrMagnitude < MinForwardLengthSqr) return;
+
+            float remaining = Vector3.SignedAngle(forward, toTarget, Vector3.up);
+            if (float.IsNaN(remaining) || float.IsInfinity(remaining)) return;
+
+            if (Mathf.Abs(remaining) < MinYawStepDeg)
+            {
+                _autoAimYawVelocity = 0f;
+                return;
+            }
+
+            // Damp the ABSOLUTE gaze yaw toward the absolute aim yaw (current + remaining).
+            // Feeding SmoothDampAngle a constant 0 instead would re-seed the damper every frame
+            // and oscillate on a fast-moving target; the absolute form is a proper critically
+            // damped follower. DeltaAngle then gives this frame's yaw step.
+            float currentYaw = Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg;
+            float aimYaw = currentYaw + remaining;
+            float dampedYaw = Mathf.SmoothDampAngle(currentYaw, aimYaw, ref _autoAimYawVelocity,
+                                                    _autoAimSmoothTime, Mathf.Infinity, dt);
+            float step = Mathf.DeltaAngle(currentYaw, dampedYaw);
+            if (Mathf.Abs(step) < MinYawStepDeg) return;
+            ApplyYaw(step, false);
+        }
+
+        void ClearAutoAim()
+        {
+            _autoAimActive = false;
+            _autoAimTarget = Vector3.zero;
+            _autoAimSmoothTime = DefaultFollowSmoothTime;
+            _autoAimYawVelocity = 0f;
+            _autoAimPauseUntil = 0f;
         }
 
         /// <summary>
@@ -487,7 +616,7 @@ namespace GhostLap
         /// turns in place. Rotating the root is enough because the rig's local pose belongs to
         /// head tracking; nothing here writes the head's local transform.
         /// </summary>
-        void RotateYawAroundHead(float deltaDeg)
+        void RotateYawAroundHead(float deltaDeg, bool hardSnap = false)
         {
             if (_locomotionRoot == null || _headCamera == null) return;
             if (float.IsNaN(deltaDeg) || float.IsInfinity(deltaDeg)) return;
@@ -499,8 +628,27 @@ namespace GhostLap
             _locomotionRoot.rotation = q * _locomotionRoot.rotation;
 
             // Following: UpdateFollow owns root.position (translation only) and recomputes its
-            // target from the live head delta, so the rotated pose is already consistent.
-            if (IsFollowing) return;
+            // target from the live head delta, so the rotated POSE is already consistent. The
+            // damper state, however, is a world velocity captured before the turn; if it is left
+            // alone the next SmoothDamp step carries the head sideways, away from the pose that
+            // was just aligned (the rotation-pivot vs follow bug). Rotate the state with the same
+            // quaternion so the chase keeps its speed in the new facing; an instant snap (beat
+            // cut / zoom landing) drops it instead, because any residual velocity would visibly
+            // pull the head for a frame.
+            if (IsFollowing)
+            {
+                if (hardSnap)
+                {
+                    _followVelocity = Vector3.zero;
+                    _followAppliedVelocity = Vector3.zero;
+                }
+                else
+                {
+                    _followVelocity = q * _followVelocity;
+                    _followAppliedVelocity = q * _followAppliedVelocity;
+                }
+                return;
+            }
 
             // Free mode: ApplyOffset() writes base + manual, so both have to turn with the rig or
             // the next frame would yank the root back to the pre-turn base and throw the head

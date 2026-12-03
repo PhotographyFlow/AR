@@ -1,0 +1,1693 @@
+{
+ "car": "Schumacher",
+ "source_blend": "1990_Schumacher.blend (external master file; packed textures extracted into ./Textures)",
+ "fbx_file": "Schumacher.fbx",
+ "fbx_bytes": 3250844,
+ "blender_version": "5.2.0 LTS",
+ "axis_export": {
+  "axis_forward": "-Z",
+  "axis_up": "Y",
+  "global_scale": 1.0,
+  "note": "Blender world space Z-up; apply_transform baked before export; FBX default Y-up conversion."
+ },
+ "mesh": {
+  "object": "zizh_estonia_25",
+  "verts": 80119,
+  "polys": 80886,
+  "slots": 47,
+  "bounds_local": {
+   "min": [
+    -0.86455,
+    -2.00565,
+    -0.01393
+   ],
+   "max": [
+    0.86239,
+    2.02748,
+    0.98511
+   ]
+  },
+  "dims": [
+   1.72694,
+   4.03313,
+   0.99904
+  ]
+ },
+ "materials": [
+  {
+   "slot": 0,
+   "material": "carbody",
+   "base_texture_source": "carbody.dds",
+   "base_texture_file": "carbody.png",
+   "normal_texture_source": null,
+   "normal_texture_file": null,
+   "spec_texture_source": "carbody_details.dds",
+   "spec_texture_file": "carbody_details.png",
+   "extra_textures": [
+    {
+     "source": "carbody_b.dds",
+     "file": "carbody_b.png",
+     "linked_as": [
+      "NORMAL_MAP:Color"
+     ]
+    }
+   ],
+   "bounds_min": [
+    -0.6307,
+    -2.0056,
+    0.0408
+   ],
+   "bounds_max": [
+    0.6307,
+    2.0275,
+    0.9851
+   ],
+   "polys": 6803
+  },
+  {
+   "slot": 1,
+   "material": "rear_susp",
+   "base_texture_source": "rear_susp.dds",
+   "base_texture_file": "rear_susp.png",
+   "normal_texture_source": "777_Normal_256.png",
+   "normal_texture_file": "777_Normal_256.png",
+   "spec_texture_source": null,
+   "spec_texture_file": null,
+   "extra_textures": [],
+   "bounds_min": [
+    -0.591,
+    1.0594,
+    0.1142
+   ],
+   "bounds_max": [
+    0.5912,
+    1.45,
+    0.4506
+   ],
+   "polys": 4884
+  },
+  {
+   "slot": 2,
+   "material": "front_susp",
+   "base_texture_source": "front_susp.dds",
+   "base_texture_file": "front_susp.png",
+   "normal_texture_source": "777_Normal_256.png",
+   "normal_texture_file": "777_Normal_256.png",
+   "spec_texture_source": null,
+   "spec_texture_file": null,
+   "extra_textures": [],
+   "bounds_min": [
+    -0.7035,
+    -1.5402,
+    0.0645
+   ],
+   "bounds_max": [
+    0.7034,
+    -0.9628,
+    0.4137
+   ],
+   "polys": 3856
+  },
+  {
+   "slot": 3,
+   "material": "e21_dash_glass",
+   "base_texture_source": "e21_dash_glass.dds",
+   "base_texture_file": "e21_dash_glass.png",
+   "normal_texture_source": null,
+   "normal_texture_file": null,
+   "spec_texture_source": null,
+   "spec_texture_file": null,
+   "extra_textures": [],
+   "bounds_min": [
+    -0.0986,
+    -0.5426,
+    0.527
+   ],
+   "bounds_max": [
+    0.1003,
+    -0.51,
+    0.6008
+   ],
+   "polys": 69
+  },
+  {
+   "slot": 4,
+   "material": "E21TACH",
+   "base_texture_source": "E21TACH.dds",
+   "base_texture_file": "E21TACH.png",
+   "normal_texture_source": null,
+   "normal_texture_file": null,
+   "spec_texture_source": null,
+   "spec_texture_file": null,
+   "extra_textures": [],
+   "bounds_min": [
+    -0.0403,
+    -0.5481,
+    0.5242
+   ],
+   "bounds_max": [
+    0.0404,
+    -0.5153,
+    0.5979
+   ],
+   "polys": 23
+  },
+  {
+   "slot": 5,
+   "material": "RSPINDLE",
+   "base_texture_source": "rspindle.dds",
+   "base_texture_file": "rspindle.png",
+   "normal_texture_source": "777_Normal_256.png",
+   "normal_texture_file": "777_Normal_256.png",
+   "spec_texture_source": null,
+   "spec_texture_file": null,
+   "extra_textures": [],
+   "bounds_min": [
+    -0.6379,
+    1.2584,
+    0.1439
+   ],
+   "bounds_max": [
+    0.6375,
+    1.4387,
+    0.4533
+   ],
+   "polys": 416
+  },
+  {
+   "slot": 6,
+   "material": "RT_Tire_Side",
+   "base_texture_source": "GOMMA_BASE2.dds",
+   "base_texture_file": "GOMMA_BASE2.png",
+   "normal_texture_source": "GOMMA_BASE_nm.dds",
+   "normal_texture_file": "GOMMA_BASE_nm.png",
+   "spec_texture_source": null,
+   "spec_texture_file": null,
+   "extra_textures": [],
+   "bounds_min": [
+    -0.8646,
+    -1.5752,
+    -0.0139
+   ],
+   "bounds_max": [
+    0.8624,
+    1.588,
+    0.5619
+   ],
+   "polys": 5120
+  },
+  {
+   "slot": 7,
+   "material": "est_frim_details",
+   "base_texture_source": "est_frim.dds",
+   "base_texture_file": "est_frim.png",
+   "normal_texture_source": "bump.dds",
+   "normal_texture_file": "bump.png",
+   "spec_texture_source": "scratches2.dds",
+   "spec_texture_file": "scratches2.png",
+   "extra_textures": [],
+   "bounds_min": [
+    -0.8472,
+    -1.3547,
+    0.1155
+   ],
+   "bounds_max": [
+    0.8472,
+    1.3548,
+    0.3287
+   ],
+   "polys": 2148
+  },
+  {
+   "slot": 8,
+   "material": "est_frim",
+   "base_texture_source": "est_frim.dds",
+   "base_texture_file": "est_frim.png",
+   "normal_texture_source": "bump.dds",
+   "normal_texture_file": "bump.png",
+   "spec_texture_source": "scratches2.dds",
+   "spec_texture_file": "scratches2.png",
+   "extra_textures": [],
+   "bounds_min": [
+    -0.8619,
+    -1.4914,
+    0.0683
+   ],
+   "bounds_max": [
+    0.8619,
+    1.4914,
+    0.4688
+   ],
+   "polys": 12988
+  },
+  {
+   "slot": 9,
+   "material": "est_frim_blur",
+   "base_texture_source": "est_frim_blur.dds",
+   "base_texture_file": "est_frim_blur.png",
+   "normal_texture_source": "est_frim_blur_nm.dds",
+   "normal_texture_file": "est_frim_blur_nm.png",
+   "spec_texture_source": "scratches2.dds",
+   "spec_texture_file": "scratches2.png",
+   "extra_textures": [],
+   "bounds_min": [
+    -0.833,
+    -1.4605,
+    0.1055
+   ],
+   "bounds_max": [
+    0.833,
+    1.4605,
+    0.437
+   ],
+   "polys": 9728
+  },
+  {
+   "slot": 10,
+   "material": "rkardan1",
+   "base_texture_source": "rkardan1.dds",
+   "base_texture_file": "rkardan1.png",
+   "normal_texture_source": "777_Normal_256.png",
+   "normal_texture_file": "777_Normal_256.png",
+   "spec_texture_source": null,
+   "spec_texture_file": null,
+   "extra_textures": [],
+   "bounds_min": [
+    -0.6636,
+    1.2786,
+    0.2203
+   ],
+   "bounds_max": [
+    0.6633,
+    1.3214,
+    0.316
+   ],
+   "polys": 772
+  },
+  {
+   "slot": 11,
+   "material": "rkardan2",
+   "base_texture_source": "rkardan2.dds",
+   "base_texture_file": "rkardan2.png",
+   "normal_texture_source": "777_Normal_256.png",
+   "normal_texture_file": "777_Normal_256.png",
+   "spec_texture_source": null,
+   "spec_texture_file": null,
+   "extra_textures": [],
+   "bounds_min": [
+    -0.5031,
+    1.2509,
+    0.2272
+   ],
+   "bounds_max": [
+    0.5026,
+    1.3491,
+    0.3231
+   ],
+   "polys": 1800
+  },
+  {
+   "slot": 12,
+   "material": "rkardan3",
+   "base_texture_source": "rkardan3.dds",
+   "base_texture_file": "rkardan3.png",
+   "normal_texture_source": "777_Normal_256.png",
+   "normal_texture_file": "777_Normal_256.png",
+   "spec_texture_source": null,
+   "spec_texture_file": null,
+   "extra_textures": [],
+   "bounds_min": [
+    -0.198,
+    1.2526,
+    0.2537
+   ],
+   "bounds_max": [
+    0.1978,
+    1.3474,
+    0.2974
+   ],
+   "polys": 772
+  },
+  {
+   "slot": 13,
+   "material": "brake_disc",
+   "base_texture_source": "brake_disc.dds",
+   "base_texture_file": "brake_disc.png",
+   "normal_texture_source": "brake_disc_nm.dds",
+   "normal_texture_file": "brake_disc_nm.png",
+   "spec_texture_source": null,
+   "spec_texture_file": null,
+   "extra_textures": [],
+   "bounds_min": [
+    -0.7801,
+    -1.411,
+    0.1505
+   ],
+   "bounds_max": [
+    0.7801,
+    1.411,
+    0.384
+   ],
+   "polys": 1040
+  },
+  {
+   "slot": 14,
+   "material": "F_susp_bearings",
+   "base_texture_source": "F_susp_bearings.dds",
+   "base_texture_file": "F_susp_bearings.png",
+   "normal_texture_source": "777_Normal_256.png",
+   "normal_texture_file": "777_Normal_256.png",
+   "spec_texture_source": null,
+   "spec_texture_file": null,
+   "extra_textures": [],
+   "bounds_min": [
+    -0.702,
+    -1.5435,
+    0.0517
+   ],
+   "bounds_max": [
+    0.7021,
+    -0.9594,
+    0.3788
+   ],
+   "polys": 2040
+  },
+  {
+   "slot": 15,
+   "material": "FSPINDLE",
+   "base_texture_source": "fspindle.dds",
+   "base_texture_file": "fspindle.png",
+   "normal_texture_source": "bump.dds",
+   "normal_texture_file": "bump.png",
+   "spec_texture_source": null,
+   "spec_texture_file": null,
+   "extra_textures": [],
+   "bounds_min": [
+    -0.7713,
+    -1.445,
+    0.1363
+   ],
+   "bounds_max": [
+    0.7713,
+    -1.2307,
+    0.3958
+   ],
+   "polys": 628
+  },
+  {
+   "slot": 16,
+   "material": "DASH",
+   "base_texture_source": "dash.dds.001",
+   "base_texture_file": "dash.png",
+   "normal_texture_source": "bump.dds",
+   "normal_texture_file": "bump.png",
+   "spec_texture_source": "scratches3.dds",
+   "spec_texture_file": "scratches3.png",
+   "extra_textures": [],
+   "bounds_min": [
+    -0.1783,
+    -0.5615,
+    0.5074
+   ],
+   "bounds_max": [
+    0.1784,
+    -0.5092,
+    0.6246
+   ],
+   "polys": 16
+  },
+  {
+   "slot": 17,
+   "material": "steer_column",
+   "base_texture_source": "steer_column.dds",
+   "base_texture_file": "steer_column.png",
+   "normal_texture_source": "bump.dds",
+   "normal_texture_file": "bump.png",
+   "spec_texture_source": "scratches3.dds",
+   "spec_texture_file": "scratches3.png",
+   "extra_textures": [],
+   "bounds_min": [
+    -0.0072,
+    -0.7252,
+    0.4364
+   ],
+   "bounds_max": [
+    0.0072,
+    -0.4209,
+    0.5309
+   ],
+   "polys": 44
+  },
+  {
+   "slot": 18,
+   "material": "SWHEEL",
+   "base_texture_source": "swheel.dds",
+   "base_texture_file": "swheel.png",
+   "normal_texture_source": "bump.dds",
+   "normal_texture_file": "bump.png",
+   "spec_texture_source": "scratches3.dds",
+   "spec_texture_file": "scratches3.png",
+   "extra_textures": [],
+   "bounds_min": [
+    -0.1253,
+    -0.467,
+    0.4018
+   ],
+   "bounds_max": [
+    0.1302,
+    -0.3802,
+    0.6486
+   ],
+   "polys": 726
+  },
+  {
+   "slot": 19,
+   "material": "chrome",
+   "base_texture_source": "grey.dds",
+   "base_texture_file": "grey.png",
+   "normal_texture_source": null,
+   "normal_texture_file": null,
+   "spec_texture_source": null,
+   "spec_texture_file": null,
+   "extra_textures": [],
+   "bounds_min": [
+    -0.1267,
+    -0.5142,
+    0.0702
+   ],
+   "bounds_max": [
+    0.2629,
+    1.2358,
+    0.4183
+   ],
+   "polys": 1516
+  },
+  {
+   "slot": 20,
+   "material": "belt",
+   "base_texture_source": "Cintura_Seatbelt.dds",
+   "base_texture_file": "Cintura_Seatbelt.png",
+   "normal_texture_source": "Cintura_Seatbelt_NM.dds",
+   "normal_texture_file": "Cintura_Seatbelt_NM.png",
+   "spec_texture_source": null,
+   "spec_texture_file": null,
+   "extra_textures": [
+    {
+     "source": "Cintura_Seatbelt.dds",
+     "file": "Cintura_Seatbelt.png",
+     "linked_as": [
+      "BSDF_PRINCIPLED:Alpha"
+     ]
+    }
+   ],
+   "bounds_min": [
+    -0.2068,
+    -0.682,
+    0.0398
+   ],
+   "bounds_max": [
+    0.2047,
+    0.244,
+    0.5899
+   ],
+   "polys": 796
+  },
+  {
+   "slot": 21,
+   "material": "FRAME",
+   "base_texture_source": "e21frame.dds",
+   "base_texture_file": "e21frame.png",
+   "normal_texture_source": "bump.dds",
+   "normal_texture_file": "bump.png",
+   "spec_texture_source": "scratches3.dds",
+   "spec_texture_file": "scratches3.png",
+   "extra_textures": [],
+   "bounds_min": [
+    -0.2618,
+    -0.6609,
+    0.089
+   ],
+   "bounds_max": [
+    0.2618,
+    0.3809,
+    0.6413
+   ],
+   "polys": 900
+  },
+  {
+   "slot": 22,
+   "material": "parts",
+   "base_texture_source": "parts.dds",
+   "base_texture_file": "parts.png",
+   "normal_texture_source": "777_Normal_256.png",
+   "normal_texture_file": "777_Normal_256.png",
+   "spec_texture_source": null,
+   "spec_texture_file": null,
+   "extra_textures": [],
+   "bounds_min": [
+    -0.3369,
+    0.5078,
+    0.4336
+   ],
+   "bounds_max": [
+    -0.073,
+    0.8804,
+    0.5898
+   ],
+   "polys": 1444
+  },
+  {
+   "slot": 23,
+   "material": "bottom",
+   "base_texture_source": "bottom.dds",
+   "base_texture_file": "bottom.png",
+   "normal_texture_source": null,
+   "normal_texture_file": null,
+   "spec_texture_source": null,
+   "spec_texture_file": null,
+   "extra_textures": [],
+   "bounds_min": [
+    -0.6396,
+    -0.5267,
+    0.0185
+   ],
+   "bounds_max": [
+    0.6396,
+    1.8342,
+    0.117
+   ],
+   "polys": 88
+  },
+  {
+   "slot": 24,
+   "material": "WCEXTRA7",
+   "base_texture_source": "parts.dds",
+   "base_texture_file": "parts.png",
+   "normal_texture_source": "777_Normal_256.png",
+   "normal_texture_file": "777_Normal_256.png",
+   "spec_texture_source": null,
+   "spec_texture_file": null,
+   "extra_textures": [],
+   "bounds_min": [
+    -0.3114,
+    0.5608,
+    0.0705
+   ],
+   "bounds_max": [
+    0.0475,
+    1.7509,
+    0.3425
+   ],
+   "polys": 442
+  },
+  {
+   "slot": 25,
+   "material": "e20_engine_part",
+   "base_texture_source": "e20_engine_part.dds",
+   "base_texture_file": "e20_engine_part.png",
+   "normal_texture_source": "bump.dds",
+   "normal_texture_file": "bump.png",
+   "spec_texture_source": "scratches3.dds",
+   "spec_texture_file": "scratches3.png",
+   "extra_textures": [],
+   "bounds_min": [
+    -0.1726,
+    0.473,
+    0.2778
+   ],
+   "bounds_max": [
+    0.1938,
+    0.9495,
+    0.672
+   ],
+   "polys": 950
+  },
+  {
+   "slot": 26,
+   "material": "e20_engine_Can",
+   "base_texture_source": "e20_engine_Can.dds",
+   "base_texture_file": "e20_engine_Can.png",
+   "normal_texture_source": "bump.dds",
+   "normal_texture_file": "bump.png",
+   "spec_texture_source": "scratches3.dds",
+   "spec_texture_file": "scratches3.png",
+   "extra_textures": [],
+   "bounds_min": [
+    0.1376,
+    0.7337,
+    0.3046
+   ],
+   "bounds_max": [
+    0.2527,
+    0.932,
+    0.5324
+   ],
+   "polys": 280
+  },
+  {
+   "slot": 27,
+   "material": "e20_engine",
+   "base_texture_source": "e20_engine.dds",
+   "base_texture_file": "e20_engine.png",
+   "normal_texture_source": "bump.dds",
+   "normal_texture_file": "bump.png",
+   "spec_texture_source": "scratches3.dds",
+   "spec_texture_file": "scratches3.png",
+   "extra_textures": [],
+   "bounds_min": [
+    -0.1411,
+    0.4621,
+    0.0438
+   ],
+   "bounds_max": [
+    0.1862,
+    0.941,
+    0.5687
+   ],
+   "polys": 1458
+  },
+  {
+   "slot": 28,
+   "material": "e18_gearbox",
+   "base_texture_source": "e18_gearbox.dds",
+   "base_texture_file": "e18_gearbox.png",
+   "normal_texture_source": "777_Normal_256.png",
+   "normal_texture_file": "777_Normal_256.png",
+   "spec_texture_source": null,
+   "spec_texture_file": null,
+   "extra_textures": [],
+   "bounds_min": [
+    -0.2158,
+    0.9329,
+    0.0986
+   ],
+   "bounds_max": [
+    0.2001,
+    1.6298,
+    0.4402
+   ],
+   "polys": 1894
+  },
+  {
+   "slot": 29,
+   "material": "gearbox_plashka",
+   "base_texture_source": "gearbox_plashka.dds",
+   "base_texture_file": "gearbox_plashka.png",
+   "normal_texture_source": "777_Normal_256.png",
+   "normal_texture_file": "777_Normal_256.png",
+   "spec_texture_source": null,
+   "spec_texture_file": null,
+   "extra_textures": [],
+   "bounds_min": [
+    -0.1284,
+    1.2312,
+    0.2014
+   ],
+   "bounds_max": [
+    0.1284,
+    1.3688,
+    0.3453
+   ],
+   "polys": 768
+  },
+  {
+   "slot": 30,
+   "material": "podramnik",
+   "base_texture_source": "podramnik.dds",
+   "base_texture_file": "podramnik.png",
+   "normal_texture_source": "bump.dds",
+   "normal_texture_file": "bump.png",
+   "spec_texture_source": "scratches3.dds",
+   "spec_texture_file": "scratches3.png",
+   "extra_textures": [],
+   "bounds_min": [
+    -0.3131,
+    0.5823,
+    0.1019
+   ],
+   "bounds_max": [
+    0.3131,
+    1.5491,
+    0.4074
+   ],
+   "polys": 1112
+  },
+  {
+   "slot": 31,
+   "material": "e20_rear_spring",
+   "base_texture_source": "e20_rear_amort.dds",
+   "base_texture_file": "e20_rear_amort.png",
+   "normal_texture_source": "bump.dds",
+   "normal_texture_file": "bump.png",
+   "spec_texture_source": "scratches3.dds",
+   "spec_texture_file": "scratches3.png",
+   "extra_textures": [],
+   "bounds_min": [
+    -0.2771,
+    1.1537,
+    0.1557
+   ],
+   "bounds_max": [
+    0.2767,
+    1.2466,
+    0.3113
+   ],
+   "polys": 8126
+  },
+  {
+   "slot": 32,
+   "material": "e20_rear_amort",
+   "base_texture_source": "e20_rear_amort.dds",
+   "base_texture_file": "e20_rear_amort.png",
+   "normal_texture_source": "777_Normal_256.png",
+   "normal_texture_file": "777_Normal_256.png",
+   "spec_texture_source": null,
+   "spec_texture_file": null,
+   "extra_textures": [],
+   "bounds_min": [
+    -0.2791,
+    1.153,
+    0.1107
+   ],
+   "bounds_max": [
+    0.2794,
+    1.2473,
+    0.4263
+   ],
+   "polys": 1152
+  },
+  {
+   "slot": 33,
+   "material": "carbodyIN",
+   "base_texture_source": "carbodyin.dds",
+   "base_texture_file": "carbodyin.png",
+   "normal_texture_source": "carbodyIN_nm.dds",
+   "normal_texture_file": "carbodyIN_nm.png",
+   "spec_texture_source": null,
+   "spec_texture_file": null,
+   "extra_textures": [],
+   "bounds_min": [
+    -0.6234,
+    -2.0056,
+    0.0408
+   ],
+   "bounds_max": [
+    0.6234,
+    1.51,
+    0.7706
+   ],
+   "polys": 4627
+  },
+  {
+   "slot": 34,
+   "material": "LDIAL",
+   "base_texture_source": "LDIAL.DDS",
+   "base_texture_file": "LDIAL.png",
+   "normal_texture_source": null,
+   "normal_texture_file": null,
+   "spec_texture_source": null,
+   "spec_texture_file": null,
+   "extra_textures": [],
+   "bounds_min": [
+    0.056,
+    -0.534,
+    0.5278
+   ],
+   "bounds_max": [
+    0.1003,
+    -0.5125,
+    0.5699
+   ],
+   "polys": 82
+  },
+  {
+   "slot": 35,
+   "material": "RDIAL",
+   "base_texture_source": "RDIAL.DDS",
+   "base_texture_file": "RDIAL.png",
+   "normal_texture_source": null,
+   "normal_texture_file": null,
+   "spec_texture_source": null,
+   "spec_texture_file": null,
+   "extra_textures": [],
+   "bounds_min": [
+    -0.0986,
+    -0.534,
+    0.5278
+   ],
+   "bounds_max": [
+    -0.0543,
+    -0.5124,
+    0.5698
+   ],
+   "polys": 78
+  },
+  {
+   "slot": 36,
+   "material": "E21BLACK",
+   "base_texture_source": "E21BLACK.dds",
+   "base_texture_file": "E21BLACK.png",
+   "normal_texture_source": null,
+   "normal_texture_file": null,
+   "spec_texture_source": null,
+   "spec_texture_file": null,
+   "extra_textures": [
+    {
+     "source": "E21BLACK.dds",
+     "file": "E21BLACK.png",
+     "linked_as": [
+      "NORMAL_MAP:Color"
+     ]
+    }
+   ],
+   "bounds_min": [
+    -0.1036,
+    -0.5484,
+    0.5206
+   ],
+   "bounds_max": [
+    0.1053,
+    -0.5066,
+    0.6062
+   ],
+   "polys": 552
+  },
+  {
+   "slot": 37,
+   "material": "arrow",
+   "base_texture_source": "arrow.dds",
+   "base_texture_file": "arrow.png",
+   "normal_texture_source": null,
+   "normal_texture_file": null,
+   "spec_texture_source": null,
+   "spec_texture_file": null,
+   "extra_textures": [],
+   "bounds_min": [
+    -0.077,
+    -0.5281,
+    0.544
+   ],
+   "bounds_max": [
+    0.0904,
+    -0.5214,
+    0.5573
+   ],
+   "polys": 24
+  },
+  {
+   "slot": 38,
+   "material": "Material_#28",
+   "base_texture_source": "arrow_rpm.dds",
+   "base_texture_file": "arrow_rpm.png",
+   "normal_texture_source": null,
+   "normal_texture_file": null,
+   "spec_texture_source": null,
+   "spec_texture_file": null,
+   "extra_textures": [],
+   "bounds_min": [
+    -0.0146,
+    -0.535,
+    0.5407
+   ],
+   "bounds_max": [
+    0.0325,
+    -0.5201,
+    0.5729
+   ],
+   "polys": 288
+  },
+  {
+   "slot": 39,
+   "material": "lamp_0",
+   "base_texture_source": "FRAME.DDS",
+   "base_texture_file": "FRAME.png",
+   "normal_texture_source": null,
+   "normal_texture_file": null,
+   "spec_texture_source": null,
+   "spec_texture_file": null,
+   "extra_textures": [],
+   "bounds_min": [
+    -0.1277,
+    -0.54,
+    0.5697
+   ],
+   "bounds_max": [
+    -0.1134,
+    -0.5336,
+    0.5828
+   ],
+   "polys": 48
+  },
+  {
+   "slot": 40,
+   "material": "lamp_1",
+   "base_texture_source": "FRAME.DDS",
+   "base_texture_file": "FRAME.png",
+   "normal_texture_source": null,
+   "normal_texture_file": null,
+   "spec_texture_source": null,
+   "spec_texture_file": null,
+   "extra_textures": [],
+   "bounds_min": [
+    -0.1277,
+    -0.5397,
+    0.5697
+   ],
+   "bounds_max": [
+    -0.1134,
+    -0.5333,
+    0.5828
+   ],
+   "polys": 48
+  },
+  {
+   "slot": 41,
+   "material": "lamp_2",
+   "base_texture_source": "FRAME.DDS",
+   "base_texture_file": "FRAME.png",
+   "normal_texture_source": null,
+   "normal_texture_file": null,
+   "spec_texture_source": null,
+   "spec_texture_file": null,
+   "extra_textures": [],
+   "bounds_min": [
+    -0.1277,
+    -0.5393,
+    0.5697
+   ],
+   "bounds_max": [
+    -0.1134,
+    -0.5329,
+    0.5828
+   ],
+   "polys": 48
+  },
+  {
+   "slot": 42,
+   "material": "MAT_MIRROR",
+   "base_texture_source": "MIRROR_PLACEMENT.png",
+   "base_texture_file": "MIRROR_PLACEMENT.png",
+   "normal_texture_source": null,
+   "normal_texture_file": null,
+   "spec_texture_source": null,
+   "spec_texture_file": null,
+   "extra_textures": [],
+   "bounds_min": [
+    -0.3557,
+    -0.5836,
+    0.6257
+   ],
+   "bounds_max": [
+    0.3557,
+    -0.5599,
+    0.6768
+   ],
+   "polys": 40
+  },
+  {
+   "slot": 43,
+   "material": "frame_bottom",
+   "base_texture_source": "frame_bottom.dds",
+   "base_texture_file": "frame_bottom.png",
+   "normal_texture_source": null,
+   "normal_texture_file": null,
+   "spec_texture_source": null,
+   "spec_texture_file": null,
+   "extra_textures": [],
+   "bounds_min": [
+    -0.2608,
+    -1.2066,
+    0.0416
+   ],
+   "bounds_max": [
+    0.2608,
+    0.2081,
+    0.5705
+   ],
+   "polys": 60
+  },
+  {
+   "slot": 44,
+   "material": "e20_cooler",
+   "base_texture_source": "e20_cooler.dds",
+   "base_texture_file": "e20_cooler.png",
+   "normal_texture_source": "e20_cooler_bump.dds",
+   "normal_texture_file": "e20_cooler_bump.png",
+   "spec_texture_source": null,
+   "spec_texture_file": null,
+   "extra_textures": [],
+   "bounds_min": [
+    -0.598,
+    -0.0686,
+    0.0492
+   ],
+   "bounds_max": [
+    0.598,
+    0.3861,
+    0.3013
+   ],
+   "polys": 24
+  },
+  {
+   "slot": 45,
+   "material": "e25_seat",
+   "base_texture_source": "e25_seat.dds",
+   "base_texture_file": "e25_seat.png",
+   "normal_texture_source": "bump.dds",
+   "normal_texture_file": "bump.png",
+   "spec_texture_source": "RFACTOR_HELMET.DDS",
+   "spec_texture_file": "RFACTOR_HELMET.png",
+   "extra_textures": [],
+   "bounds_min": [
+    -0.2074,
+    -0.7029,
+    0.0437
+   ],
+   "bounds_max": [
+    0.2074,
+    0.2003,
+    0.547
+   ],
+   "polys": 130
+  },
+  {
+   "slot": 46,
+   "material": "rear_light",
+   "base_texture_source": "parts.dds",
+   "base_texture_file": "parts.png",
+   "normal_texture_source": "bump.dds",
+   "normal_texture_file": "bump.png",
+   "spec_texture_source": null,
+   "spec_texture_file": null,
+   "extra_textures": [],
+   "bounds_min": [
+    -0.0418,
+    1.6403,
+    0.2532
+   ],
+   "bounds_max": [
+    0.0418,
+    1.6874,
+    0.3371
+   ],
+   "polys": 38
+  }
+ ],
+ "textures": {
+  "777_Normal_256.png": {
+   "file": "777_Normal_256.png",
+   "source_name": "777_Normal_256.png",
+   "size": [
+    256,
+    256
+   ],
+   "bytes": 152822,
+   "colorspace": "Non-Color",
+   "method": "packed_png_passthrough"
+  },
+  "arrow.dds": {
+   "file": "arrow.png",
+   "source_name": "arrow.dds",
+   "size": [
+    256,
+    256
+   ],
+   "bytes": 760,
+   "colorspace": "sRGB",
+   "method": "packed_png_passthrough"
+  },
+  "arrow_rpm.dds": {
+   "file": "arrow_rpm.png",
+   "source_name": "arrow_rpm.dds",
+   "size": [
+    512,
+    512
+   ],
+   "bytes": 4920,
+   "colorspace": "sRGB",
+   "method": "packed_png_passthrough"
+  },
+  "bottom.dds": {
+   "file": "bottom.png",
+   "source_name": "bottom.dds",
+   "size": [
+    60,
+    60
+   ],
+   "bytes": 175,
+   "colorspace": "sRGB",
+   "method": "packed_png_passthrough"
+  },
+  "brake_disc.dds": {
+   "file": "brake_disc.png",
+   "source_name": "brake_disc.dds",
+   "size": [
+    512,
+    512
+   ],
+   "bytes": 151547,
+   "colorspace": "sRGB",
+   "method": "packed_png_passthrough"
+  },
+  "brake_disc_nm.dds": {
+   "file": "brake_disc_nm.png",
+   "source_name": "brake_disc_nm.dds",
+   "size": [
+    512,
+    512
+   ],
+   "bytes": 139702,
+   "colorspace": "Non-Color",
+   "method": "packed_png_passthrough"
+  },
+  "bump.dds": {
+   "file": "bump.png",
+   "source_name": "bump.dds",
+   "size": [
+    32,
+    32
+   ],
+   "bytes": 174,
+   "colorspace": "Non-Color",
+   "method": "packed_png_passthrough"
+  },
+  "carbody.dds": {
+   "file": "carbody.png",
+   "source_name": "carbody.dds",
+   "size": [
+    4096,
+    2048
+   ],
+   "bytes": 1265567,
+   "colorspace": "sRGB",
+   "method": "packed_png_passthrough"
+  },
+  "carbody_b.dds": {
+   "file": "carbody_b.png",
+   "source_name": "carbody_b.dds",
+   "size": [
+    32,
+    32
+   ],
+   "bytes": 109,
+   "colorspace": "Non-Color",
+   "method": "packed_png_passthrough"
+  },
+  "carbody_details.dds": {
+   "file": "carbody_details.png",
+   "source_name": "carbody_details.dds",
+   "size": [
+    60,
+    60
+   ],
+   "bytes": 175,
+   "colorspace": "Non-Color",
+   "method": "packed_png_passthrough"
+  },
+  "carbodyin.dds": {
+   "file": "carbodyin.png",
+   "source_name": "carbodyin.dds",
+   "size": [
+    1024,
+    1024
+   ],
+   "bytes": 238413,
+   "colorspace": "sRGB",
+   "method": "packed_png_passthrough"
+  },
+  "carbodyIN_nm.dds": {
+   "file": "carbodyIN_nm.png",
+   "source_name": "carbodyIN_nm.dds",
+   "size": [
+    1024,
+    1024
+   ],
+   "bytes": 1018857,
+   "colorspace": "Non-Color",
+   "method": "packed_png_passthrough"
+  },
+  "Cintura_Seatbelt.dds": {
+   "file": "Cintura_Seatbelt.png",
+   "source_name": "Cintura_Seatbelt.dds",
+   "size": [
+    256,
+    256
+   ],
+   "bytes": 65037,
+   "colorspace": "sRGB",
+   "method": "packed_png_passthrough"
+  },
+  "Cintura_Seatbelt_NM.dds": {
+   "file": "Cintura_Seatbelt_NM.png",
+   "source_name": "Cintura_Seatbelt_NM.dds",
+   "size": [
+    256,
+    256
+   ],
+   "bytes": 57286,
+   "colorspace": "Non-Color",
+   "method": "packed_png_passthrough"
+  },
+  "dash.dds.001": {
+   "file": "dash.png",
+   "source_name": "dash.dds.001",
+   "size": [
+    32,
+    32
+   ],
+   "bytes": 112,
+   "colorspace": "sRGB",
+   "method": "packed_png_passthrough"
+  },
+  "e18_gearbox.dds": {
+   "file": "e18_gearbox.png",
+   "source_name": "e18_gearbox.dds",
+   "size": [
+    1024,
+    1024
+   ],
+   "bytes": 294566,
+   "colorspace": "sRGB",
+   "method": "packed_png_passthrough"
+  },
+  "e20_cooler.dds": {
+   "file": "e20_cooler.png",
+   "source_name": "e20_cooler.dds",
+   "size": [
+    512,
+    512
+   ],
+   "bytes": 102850,
+   "colorspace": "sRGB",
+   "method": "packed_png_passthrough"
+  },
+  "e20_cooler_bump.dds": {
+   "file": "e20_cooler_bump.png",
+   "source_name": "e20_cooler_bump.dds",
+   "size": [
+    256,
+    256
+   ],
+   "bytes": 33128,
+   "colorspace": "Non-Color",
+   "method": "packed_png_passthrough"
+  },
+  "e20_engine.dds": {
+   "file": "e20_engine.png",
+   "source_name": "e20_engine.dds",
+   "size": [
+    1024,
+    1024
+   ],
+   "bytes": 331645,
+   "colorspace": "sRGB",
+   "method": "packed_png_passthrough"
+  },
+  "e20_engine_Can.dds": {
+   "file": "e20_engine_Can.png",
+   "source_name": "e20_engine_Can.dds",
+   "size": [
+    512,
+    512
+   ],
+   "bytes": 120530,
+   "colorspace": "sRGB",
+   "method": "packed_png_passthrough"
+  },
+  "e20_engine_part.dds": {
+   "file": "e20_engine_part.png",
+   "source_name": "e20_engine_part.dds",
+   "size": [
+    1024,
+    1024
+   ],
+   "bytes": 297494,
+   "colorspace": "sRGB",
+   "method": "packed_png_passthrough"
+  },
+  "e20_rear_amort.dds": {
+   "file": "e20_rear_amort.png",
+   "source_name": "e20_rear_amort.dds",
+   "size": [
+    512,
+    512
+   ],
+   "bytes": 27360,
+   "colorspace": "sRGB",
+   "method": "packed_png_passthrough"
+  },
+  "e21_dash_glass.dds": {
+   "file": "e21_dash_glass.png",
+   "source_name": "e21_dash_glass.dds",
+   "size": [
+    512,
+    512
+   ],
+   "bytes": 1097,
+   "colorspace": "sRGB",
+   "method": "packed_png_passthrough"
+  },
+  "E21BLACK.dds": {
+   "file": "E21BLACK.png",
+   "source_name": "E21BLACK.dds",
+   "size": [
+    32,
+    32
+   ],
+   "bytes": 83,
+   "colorspace": "sRGB",
+   "method": "packed_png_passthrough"
+  },
+  "e21frame.dds": {
+   "file": "e21frame.png",
+   "source_name": "e21frame.dds",
+   "size": [
+    1024,
+    1024
+   ],
+   "bytes": 340198,
+   "colorspace": "sRGB",
+   "method": "packed_png_passthrough"
+  },
+  "E21TACH.dds": {
+   "file": "E21TACH.png",
+   "source_name": "E21TACH.dds",
+   "size": [
+    256,
+    256
+   ],
+   "bytes": 18125,
+   "colorspace": "sRGB",
+   "method": "packed_png_passthrough"
+  },
+  "e25_seat.dds": {
+   "file": "e25_seat.png",
+   "source_name": "e25_seat.dds",
+   "size": [
+    512,
+    512
+   ],
+   "bytes": 32512,
+   "colorspace": "sRGB",
+   "method": "packed_png_passthrough"
+  },
+  "est_frim.dds": {
+   "file": "est_frim.png",
+   "source_name": "est_frim.dds",
+   "size": [
+    1024,
+    1024
+   ],
+   "bytes": 103527,
+   "colorspace": "sRGB",
+   "method": "packed_png_passthrough"
+  },
+  "est_frim_blur.dds": {
+   "file": "est_frim_blur.png",
+   "source_name": "est_frim_blur.dds",
+   "size": [
+    1024,
+    1024
+   ],
+   "bytes": 207078,
+   "colorspace": "sRGB",
+   "method": "packed_png_passthrough"
+  },
+  "est_frim_blur_nm.dds": {
+   "file": "est_frim_blur_nm.png",
+   "source_name": "est_frim_blur_nm.dds",
+   "size": [
+    1024,
+    1024
+   ],
+   "bytes": 165549,
+   "colorspace": "Non-Color",
+   "method": "packed_png_passthrough"
+  },
+  "F_susp_bearings.dds": {
+   "file": "F_susp_bearings.png",
+   "source_name": "F_susp_bearings.dds",
+   "size": [
+    512,
+    512
+   ],
+   "bytes": 55167,
+   "colorspace": "sRGB",
+   "method": "packed_png_passthrough"
+  },
+  "FRAME.DDS": {
+   "file": "FRAME.png",
+   "source_name": "FRAME.DDS",
+   "size": [
+    1024,
+    1024
+   ],
+   "bytes": 329453,
+   "colorspace": "sRGB",
+   "method": "packed_png_passthrough"
+  },
+  "frame_bottom.dds": {
+   "file": "frame_bottom.png",
+   "source_name": "frame_bottom.dds",
+   "size": [
+    1024,
+    1024
+   ],
+   "bytes": 397036,
+   "colorspace": "sRGB",
+   "method": "packed_png_passthrough"
+  },
+  "front_susp.dds": {
+   "file": "front_susp.png",
+   "source_name": "front_susp.dds",
+   "size": [
+    512,
+    512
+   ],
+   "bytes": 52416,
+   "colorspace": "sRGB",
+   "method": "packed_png_passthrough"
+  },
+  "fspindle.dds": {
+   "file": "fspindle.png",
+   "source_name": "fspindle.dds",
+   "size": [
+    256,
+    256
+   ],
+   "bytes": 37460,
+   "colorspace": "sRGB",
+   "method": "packed_png_passthrough"
+  },
+  "gearbox_plashka.dds": {
+   "file": "gearbox_plashka.png",
+   "source_name": "gearbox_plashka.dds",
+   "size": [
+    512,
+    512
+   ],
+   "bytes": 84302,
+   "colorspace": "sRGB",
+   "method": "packed_png_passthrough"
+  },
+  "GOMMA_BASE2.dds": {
+   "file": "GOMMA_BASE2.png",
+   "source_name": "GOMMA_BASE2.dds",
+   "size": [
+    1024,
+    512
+   ],
+   "bytes": 392177,
+   "colorspace": "sRGB",
+   "method": "packed_png_passthrough"
+  },
+  "GOMMA_BASE_nm.dds": {
+   "file": "GOMMA_BASE_nm.png",
+   "source_name": "GOMMA_BASE_nm.dds",
+   "size": [
+    1024,
+    512
+   ],
+   "bytes": 419729,
+   "colorspace": "Non-Color",
+   "method": "packed_png_passthrough"
+  },
+  "grey.dds": {
+   "file": "grey.png",
+   "source_name": "grey.dds",
+   "size": [
+    32,
+    32
+   ],
+   "bytes": 113,
+   "colorspace": "sRGB",
+   "method": "packed_png_passthrough"
+  },
+  "LDIAL.DDS": {
+   "file": "LDIAL.png",
+   "source_name": "LDIAL.DDS",
+   "size": [
+    256,
+    256
+   ],
+   "bytes": 28592,
+   "colorspace": "sRGB",
+   "method": "packed_png_passthrough"
+  },
+  "MIRROR_PLACEMENT.png": {
+   "file": "MIRROR_PLACEMENT.png",
+   "source_name": "MIRROR_PLACEMENT.png",
+   "size": [
+    512,
+    256
+   ],
+   "bytes": 4765,
+   "colorspace": "sRGB",
+   "method": "packed_png_passthrough"
+  },
+  "parts.dds": {
+   "file": "parts.png",
+   "source_name": "parts.dds",
+   "size": [
+    1024,
+    1024
+   ],
+   "bytes": 572916,
+   "colorspace": "sRGB",
+   "method": "packed_png_passthrough"
+  },
+  "podramnik.dds": {
+   "file": "podramnik.png",
+   "source_name": "podramnik.dds",
+   "size": [
+    512,
+    512
+   ],
+   "bytes": 43547,
+   "colorspace": "sRGB",
+   "method": "packed_png_passthrough"
+  },
+  "RDIAL.DDS": {
+   "file": "RDIAL.png",
+   "source_name": "RDIAL.DDS",
+   "size": [
+    256,
+    256
+   ],
+   "bytes": 32813,
+   "colorspace": "sRGB",
+   "method": "packed_png_passthrough"
+  },
+  "rear_susp.dds": {
+   "file": "rear_susp.png",
+   "source_name": "rear_susp.dds",
+   "size": [
+    1024,
+    1024
+   ],
+   "bytes": 198581,
+   "colorspace": "sRGB",
+   "method": "packed_png_passthrough"
+  },
+  "RFACTOR_HELMET.DDS": {
+   "file": "RFACTOR_HELMET.png",
+   "source_name": "RFACTOR_HELMET.DDS",
+   "size": [
+    256,
+    256
+   ],
+   "bytes": 39523,
+   "colorspace": "Non-Color",
+   "method": "packed_png_passthrough"
+  },
+  "rkardan1.dds": {
+   "file": "rkardan1.png",
+   "source_name": "rkardan1.dds",
+   "size": [
+    512,
+    512
+   ],
+   "bytes": 65064,
+   "colorspace": "sRGB",
+   "method": "packed_png_passthrough"
+  },
+  "rkardan2.dds": {
+   "file": "rkardan2.png",
+   "source_name": "rkardan2.dds",
+   "size": [
+    512,
+    512
+   ],
+   "bytes": 67364,
+   "colorspace": "sRGB",
+   "method": "packed_png_passthrough"
+  },
+  "rkardan3.dds": {
+   "file": "rkardan3.png",
+   "source_name": "rkardan3.dds",
+   "size": [
+    512,
+    512
+   ],
+   "bytes": 70826,
+   "colorspace": "sRGB",
+   "method": "packed_png_passthrough"
+  },
+  "rspindle.dds": {
+   "file": "rspindle.png",
+   "source_name": "rspindle.dds",
+   "size": [
+    256,
+    256
+   ],
+   "bytes": 34123,
+   "colorspace": "sRGB",
+   "method": "packed_png_passthrough"
+  },
+  "scratches2.dds": {
+   "file": "scratches2.png",
+   "source_name": "scratches2.dds",
+   "size": [
+    512,
+    512
+   ],
+   "bytes": 85743,
+   "colorspace": "Non-Color",
+   "method": "packed_png_passthrough"
+  },
+  "scratches3.dds": {
+   "file": "scratches3.png",
+   "source_name": "scratches3.dds",
+   "size": [
+    512,
+    512
+   ],
+   "bytes": 110775,
+   "colorspace": "Non-Color",
+   "method": "packed_png_passthrough"
+  },
+  "steer_column.dds": {
+   "file": "steer_column.png",
+   "source_name": "steer_column.dds",
+   "size": [
+    256,
+    256
+   ],
+   "bytes": 857,
+   "colorspace": "sRGB",
+   "method": "packed_png_passthrough"
+  },
+  "swheel.dds": {
+   "file": "swheel.png",
+   "source_name": "swheel.dds",
+   "size": [
+    1024,
+    1024
+   ],
+   "bytes": 416394,
+   "colorspace": "sRGB",
+   "method": "packed_png_passthrough"
+  }
+ },
+ "texture_count": 54
+}

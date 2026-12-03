@@ -198,6 +198,9 @@ namespace GhostLap
         {
             State = AppState.Intro;
             if (locomotion != null) locomotion.ClearFollowTarget(false);   // no cross-state tug-of-war
+            // The opening cinematic never shows speed/lap telemetry; make the clean state
+            // explicit here so no earlier mode's HUD state can leak into the intro.
+            if (hud != null) hud.SetTelemetryVisible(false);
             ApplyLocomotionProfile(State);
             _introFlow = StartCoroutine(IntroFlow());
         }
@@ -236,6 +239,9 @@ namespace GhostLap
             }
             State = AppState.Overview;
             ApplyLocomotionProfile(State);
+            // Sand-table Overview is telemetry-free: re-assert the hidden cluster on every
+            // entry (Overview.Enter/ShowMode do too) so a transition can never re-show it.
+            if (hud != null) hud.SetTelemetryVisible(false);
             overview.Enter();
         }
 

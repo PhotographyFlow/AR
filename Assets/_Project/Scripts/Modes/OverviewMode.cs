@@ -288,15 +288,9 @@ namespace GhostLap
             ReleaseFocusOnMove();
             HandlePull();
             UpdateFocusTarget();
-            if (app.hud == null || ghost == null) return;
-            // Pure sand table: the car root is inactive here, so never stream its parked
-            // speed/lap values at the HUD (Enter already zeroed them).
-            if (!ghost.gameObject.activeSelf || !ghost.Playing) return;
-            if (app.State == AppState.Overview || app.State == AppState.Intro)
-            {
-                app.hud.SetSpeed(ghost.SpeedKmh, ghost.ax, ghost.ay);
-                app.hud.SetLap(ghost.time);
-            }
+            // Sprint 7: the sand table is a pure diorama — no car, no lap clock, no speed
+            // readout. HudController.SetTelemetryVisible(false) is owned by ShowMode/Enter,
+            // so this Update never streams ghost telemetry into the HUD.
         }
 
         // RaySelector refreshes Current in Update, so running the click-away check in LateUpdate
@@ -482,8 +476,8 @@ namespace GhostLap
             }
             app.hud.ShowMode(1);
             app.hud.SetGhostLabel("", "");
-            app.hud.SetSpeed(0f, 0f, 0f);
-            app.hud.SetLap(0f);   // never show the previous lap's clock on the sand table
+            // Sprint 7: the sand table shows no speed, lap, lat-G or pedal telemetry at all.
+            if (app.hud != null) app.hud.SetTelemetryVisible(false);
             app.hud.SetHint(app.strings.Ui("select_hint", false), app.strings.Ui("select_hint", true));
             app.hud.HideCornerCard();
         }

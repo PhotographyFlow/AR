@@ -53,8 +53,8 @@ namespace GhostLap
         // ---- Sprint 6 choreography, all arc offsets in metres relative to sContact ----
         // The five beats must fill ~23 s of VO each, so the spans are sized for racing speeds
         // (a 200 m Beat A would crawl at 8 m/s). Beat A opens 1300 m before the contact point
-        // and hands over at -820 m; Beat B is the flat-out run that crosses Mandarin (sContact
-        // -108 m) ~95 m before its end, which is where CarB pulls out of the tow.
+        // and hands over at -820 m; Beat B is the flat-out run that arrives at the Lisboa
+        // braking zone (the complex's first apex sits ~22 m past the contact).
         public const float AFromMeters = 1300f;   // Beat A opening frame (also the zoom anchor)
         public const float AToMeters = 820f;      // Beat A -> Beat B handover
         public const float BToMeters = 14f;       // Beat B end; Beat C's lead covers the last 14 m
@@ -90,20 +90,33 @@ namespace GhostLap
         public TrailRibbon trailA, trailB;
         public ImpactFlash flash;
         public GameObject carMeshA, carMeshB;
+        public CarDamageVisual damageA, damageB;
 
         [Header("Choreography")]
-        public float contactApproachMeters = 55f;   // contact happens this far before the Lisboa apex
+        [Tooltip("接触点相对 Lisboa 复合弯 apex（cornerIndices[2]）回退的米数。185 m → 刹车/入弯区，" +
+                 "不是弯中（旧的 55 m 落在弯心，晚了约 120-130 m）")]
+        public float contactOffsetBeforeLisboa = 185f;
         public float phaseASeconds = 22f;           // staging: both cars rolling toward Lisboa
         public float phaseBSeconds = 22f;           // chase: flat out, CarB attacks
         public float phaseCSeconds = 22f;           // slow-mo contact + spin-out
         public float phaseDSeconds = 22f;           // Schumacher limps on
         public float phaseESeconds = 22f;           // legacy + free replay
 
+        /// <summary>Legacy, non-serialized alias for the editor-only TheaterTimelineProbe (it reads
+        /// contactApproachMeters and lives outside this file's ownership). Properties are not
+        /// serialized, so Main.unity's stale `contactApproachMeters: 55` is ignored and the new
+        /// serialized default (185) wins.</summary>
+        public float contactApproachMeters
+        {
+            get => contactOffsetBeforeLisboa;
+            set => contactOffsetBeforeLisboa = value;
+        }
+
         [Header("Zoom-in (tabletop → 1:1) / follow framing")]
-        [Tooltip("转场落点与跟随相机到双车中点的水平距离（米）——Beat A/B 建议 10.5")]
-        public float theaterAnchorDistance = 10.5f;
-        [Tooltip("跟随相机高于双车中点的米数——Beat A/B 建议 3.2")]
-        public float theaterAnchorDrop = 3.2f;
+        [Tooltip("跟随相机到后车的水平距离（米）；到双车中点还要加 gap×0.55——Beat A/B 建议 10.0")]
+        public float theaterAnchorDistance = 10.0f;
+        [Tooltip("跟随相机高于双车中点的米数（Rokid 垂直半 FOV≈12.9°，建议 1.75 → 俯角≈9.7°）")]
+        public float theaterAnchorDrop = 1.75f;
         [Tooltip("沙盘放大到 1:1 的时长（秒）")]
         public float zoomSeconds = 3.6f;
 
@@ -111,11 +124,11 @@ namespace GhostLap
         [Tooltip("默认开启：镜头每帧跟随两车加权中点（只平移，不接管旋转）")]
         public bool followCar = true;
         [Tooltip("相机向赛道外侧偏移（米），避免贴护栏/穿模")]
-        public float followLateral = 2.5f;
+        public float followLateral = 2.0f;
         [Tooltip("撞击后 Beat C/D 的跟随距离（米）——看清碰撞/火花/CarB 停驻")]
-        public float postCrashDistance = 8.0f;
-        [Tooltip("撞击后 Beat C/D 的跟随高度（米）")]
-        public float postCrashHeight = 2.5f;
+        public float postCrashDistance = 9.5f;
+        [Tooltip("撞击后 Beat C/D 的跟随高度（米）——俯角≈9.1°")]
+        public float postCrashHeight = 1.55f;
         [Tooltip("跟随平滑时间（秒）")]
         public float followSmoothTime = 0.25f;
         [Tooltip("剧场内触控板横向拖动 → 转头灵敏度（度 / 输入单位）")]
@@ -140,6 +153,32 @@ namespace GhostLap
         /// <summary>True while ZoomToRealScale is morphing the diorama and movement is frozen.
         /// AppController uses it to ignore a Recenter that the zoom would overwrite next frame.</summary>
         public bool IsZooming { get; private set; }
+
+        /// <summary>
+        /// Main.unity is owned by the scene/step-2 work and still serializes the pre-fix framing
+        /// (10.5 / 3.2 / 2.5 / 8.0 / 2.5). Serialized scene values always beat C# field
+        /// initializers, so without this migration the new defaults would never reach the device.
+        /// Migrates ONLY the exact legacy constants, once: deliberate tuning, or a scene already
+        /// updated to the new values, is left untouched. Remove this once Main.unity carries the
+        /// new values.
+        /// </summary>
+        void Awake()
+        {
+            // All-or-nothing on the exact legacy snapshot: a scene that was deliberately tuned
+            // (or already updated to the new values) is never partially overwritten.
+            bool legacy = Mathf.Approximately(theaterAnchorDistance, 10.5f)
+                       && Mathf.Approximately(theaterAnchorDrop, 3.2f)
+                       && Mathf.Approximately(followLateral, 2.5f)
+                       && Mathf.Approximately(postCrashDistance, 8.0f)
+                       && Mathf.Approximately(postCrashHeight, 2.5f);
+            if (!legacy) return;
+
+            theaterAnchorDistance = 10.0f;
+            theaterAnchorDrop = 1.75f;
+            followLateral = 2.0f;
+            postCrashDistance = 9.5f;
+            postCrashHeight = 1.55f;
+        }
 
         // =====================================================================================
         //  Pure choreography (public static: the editor sampling tool feeds on these)
@@ -359,9 +398,10 @@ namespace GhostLap
         public void Init()
         {
             var track = app.track;
+            BindDamageVisuals();
             lisboaLocal = track.points[track.cornerIndices[LisboaIdx]];
             lisboaS = track.ArcAt(track.cornerIndices[LisboaIdx]);
-            sContact = Mathf.Max(1f, lisboaS - contactApproachMeters);
+            sContact = Mathf.Max(1f, lisboaS - contactOffsetBeforeLisboa);
 
             // Beat durations first: the staging pose (and the whole choreography) is a function
             // of them, so the zoom anchor can be sampled instead of hard-coded.
@@ -400,17 +440,64 @@ namespace GhostLap
             float outLatSign = -signAtContact;
             float crashS = sContact - ImpactGap + CrashSlideMeters;
             crashArcS = crashS;
-            Debug.Log($"[Theater] Sprint6 beats (master s): A {sContact - AFromMeters:F0}→{sContact - AToMeters:F0} m | " +
-                      $"B {sContact - AToMeters:F0}→{sContact - BToMeters:F0} m | contact sContact={sContact:F0} @T={impactT:F2}s | " +
+
+            track.SampleWidths(sContact, out float contactWl, out float contactWr);
+            track.SampleWidths(crashS, out float crashWl, out float crashWr);
+            float chaseHorizontal = Mathf.Sqrt(theaterAnchorDistance * theaterAnchorDistance + followLateral * followLateral);
+            float crashHorizontal = Mathf.Sqrt(postCrashDistance * postCrashDistance + followLateral * followLateral);
+            float chasePitch = Mathf.Atan2(theaterAnchorDrop, chaseHorizontal) * Mathf.Rad2Deg;
+            float crashPitch = Mathf.Atan2(postCrashHeight, crashHorizontal) * Mathf.Rad2Deg;
+
+            Debug.Log($"[Theater] contactOffsetBeforeLisboa={contactOffsetBeforeLisboa:F0} m → sContact={sContact:F1} m @T={impactT:F2}s " +
+                      $"(Lisboa apex s={lisboaS:F1}; turn-in s≈1800-1810) | contact widths L={contactWl:F2}/R={contactWr:F2} m, " +
+                      $"outside limit {LateralLimit(track, sContact, outLatSign):F2} m | " +
+                      $"Sprint6 beats (master s): A {sContact - AFromMeters:F0}→{sContact - AToMeters:F0} m | " +
+                      $"B {sContact - AToMeters:F0}→{sContact - BToMeters:F0} m | " +
                       $"C→{sContact + CAfterMeters:F0} m | D→{sContact + DToMeters:F0} m | " +
-                      $"Mandarin s={track.ArcAt(track.cornerIndices[1]):F0} | " +
-                      $"crash wall clamp {LateralLimit(track, crashS, outLatSign):F2} m outside @s={crashS:F0} " +
-                      $"(wall - halfCar {HalfCarWidth} - {WallMargin})");
+                      $"first Lisboa apex s={track.ArcAt(track.cornerIndices[1]):F0} | " +
+                      $"crash wall clamp {LateralLimit(track, crashS, outLatSign):F2} m outside @s={crashS:F1} " +
+                      $"widths L={crashWl:F2}/R={crashWr:F2} (wall - halfCar {HalfCarWidth} - {WallMargin}) | " +
+                      $"camera chase d={theaterAnchorDistance:F1} + lat {followLateral:F1} h={theaterAnchorDrop:F2} → pitch {chasePitch:F1}° | " +
+                      $"post-crash d={postCrashDistance:F1} + lat {followLateral:F1} h={postCrashHeight:F2} → pitch {crashPitch:F1}°");
 
             if (carMeshA != null) carMeshA.SetActive(false);
             if (carMeshB != null) carMeshB.SetActive(false);
             carA.Playing = false;
             carB.Playing = false;
+        }
+
+        /// <summary>Late-bind the two damage visuals to the textured model children. The scene
+        /// stores only the component + car refs; CarDamageVisual's modelRoot/identity are runtime
+        /// fields, so a scene reload must rediscover the first MeshRenderer (the prefab's Model
+        /// child) and tell it which driver it belongs to. Idempotent across theater entries.</summary>
+        void BindDamageVisuals()
+        {
+            if (damageA == null && carA != null) damageA = carA.GetComponent<CarDamageVisual>();
+            if (damageB == null && carB != null) damageB = carB.GetComponent<CarDamageVisual>();
+            if (damageA != null) damageA.BindCar(false, ModelRootOf(carA));
+            if (damageB != null) damageB.BindCar(true, ModelRootOf(carB));
+        }
+
+        static Transform ModelRootOf(GhostCar car)
+        {
+            if (car == null) return null;
+            // The scene keeps the old "Mesh" container (TheaterMode.carMeshA/B points at it) and
+            // the textured prefab is its child. Prefer that prefab root: it carries the identity
+            // rotation, so the damage Roll/Pitch are applied in car space, and it cannot be
+            // confused with a pooled debris shard (those live under CarDamageFX).
+            Transform container = car.transform.Find("Mesh");
+            if (container != null)
+            {
+                for (int i = 0; i < container.childCount; i++)
+                {
+                    var c = container.GetChild(i);
+                    if (c.name.Contains("Textured")) return c;
+                }
+                var mf = container.GetComponentInChildren<MeshFilter>(true);
+                if (mf != null) return mf.transform.parent != null ? mf.transform.parent : mf.transform;
+            }
+            var mr = car.GetComponentInChildren<MeshRenderer>(true);
+            return mr != null ? mr.transform : null;
         }
 
         /// <summary>Root yaw that turns the track's travel direction at the anchor to face the viewer's forward.</summary>
@@ -590,16 +677,35 @@ namespace GhostLap
             ResetCrashState();   // B on the racing line, sparks cleared before the chase starts
 
             // The head kept whatever yaw it had when the zoom started (possibly 90° off the
-            // road). Face the two cars now; CameraLocomotion only translates while following,
-            // so this yaw is never overwritten by the chase.
-            if (app.locomotion != null) app.locomotion.AlignFacingWorldPoint(WeightedCarMidpoint());
-            UpdateFollowTarget(0f);   // frame 1 of the chase == last zoom frame (no pop)
-            if (app.locomotion != null) app.locomotion.SnapFollowNow();
+            // road). Frame 1 must already be the chase composition: aim horizontally at the
+            // same weighted midpoint the follow uses, hand the aim to the per-frame damper,
+            // then cut the translation onto the exact target+offset pose.
+            UpdateFollowTarget(0f);   // follow target + auto-aim for frame 1 (no pop)
+            if (app.locomotion != null)
+            {
+                Vector3 focus = FollowFocusPoint(0f);
+                app.locomotion.AlignFacingWorldPoint(focus);
+                app.locomotion.SetAutoAimTarget(focus, followSmoothTime);
+                app.locomotion.SnapFollowNow();
+            }
 
             // ---------- Beats A-D: one continuous pose function, zero teleports ----------
             for (int beat = 0; beat < 4; beat++)
             {
                 PlayBeat(beat);
+                // Beat B opens on the hard cut: snap to the chase pose and re-aim instantly so
+                // the flat-out run starts already framed on the two cars, not drifting in.
+                if (beat == 1)
+                {
+                    UpdateFollowTarget(0f);
+                    if (app.locomotion != null)
+                    {
+                        Vector3 focus = FollowFocusPoint(0f);
+                        app.locomotion.AlignFacingWorldPoint(focus);
+                        app.locomotion.SetAutoAimTarget(focus, followSmoothTime);
+                        app.locomotion.SnapFollowNow();
+                    }
+                }
                 float t0 = BeatStart(beat);
                 float dur = beatDur[beat];
                 float timer = 0f;
@@ -645,9 +751,17 @@ namespace GhostLap
                     Vector3 pivot = dioramaRoot.TransformPoint(Scale * anchorLocal);
                     dioramaRoot.RotateAround(pivot, Vector3.up, -d.y * 0.12f);
                 }
-                UpdateFollowTarget(ImpactBlendAt(Tfree, impactT));
-                // A timeline jump must land on that instant, not glide there over seconds.
-                if (scrub && app.locomotion != null) app.locomotion.SnapFollowNow();
+                float blend = ImpactBlendAt(Tfree, impactT);
+                UpdateFollowTarget(blend);   // follow + auto-aim target, every Beat E frame
+                // A timeline jump must land on that instant, not glide there over seconds:
+                // translation snaps and the horizontal aim is re-aligned at the same instant.
+                if (scrub && app.locomotion != null)
+                {
+                    Vector3 focus = FollowFocusPoint(blend);
+                    app.locomotion.AlignFacingWorldPoint(focus);
+                    app.locomotion.SetAutoAimTarget(focus, followSmoothTime);
+                    app.locomotion.SnapFollowNow();
+                }
                 hud.SetTimeline(Tfree / Tend, Tfree);
                 yield return null;
             }
@@ -702,6 +816,27 @@ namespace GhostLap
                 if (wallCrossed) flash.Burst(flashPos, 1f);
                 if (rewound) flash.ResetFlash();
                 flash.SetPose(flashPos, smp.flashIntensity);
+            }
+
+            // Damage visuals ride the exact same master sample as the cars/flash: the crossing
+            // frame spawns each car's car-specific damage (shards are deduped inside
+            // CarDamageVisual), and ApplyCrashVisual runs every frame so a Beat E scrub to any
+            // post-impact instant shows the correct wing loss / suspension collapse / smoke.
+            float damageElapsed = smp.carBCrashed ? smp.crashT * CrashDuration : 0f;
+            if (crossed)
+            {
+                Vector3 damageDir = FollowTangent(sContact);
+                if (damageA != null && carA != null)
+                    damageA.TriggerImpact(carA.transform.position + Vector3.up * 0.5f - carA.transform.forward * 1.6f, damageDir);
+                if (damageB != null && carB != null)
+                    damageB.TriggerImpact(carB.transform.position + Vector3.up * 0.5f + carB.transform.forward * 1.6f, damageDir);
+            }
+            if (damageA != null) damageA.ApplyCrashVisual(smp.carBCrashed, damageElapsed);
+            if (damageB != null) damageB.ApplyCrashVisual(smp.carBCrashed, damageElapsed);
+            if (rewound)
+            {
+                if (damageA != null) damageA.ResetDamage();
+                if (damageB != null) damageB.ResetDamage();
             }
         }
 
@@ -778,6 +913,8 @@ namespace GhostLap
             carBcrashed = false;
             carBWallHit = false;
             if (flash != null) flash.ResetFlash();
+            if (damageA != null) damageA.ResetDamage();
+            if (damageB != null) damageB.ResetDamage();
         }
 
         /// <summary>Weighted midpoint of the two live car transforms (world). Beat A/B contract:
@@ -859,32 +996,48 @@ namespace GhostLap
         /// exactly matches the first follow frame.</summary>
         float StageChaseDistance => theaterAnchorDistance + stageGap * CarAWeight;
 
+        /// <summary>The exact world point the chase follows AND aims at for a given contact
+        /// blend: the weighted two-car midpoint before impact, the blended midpoint → impact
+        /// point after it. Both SetFollowWorldTarget and SetAutoAimTarget use this one point, so
+        /// translation and gaze can never disagree about where the subject is.</summary>
+        Vector3 FollowFocusPoint(float impactBlend)
+        {
+            impactBlend = carBcrashed ? Mathf.Clamp01(impactBlend) : 0f;
+            Vector3 mid = WeightedCarMidpoint();
+            return impactBlend > 0.001f
+                ? Vector3.Lerp(mid, ImpactWorldPoint(), impactBlend)
+                : mid;
+        }
+
         /// <summary>One chase frame. impactBlend: 0 = pure two-car midpoint (Beat A/B),
         /// 0.5 = half midpoint / half impact point (contact), 1 = pure impact point (late
         /// Beat D / aftermath). Translation only — CameraLocomotion owns rotation, and the
-        /// user's MoveAxis/ElevateAxis stays additive on top.</summary>
+        /// user's MoveAxis/ElevateAxis stays additive on top. The auto-aim target is always the
+        /// same point the follow uses; follow off clears it so the user's look is never fought.</summary>
         void UpdateFollowTarget(float impactBlend)
         {
-            if (!followCar) return;
             var loco = app != null ? app.locomotion : null;
+            if (!followCar)
+            {
+                if (loco != null) loco.SetAutoAimTarget(null);
+                return;
+            }
             if (loco == null) return;
 
-            impactBlend = carBcrashed ? Mathf.Clamp01(impactBlend) : 0f;
-            Vector3 mid = WeightedCarMidpoint();
-            Vector3 target = impactBlend > 0.001f
-                ? Vector3.Lerp(mid, ImpactWorldPoint(), impactBlend)
-                : mid;
+            float blend = carBcrashed ? Mathf.Clamp01(impactBlend) : 0f;
+            Vector3 target = FollowFocusPoint(blend);
 
             // Post-contact the camera frames the wreck: use its own arc for the offset direction
             // (A's arc keeps running to sContact+320 and would swing the offset around the
             // corner, orbiting the camera while Schumacher drives away).
-            float s = impactBlend > 0.001f
-                ? Mathf.Lerp(WeightedArcMidpoint(), crashArcS, impactBlend)
+            float s = blend > 0.001f
+                ? Mathf.Lerp(WeightedArcMidpoint(), crashArcS, blend)
                 : WeightedArcMidpoint();
             Vector3 tangent = FollowTangent(s);
-            float distance = impactBlend > 0.001f ? postCrashDistance : ChaseDistance();
-            float height = impactBlend > 0.001f ? postCrashHeight : theaterAnchorDrop;
+            float distance = blend > 0.001f ? postCrashDistance : ChaseDistance();
+            float height = blend > 0.001f ? postCrashHeight : theaterAnchorDrop;
             loco.SetFollowWorldTarget(target, FollowOffset(tangent, s, distance, height), followSmoothTime);
+            loco.SetAutoAimTarget(target, followSmoothTime);
         }
 
         /// <summary>Master-time → contact blend for the follow (live and scrub): pre-impact is
