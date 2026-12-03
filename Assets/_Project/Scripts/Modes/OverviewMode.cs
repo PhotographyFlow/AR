@@ -104,9 +104,12 @@ namespace GhostLap
             {
                 var data = strings.corners[i];
                 if (i >= track.cornerIndices.Length) break;
+                // An empty Chinese name marks a corner intentionally removed from the sand table
+                // (still kept in the 12-slot arrays so cornerIndices / theater / audits stay aligned).
+                if (data == null || string.IsNullOrEmpty(data.nameZh)) continue;
                 var b = Instantiate(beaconPrefab);
                 b.transform.SetParent(dioramaRoot, false);
-                b.transform.localPosition = track.points[track.cornerIndices[i]];
+                b.transform.localPosition = CornerAnchor(track, i, data);
                 b.Build(data, app.pillarMat, app.uiFont, data.theater);
                 b.target.onClick.AddListener(() => OnBeacon(b));
                 beacons[i] = b;
@@ -133,6 +136,19 @@ namespace GhostLap
             _dropRatio = viewDistance > 0.01f ? Mathf.Clamp(eyeDrop / viewDistance, 0.05f, 2f) : 0.5f;
             _viewTarget = viewDistance;
             if (brightenEnvironment) BrightenEnvironment();
+        }
+
+        /// <summary>Beacon anchor in track-local space. Most corners anchor on the centerline point
+        /// at cornerIndices[i]; a corner may carry a positive beaconForwardMeters nudge (e.g. the
+        /// Dona Maria label, whose curvature index sits before the visible bend) to slide it along
+        /// the racing direction by arc length.</summary>
+        static Vector3 CornerAnchor(TrackCenterline track, int i, StringsData.Corner data)
+        {
+            int idx = track.cornerIndices[i];
+            float forward = data != null ? data.beaconForwardMeters : 0f;
+            if (Mathf.Abs(forward) < 0.01f) return track.points[idx];
+            float s = track.ArcAt(idx) + forward;
+            return track.GetPosition(Mathf.Repeat(s, track.totalLength));
         }
 
         /// <summary>Deterministic pillar-height assignment. Corners closer than beaconClusterDistance

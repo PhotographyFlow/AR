@@ -361,7 +361,10 @@ namespace GhostLap.EditorTools
                 string expectId = "corner_" + (i + 1).ToString("00");
                 bool okOrder = c.order == i + 1;
                 bool okId = !string.IsNullOrEmpty(c.id) && c.id == expectId && idsSeen.Add(c.id);
-                bool okName = !string.IsNullOrEmpty(c.nameZh) && !string.IsNullOrEmpty(c.nameEn);
+                // Empty name = intentionally removed from the sand table (slot kept so
+                // cornerIndices/theater/audit indices stay aligned). Only a half-empty pair is suspicious.
+                bool removed = string.IsNullOrEmpty(c.nameZh) && string.IsNullOrEmpty(c.nameEn);
+                bool okName = removed || (!string.IsNullOrEmpty(c.nameZh) && !string.IsNullOrEmpty(c.nameEn));
                 orderOk &= okOrder;
                 idOk &= okId;
                 nameOk &= okName;
@@ -370,7 +373,7 @@ namespace GhostLap.EditorTools
                     alignIssues.Add($"[{i}] id={c.id} order={c.order} nameZh={(string.IsNullOrEmpty(c.nameZh) ? "<empty>" : c.nameZh)} trackId={(i < tc ? track.cornerIds[i] : "MISSING")} idx={(i < ci.Length ? ci[i].ToString() : "MISSING")}");
                 }
             }
-            sb.AppendLine($"[Align] order==i+1: {(orderOk ? "OK" : "CHECK")}  id==corner_XX & unique: {(idOk ? "OK" : "CHECK")}  names non-empty: {(nameOk ? "OK" : "CHECK")}");
+            sb.AppendLine($"[Align] order==i+1: {(orderOk ? "OK" : "CHECK")}  id==corner_XX & unique: {(idOk ? "OK" : "CHECK")}  names valid (empty=removed): {(nameOk ? "OK" : "CHECK")}");
             if (alignIssues.Count > 0)
             {
                 sb.AppendLine($"[Align] issues ({alignIssues.Count}):");

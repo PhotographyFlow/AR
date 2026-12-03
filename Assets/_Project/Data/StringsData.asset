@@ -19,37 +19,44 @@ MonoBehaviour:
   intro:
   - id: intro_ai_01
     zh: "\u6B22\u8FCE\u6765\u5230\u6FB3\u95E8\u4E1C\u671B\u6D0B\u8D5B\u9053\u3002\u773C\u524D\u8FD9\u6761\u5168\u957F\u516D\u70B9\u4E00\u4E8C\u516C\u91CC\u3001\u987A\u65F6\u9488\u884C\u8FDB\u7684\u8857\u9053\u8D5B\u5708\uFF0C\u8BDE\u751F\u4E8E\u4E00\u4E5D\u4E94\u56DB\u5E74\u3002"
-    en: "Welcome to the Guia Circuit, Macau. This six-point-one-two-kilometre street circuit, run clockwise, was born in 1954."
+    en: Welcome to the Guia Circuit, Macau. This six-point-one-two-kilometre street
+      circuit, run clockwise, was born in 1954.
     vo: {fileID: 0}
     voLen: 10.37
   - id: intro_ai_02
     zh: "\u6700\u521D\uFF0C\u53EA\u662F\u4E09\u4F4D\u8F66\u8FF7\u5728\u5496\u5561\u9986\u91CC\u6784\u60F3\u7684\u57CE\u5E02\u5BFB\u5B9D\u5DE1\u6E38\uFF1B\u9999\u6E2F\u6C7D\u8F66\u4F1A\u770B\u540E\u60CA\u53F9\uFF1A\u8FD9\u50CF\u6781\u4E86\u6469\u7EB3\u54E5\u3002\u9996\u5C4A\u5927\u8D5B\uFF0C\u5C31\u6B64\u53D1\u8F66\u3002"
-    en: "Three enthusiasts first imagined it over coffee as a treasure-hunt tour of the city. The Hong Kong Automobile Club took one look and said: it is just like Monaco. That year, the first Grand Prix rolled off the line."
+    en: 'Three enthusiasts first imagined it over coffee as a treasure-hunt tour
+      of the city. The Hong Kong Automobile Club took one look and said: it is just
+      like Monaco. That year, the first Grand Prix rolled off the line.'
     vo: {fileID: 0}
     voLen: 13.09
   - id: intro_ai_03
     zh: "\u8BF7\u770B\u8D5B\u9053\u5168\u8C8C\u2014\u2014\u5B83\u4F9D\u4E1C\u671B\u6D0B\u5C71\u800C\u5EFA\uFF0C\u5305\u542B\u4E8C\u5341\u4F59\u4E2A\u5F2F\u89D2\uFF0C\u5782\u76F4\u843D\u5DEE\u8D85\u8FC7\u4E09\u5341\u7C73\u3002"
-    en: "Look at the circuit as a whole: it wraps around Guia Hill \u2014 more than twenty corners, over thirty metres of elevation change."
+    en: "Look at the circuit as a whole: it wraps around Guia Hill \u2014 more than
+      twenty corners, over thirty metres of elevation change."
     vo: {fileID: 0}
     voLen: 8.69
   - id: intro_ai_04
     zh: "\u6807\u5FD7\u6027\u7684\u9ED1\u9EC4\u9632\u649E\u680F\u5305\u88F9\u5168\u7A0B\uFF0C\u51E0\u4E4E\u6CA1\u6709\u7F13\u51B2\u533A\uFF1B\u6700\u7A84\u7684\u53D1\u5939\u5F2F\u4EC5\u6709\u4E03\u7C73\uFF0C\u4E5F\u56E0\u6B64\u5F97\u540D\u201C\u4E1C\u65B9\u6469\u7EB3\u54E5\u201D\u3002"
-    en: "The black-and-yellow barriers line every metre with almost no run-off; at its narrowest hairpin, just seven metres \u2014 the Monaco of the East."
+    en: "The black-and-yellow barriers line every metre with almost no run-off; at
+      its narrowest hairpin, just seven metres \u2014 the Monaco of the East."
     vo: {fileID: 0}
     voLen: 11.77
   - id: intro_ai_05
     zh: "\u89C6\u7EBF\u8F6C\u5411\u8461\u4EAC\u5F2F\u524D\u7684\u957F\u76F4\u9053\uFF0C\u65B9\u7A0B\u5F0F\u8D5B\u8F66\u5728\u8FD9\u91CC\u80FD\u98D9\u51FA\u8D85\u8FC7\u6BCF\u5C0F\u65F6\u4E8C\u767E\u516D\u5341\u516C\u91CC\u7684\u5C3E\u901F\u3002"
-    en: "Now the long straight before Lisboa, where Formula cars reach over 260 km/h."
+    en: Now the long straight before Lisboa, where Formula cars reach over 260 km/h.
     vo: {fileID: 0}
     voLen: 8.78
   - id: intro_ai_06
-    zh: "\u81EA\u4E00\u4E5D\u516B\u4E09\u5E74\u57C3\u5C14\u987F\u00B7\u585E\u7EB3\u8D62\u4E0B\u9996\u5C4A\u4E09\u7EA7\u65B9\u7A0B\u5F0F\u5927\u8D5B\u4EE5\u6765\uFF0C\u8212\u9A6C\u8D6B\u5144\u5F1F\u3001\u5E93\u7279\u54C8\u5FB7\u3001\u4F50\u85E4\u7422\u78E8\u5148\u540E\u5728\u6B64\u767B\u9876\u3002"
-    en: "Since Ayrton Senna won the first Formula 3 race here in 1983, the Schumacher brothers, David Coulthard and Takuma Sato have all conquered Macau."
+    zh: "\u81EA\u4E00\u4E5D\u516B\u4E09\u5E74\u57C3\u5C14\u987F\xB7\u585E\u7EB3\u8D62\u4E0B\u9996\u5C4A\u4E09\u7EA7\u65B9\u7A0B\u5F0F\u5927\u8D5B\u4EE5\u6765\uFF0C\u8212\u9A6C\u8D6B\u5144\u5F1F\u3001\u5E93\u7279\u54C8\u5FB7\u3001\u4F50\u85E4\u7422\u78E8\u5148\u540E\u5728\u6B64\u767B\u9876\u3002"
+    en: Since Ayrton Senna won the first Formula 3 race here in 1983, the Schumacher
+      brothers, David Coulthard and Takuma Sato have all conquered Macau.
     vo: {fileID: 0}
     voLen: 11.17
   - id: intro_ai_07
     zh: "\u4E00\u4E5D\u4E5D\u96F6\u5E74\uFF0C\u8212\u9A6C\u8D6B\u4E0E\u54C8\u57FA\u5B81\u5728\u6587\u534E\u4E1C\u65B9\u5F2F\u524D\u7684\u8FFD\u9010\u78B0\u649E\uFF0C\u66F4\u5199\u4E0B\u4E86\u8D5B\u8F66\u53F2\u4E0A\u6700\u8457\u540D\u7684\u4E00\u9875\u3002"
-    en: "In 1990, the duel between Schumacher and H\u00E4kkinen before Mandarin Bend wrote the most famous page in the circuit's history."
+    en: "In 1990, the duel between Schumacher and H\xE4kkinen before Mandarin Bend
+      wrote the most famous page in the circuit's history."
     vo: {fileID: 0}
     voLen: 9.88
   - id: intro_ai_08
@@ -60,42 +67,44 @@ MonoBehaviour:
   corners:
   - id: corner_01
     order: 1
-    nameZh: "\u6C34\u5858\u5F2F"
-    nameEn: Reservoir Bend
-    namePt: 
-    blurbZh: "\u7D27\u90BB\u683C\u5170\u62AB\u6CBB\u5927\u53A6\uFF0C\u662F\u63A5\u56DE\u4E3B\u76F4\u8DEF\u524D\u7684\u6700\u540E\u4E00\u4E2A\u5DE6\u5F2F\u3002"
-    blurbEn: A left-hander beside the Grand Prix Building, feeding back onto the
-      main straight.
-    theater: 0
-  - id: corner_02
-    order: 2
-    nameZh: "\u4E1C\u65B9\u5F2F"
+    nameZh: "\u6587\u534E\u4E1C\u65B9\u6E7E"
     nameEn: Mandarin Oriental Bend
     namePt: Curva do Hotel Mandarim
     blurbZh: "\u4E3B\u76F4\u8DEF\u672B\u7AEF\u7684\u9AD8\u901F\u53F3\u5F2F\uFF0C\u5168\u573A\u6700\u5BBD\u5904\u7EA613.8\u7C73\uFF1B1990\u5E74\u65F6\u540D\u4E3A\u6E38\u8247\u4F1A\u5F2F\u3002"
     blurbEn: A fast right at the end of the main straight, the circuit's widest point;
       in 1990 it was named Yacht Club Bend.
     theater: 0
-  - id: corner_03
-    order: 3
+    beaconForwardMeters: 0
+  - id: corner_02
+    order: 2
     nameZh: "\u8461\u4EAC\u5F2F"
     nameEn: Lisboa Bend
     namePt: Curva do Hotel Lisboa
-    blurbZh: "\u91CD\u5239\u8D85\u8F66\u4E3B\u6218\u573A\uFF1A1993\u5E74\u7531\u949D\u89D2\u6539\u4E3A\u9510\u89D2\uFF1B2018\u5E74Sophia
-      Fl\xF6rsch\u5728\u6B64\u4EE5276km/h\u6D4B\u901F\u6BB5\u98DE\u8DC3\u62A4\u680F\u3002"
-    blurbEn: "The great braking duel: reshaped from obtuse to sharp in 1993, so today's
-      geometry differs from 1990; in 2018 Sophia Fl\xF6rsch flew over the barrier
-      here at 276 km/h."
+    blurbZh: "\u91CD\u5239\u8D85\u8F66\u4E3B\u6218\u573A\uFF1A1993\u5E74\u7531\u949D\u89D2\u6539\u4E3A\u9510\u89D2\uFF1B1990\u5E74\u8212\u9A6C\u8D6B\u4E0E\u54C8\u57FA\u5B81\u5728\u6B64\u76F8\u649E\uFF0C2018\u5E74Sophia
+      Fl\xF6rsch\u5728\u6B64\u4EE5276km/h\u98DE\u8DC3\u62A4\u680F\u3002"
+    blurbEn: "The great braking duel: reshaped from obtuse to sharp in 1993; Schumacher
+      and H\xE4kkinen collided here in 1990, and in 2018 Sophia Fl\xF6rsch flew over
+      the barrier at 276 km/h."
     theater: 1
+    beaconForwardMeters: 0
+  - id: corner_03
+    order: 3
+    nameZh: 
+    nameEn: 
+    namePt: 
+    blurbZh: 
+    blurbEn: 
+    theater: 0
+    beaconForwardMeters: 0
   - id: corner_04
     order: 4
-    nameZh: "\u52A0\u601D\u680F\u722C\u5761"
-    nameEn: "S\xE3o Francisco Hill"
-    namePt: "Subida de S\xE3o Francisco"
-    blurbZh: "\u8461\u4EAC\u5F2F\u540E\u7684\u4E0A\u5761\u8DEF\u6BB5\uFF0C\u76F8\u5BF9\u5F00\u9614\uFF0C\u662F\u5168\u5708\u5C11\u6709\u7684\u5168\u6CB9\u95E8\u5FEB\u901F\u6BB5\u3002"
-    blurbEn: After Lisboa the track climbs; this stretch opens out into one of the
-      few fast, full-throttle sections of the lap.
+    nameZh: 
+    nameEn: 
+    namePt: 
+    blurbZh: 
+    blurbEn: 
     theater: 0
+    beaconForwardMeters: 0
   - id: corner_05
     order: 5
     nameZh: "\u5CAD\u5357\u5F2F"
@@ -105,69 +114,73 @@ MonoBehaviour:
     blurbEn: A semicircular bend named after Lingnan College, a long arc in the hillside
       section.
     theater: 0
+    beaconForwardMeters: 0
   - id: corner_06
     order: 6
-    nameZh: "\u712F\u516C\u4EAD\u53CC\u5F2F"
-    nameEn: "Twin 90\xB0 Bends"
+    nameZh: 
+    nameEn: 
     namePt: 
-    blurbZh: "\u712F\u516C\u4EAD\u65C1\u4E24\u4E2A\u8FDE\u7EED\u768490\u5EA6\u5F2F\uFF0C\u5168\u5708\u7684\u8282\u594F\u5728\u8FD9\u4E00\u6BB5\u53D8\u5F97\u7EC6\u788E\u3002"
-    blurbEn: Two consecutive right-angle bends beside the pavilion, where the lap's
-      rhythm turns choppy.
+    blurbZh: 
+    blurbEn: 
     theater: 0
+    beaconForwardMeters: 0
   - id: corner_07
     order: 7
-    nameZh: "\u4EA7\u623F\u5F2F"
-    nameEn: Maternity Bend
-    namePt: Curva da Maternidade
-    blurbZh: "\u4E2D\u6587\u522B\u540D\u706B\u836F\u5C40\u5F2F\uFF1B\u8461\u6587\u540D\u610F\u4E3A\u4EA7\u623F\u5F2F\u2014\u2014\u540C\u4E00\u9053\u5F2F\uFF0C\u4E24\u79CD\u540D\u5B57\u3002"
-    blurbEn: "Called the Powder Magazine bend in Chinese; its Portuguese name means
-      Maternity \u2014 one corner, two names."
+    nameZh: 
+    nameEn: 
+    namePt: 
+    blurbZh: 
+    blurbEn: 
     theater: 0
+    beaconForwardMeters: 0
   - id: corner_08
     order: 8
-    nameZh: "\u5B64\u72EC\u5F2F\u6BB5"
-    nameEn: Solitude Esses
+    nameZh: 
+    nameEn: 
     namePt: 
-    blurbZh: "\u5916\u53F7\u528F\u72D7\u73AF\uFF1A\u8D34\u7740\u60AC\u5D16\u7684\u9AD8\u901F\u8FDE\u7EED\u5DE6\u53F3\u5F2F\uFF0C\u51E0\u4E4E\u6BEB\u65E0\u7F13\u51B2\uFF0C\u662F\u5168\u5708\u6700\u5B64\u72EC\u7684\u8DEF\u6BB5\u3002"
-    blurbEn: "The seaside esses: fast, narrow left-right sweeps hugging the cliff,
-      with no run-off \u2014 the loneliest stretch of the lap."
+    blurbZh: 
+    blurbEn: 
     theater: 0
+    beaconForwardMeters: 0
   - id: corner_09
     order: 9
-    nameZh: "\u7F8E\u9AD8\u53D1\u5939\u5F2F"
-    nameEn: Melco Hairpin
-    namePt: Curva do Melco
+    nameZh: "\u53D1\u5939\u5F2F"
+    nameEn: Hairpin
+    namePt: 
     blurbZh: "\u5168\u573A\u6700\u7A84\u6700\u6162\u5904\uFF1A\u4EC57\u7C73\u5BBD\u7684\u4E00\u6321\u53D1\u5939\u5F2F\uFF0C\u4E5F\u662F\u8457\u540D\u7684\u5192\u9669\u665A\u5239\u8D85\u8F66\u70B9\u3002"
     blurbEn: 'The narrowest and slowest point: a 7-metre first-gear hairpin, and
       a famous spot for late-braking gambles.'
     theater: 0
+    beaconForwardMeters: 0
   - id: corner_10
     order: 10
-    nameZh: "\u5510\u5A1C\u739B\u4E3D\u4E9A\u5F2F"
+    nameZh: "\u6D77\u89D2\u6E38\u9B42\u5F2F"
     nameEn: Dona Maria Bend
     namePt: Curva Dona Maria
-    blurbZh: "\u4E0B\u5761\u53F3\u5F2F\uFF0C\u4ECE\u5C71\u4E18\u4E00\u8DEF\u4FEF\u964D\uFF0C\u56DE\u5230\u6C34\u5858\u5317\u89D2\u3002"
-    blurbEn: A downhill right-hander, dropping from the hillside back toward the
-      reservoir's north tip.
+    blurbZh: "\u4E0B\u5C71\u9014\u4E2D\u7684\u4E0B\u5761\u53F3\u5F2F\uFF0C\u8D34\u7740\u6D77\u89D2\u5212\u5411\u6C34\u5858\u65B9\u5411\u3002"
+    blurbEn: A downhill right on the descent, sweeping around the cape toward the
+      reservoir.
     theater: 0
+    beaconForwardMeters: 45
   - id: corner_11
     order: 11
     nameZh: "\u6F01\u7FC1\u5F2F"
     nameEn: Fisherman's Bend
     namePt: 
-    blurbZh: "\u522B\u540D\u6C34\u5858\u5317\u89D2\u5F2F\uFF0C\u6CBF\u6C34\u5858\u8FB9\u7F18\u5212\u51FA\u4E00\u9053\u5F27\u7EBF\uFF0C\u51C6\u5907\u8FCE\u63A5\u6700\u540E\u4E24\u4E2A\u5F2F\u3002"
-    blurbEn: Also called Reservoir North Corner, an arc along the reservoir edge
-      before the final two bends.
+    blurbZh: "\u6CBF\u6C34\u5858\u8FB9\u7F18\u5212\u51FA\u4E00\u9053\u5F27\u7EBF\uFF0C\u51C6\u5907\u8FCE\u63A5\u6700\u540E\u4E24\u4E2A\u5F2F\u3002"
+    blurbEn: An arc along the reservoir edge before the final two bends.
     theater: 0
+    beaconForwardMeters: 0
   - id: corner_12
     order: 12
-    nameZh: "R \u5F2F"
-    nameEn: R Bend
+    nameZh: "\u6C34\u5858\u5317\u89D2\u5F2F"
+    nameEn: Reservoir North Corner
     namePt: 
-    blurbZh: "\u522B\u540D\u6C99\u6C60\u5F2F\u3001\u51B2\u7EBF\u5F2F\u2014\u2014\u8FDB\u4E3B\u76F4\u8DEF\u524D\u6700\u540E\u7684\u53F3\u5F2F\uFF0C\u4E0E\u6C34\u5858\u5F2F\u7684\u547D\u540D\u7565\u6709\u91CD\u53E0\u3002"
-    blurbEn: 'Also called Sandpit Bend or Finish-line Bend: the last right-hander
-      before the main straight.'
+    blurbZh: "\u6C34\u5858\u5317\u7AEF\u7684\u53F3\u624B\u5F2F\uFF0C\u51FA\u5F2F\u540E\u76F4\u63A5\u63A5\u56DE\u4E3B\u76F4\u8DEF\u51B2\u7EBF\u3002"
+    blurbEn: The right-hander at the reservoir's north tip, feeding straight onto
+      the main straight.
     theater: 0
+    beaconForwardMeters: 0
   lisboaBeats:
   - id: b01
     zh: "1990\u5E74\u7B2C37\u5C4A\u6FB3\u95E8\u683C\u5170\u62AB\u6CBB\uFF0CF3\u4E4B\u4E89\u662F\u4E00\u573A\u4E24\u56DE\u5408\u7684\u68CB\u5C40\uFF1A\u540415\u5708\uFF0C\u6309\u7D2F\u8BA1\u65F6\u95F4\u6392\u540D\u3002\u54C8\u57FA\u5B81\uFF082\u53F7
@@ -254,7 +267,7 @@ MonoBehaviour:
     descEn: "One of only two grandstands on the circuit, facing the big braking zone
       \u2014 the closest seats to the 1990 incident."
   - id: st2
-    nameZh: "\u4E1C\u65B9\u5F2F"
+    nameZh: "\u6587\u534E\u4E1C\u65B9\u6E7E"
     nameEn: Mandarin Oriental Bend
     descZh: "\u4E3B\u76F4\u8DEF\u672B\u7AEF\u7684\u9AD8\u901F\u53F3\u5F2F\uFF0C\u5168\u573A\u6700\u5BBD\u5904\uFF1B1990\u5E74\u65F6\u540D\u4E3A\u6E38\u8247\u4F1A\u5F2F\u3002"
     descEn: "The fast right at the end of the main straight, the circuit's widest
@@ -306,7 +319,8 @@ MonoBehaviour:
     zh: "1990 \u6746\u4F4D\u5708\u901F 2:20.88 \xB7 \u54C8\u57FA\u5B81 Ralt-Mugen"
     en: "1990 pole 2:20.88 \xB7 H\xE4kkinen Ralt-Mugen"
   - key: select_hint
-    zh: "\u5C04\u7EBF\u9009\u5F2F\u9053\u5149\u67F1 \u00B7 \u4E0A\u4E0B\u6ED1\u52A8\u6216\u6309 A \u62C9\u8FD1\u6C99\u76D8"
+    zh: "\u5C04\u7EBF\u9009\u5F2F\u9053\u5149\u67F1 \xB7 \u4E0A\u4E0B\u6ED1\u52A8\u6216\u6309
+      A \u62C9\u8FD1\u6C99\u76D8"
     en: "Aim at a beacon \xB7 swipe up/down or press A to pull the map closer"
   - key: enter_theater
     zh: "\u8FDB\u5165\u8461\u4EAC\u5F2F\u5267\u573A"

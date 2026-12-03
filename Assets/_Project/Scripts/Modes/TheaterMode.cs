@@ -44,7 +44,7 @@ namespace GhostLap
     /// </summary>
     public class TheaterMode : MonoBehaviour
     {
-        public const int LisboaIdx = 2;   // corners order: 0 Reservoir, 1 Mandarin, 2 Lisboa
+        public const int LisboaIdx = 2;   // 0 = Mandarin, 1 = Lisboa first apex, 2 = Lisboa complex (theater contact)
 
         // Beat A/B midpoint weights: carA leads into the corner, so the target leans forward.
         const float CarAWeight = 0.55f;

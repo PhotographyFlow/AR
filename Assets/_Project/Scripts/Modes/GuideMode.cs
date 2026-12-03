@@ -54,9 +54,9 @@ namespace GhostLap
                 ? System.Array.FindIndex(app.strings.corners, c => c.theater) : 2;
             switch (id)
             {
-                case "st1": return track.points[track.cornerIndices[theaterCorner]];                    // 葡京弯看台A
-                case "st2": return track.points[track.cornerIndices[1]];                                // 东方弯
-                case "st3": return track.points[track.cornerIndices[8]];                                // 水塘发夹弯(美高)
+                case "st1": return track.points[track.cornerIndices[theaterCorner]];                    // 葡京弯看台A (Lisboa, first apex)
+                case "st2": return track.points[track.cornerIndices[0]];                                // 文华东方湾 (Mandarin)
+                case "st3": return track.points[track.cornerIndices[8]];                                // 发夹弯(美高)
                 case "st4": return track.points[track.cornerIndices[10]];                               // 渔翁弯
                 case "st5": return sf;                                                                  // 主看台/大直路
                 case "st6": return lighthouse;                                                          // 东望洋灯塔

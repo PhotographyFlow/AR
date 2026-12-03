@@ -67,17 +67,7 @@
     {
       "id": "corner_01",
       "order": 1,
-      "name_zh": "水塘弯",
-      "name_en": "Reservoir Bend",
-      "name_pt": "",
-      "blurb_zh": "紧邻格兰披治大厦，是接回主直路前的最后一个左弯。",
-      "blurb_en": "A left-hander beside the Grand Prix Building, feeding back onto the main straight.",
-      "theater": false
-    },
-    {
-      "id": "corner_02",
-      "order": 2,
-      "name_zh": "东方弯",
+      "name_zh": "文华东方湾",
       "name_en": "Mandarin Oriental Bend",
       "name_pt": "Curva do Hotel Mandarim",
       "blurb_zh": "主直路末端的高速右弯，全场最宽处约13.8米；1990年时名为游艇会弯。",
@@ -85,23 +75,33 @@
       "theater": false
     },
     {
-      "id": "corner_03",
-      "order": 3,
+      "id": "corner_02",
+      "order": 2,
       "name_zh": "葡京弯",
       "name_en": "Lisboa Bend",
       "name_pt": "Curva do Hotel Lisboa",
-      "blurb_zh": "重刹超车主战场：1993年由钝角改为锐角；2018年Sophia Flörsch在此以276km/h测速段飞跃护栏。",
-      "blurb_en": "The great braking duel: reshaped from obtuse to sharp in 1993, so today's geometry differs from 1990; in 2018 Sophia Flörsch flew over the barrier here at 276 km/h.",
+      "blurb_zh": "重刹超车主战场：1993年由钝角改为锐角；1990年舒马赫与哈基宁在此相撞，2018年Sophia Flörsch在此以276km/h飞跃护栏。",
+      "blurb_en": "The great braking duel: reshaped from obtuse to sharp in 1993; Schumacher and Häkkinen collided here in 1990, and in 2018 Sophia Flörsch flew over the barrier at 276 km/h.",
       "theater": true
+    },
+    {
+      "id": "corner_03",
+      "order": 3,
+      "name_zh": "",
+      "name_en": "",
+      "name_pt": "",
+      "blurb_zh": "",
+      "blurb_en": "",
+      "theater": false
     },
     {
       "id": "corner_04",
       "order": 4,
-      "name_zh": "加思栏爬坡",
-      "name_en": "São Francisco Hill",
-      "name_pt": "Subida de São Francisco",
-      "blurb_zh": "葡京弯后的上坡路段，相对开阔，是全圈少有的全油门快速段。",
-      "blurb_en": "After Lisboa the track climbs; this stretch opens out into one of the few fast, full-throttle sections of the lap.",
+      "name_zh": "",
+      "name_en": "",
+      "name_pt": "",
+      "blurb_zh": "",
+      "blurb_en": "",
       "theater": false
     },
     {
@@ -117,39 +117,39 @@
     {
       "id": "corner_06",
       "order": 6,
-      "name_zh": "焯公亭双弯",
-      "name_en": "Twin 90° Bends",
+      "name_zh": "",
+      "name_en": "",
       "name_pt": "",
-      "blurb_zh": "焯公亭旁两个连续的90度弯，全圈的节奏在这一段变得细碎。",
-      "blurb_en": "Two consecutive right-angle bends beside the pavilion, where the lap's rhythm turns choppy.",
+      "blurb_zh": "",
+      "blurb_en": "",
       "theater": false
     },
     {
       "id": "corner_07",
       "order": 7,
-      "name_zh": "产房弯",
-      "name_en": "Maternity Bend",
-      "name_pt": "Curva da Maternidade",
-      "blurb_zh": "中文别名火药局弯；葡文名意为产房弯——同一道弯，两种名字。",
-      "blurb_en": "Called the Powder Magazine bend in Chinese; its Portuguese name means Maternity — one corner, two names.",
+      "name_zh": "",
+      "name_en": "",
+      "name_pt": "",
+      "blurb_zh": "",
+      "blurb_en": "",
       "theater": false
     },
     {
       "id": "corner_08",
       "order": 8,
-      "name_zh": "孤独弯段",
-      "name_en": "Solitude Esses",
+      "name_zh": "",
+      "name_en": "",
       "name_pt": "",
-      "blurb_zh": "外号劏狗环：贴着悬崖的高速连续左右弯，几乎毫无缓冲，是全圈最孤独的路段。",
-      "blurb_en": "The seaside esses: fast, narrow left-right sweeps hugging the cliff, with no run-off — the loneliest stretch of the lap.",
+      "blurb_zh": "",
+      "blurb_en": "",
       "theater": false
     },
     {
       "id": "corner_09",
       "order": 9,
-      "name_zh": "美高发夹弯",
-      "name_en": "Melco Hairpin",
-      "name_pt": "Curva do Melco",
+      "name_zh": "发夹弯",
+      "name_en": "Hairpin",
+      "name_pt": "",
       "blurb_zh": "全场最窄最慢处：仅7米宽的一挡发夹弯，也是著名的冒险晚刹超车点。",
       "blurb_en": "The narrowest and slowest point: a 7-metre first-gear hairpin, and a famous spot for late-braking gambles.",
       "theater": false
@@ -157,12 +157,13 @@
     {
       "id": "corner_10",
       "order": 10,
-      "name_zh": "唐娜玛丽亚弯",
+      "name_zh": "海角游魂弯",
       "name_en": "Dona Maria Bend",
       "name_pt": "Curva Dona Maria",
-      "blurb_zh": "下坡右弯，从山丘一路俯降，回到水塘北角。",
-      "blurb_en": "A downhill right-hander, dropping from the hillside back toward the reservoir's north tip.",
-      "theater": false
+      "blurb_zh": "下山途中的下坡右弯，贴着海角划向水塘方向。",
+      "blurb_en": "A downhill right on the descent, sweeping around the cape toward the reservoir.",
+      "theater": false,
+      "beacon_forward_m": 45
     },
     {
       "id": "corner_11",
@@ -170,18 +171,18 @@
       "name_zh": "漁翁弯",
       "name_en": "Fisherman's Bend",
       "name_pt": "",
-      "blurb_zh": "别名水塘北角弯，沿水塘边缘划出一道弧线，准备迎接最后两个弯。",
-      "blurb_en": "Also called Reservoir North Corner, an arc along the reservoir edge before the final two bends.",
+      "blurb_zh": "沿水塘边缘划出一道弧线，准备迎接最后两个弯。",
+      "blurb_en": "An arc along the reservoir edge before the final two bends.",
       "theater": false
     },
     {
       "id": "corner_12",
       "order": 12,
-      "name_zh": "R 弯",
-      "name_en": "R Bend",
+      "name_zh": "水塘北角弯",
+      "name_en": "Reservoir North Corner",
       "name_pt": "",
-      "blurb_zh": "别名沙池弯、冲线弯——进主直路前最后的右弯，与水塘弯的命名略有重叠。",
-      "blurb_en": "Also called Sandpit Bend or Finish-line Bend: the last right-hander before the main straight.",
+      "blurb_zh": "水塘北端的右手弯，出弯后直接接回主直路冲线。",
+      "blurb_en": "The right-hander at the reservoir's north tip, feeding straight onto the main straight.",
       "theater": false
     }
   ],
@@ -263,7 +264,7 @@
     },
     {
       "id": "st2",
-      "name_zh": "东方弯",
+      "name_zh": "文华东方湾",
       "name_en": "Mandarin Oriental Bend",
       "desc_zh": "主直路末端的高速右弯，全场最宽处；1990年时名为游艇会弯。",
       "desc_en": "The fast right at the end of the main straight, the circuit's widest point — called Yacht Club Bend in 1990."

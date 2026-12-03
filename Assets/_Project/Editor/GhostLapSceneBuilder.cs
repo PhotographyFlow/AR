@@ -85,7 +85,12 @@ namespace GhostLap.EditorTools
             Debug.Log("[GhostLap] strings source: " + contentJson);
             if (!File.Exists(contentJson)) { Debug.LogError("[GhostLap] strings.json missing: " + contentJson); return; }
             var root = JObject.Parse(File.ReadAllText(contentJson));
-            var so = ScriptableObject.CreateInstance<StringsData>();
+            // Update the existing asset IN PLACE. AssetDatabase.CreateAsset on an existing path
+            // replaces the asset instance and nulls every scene reference to it (AppController.strings,
+            // HUD builder refs). Loading first preserves the instance, GUID and those references.
+            var so = AssetDatabase.LoadAssetAtPath<StringsData>(StringsAssetPath);
+            bool created = so == null;
+            if (created) so = ScriptableObject.CreateInstance<StringsData>();
             so.titleZh = S(root["app"], "title_zh"); so.titleEn = S(root["app"], "title_en");
             so.subtitleZh = S(root["app"], "subtitle_zh"); so.subtitleEn = S(root["app"], "subtitle_en");
 
@@ -103,7 +108,8 @@ namespace GhostLap.EditorTools
                 id = S(t, "id"), order = (int?)t["order"] ?? 0,
                 nameZh = S(t, "name_zh"), nameEn = S(t, "name_en"), namePt = S(t, "name_pt"),
                 blurbZh = S(t, "blurb_zh"), blurbEn = S(t, "blurb_en"),
-                theater = (bool?)t["theater"] ?? false
+                theater = (bool?)t["theater"] ?? false,
+                beaconForwardMeters = (float?)t["beacon_forward_m"] ?? 0f
             }).ToArray();
 
             var lis = root["lisboa"];
@@ -145,7 +151,8 @@ namespace GhostLap.EditorTools
             }
             so.ui = uiList.ToArray();
 
-            AssetDatabase.CreateAsset(so, StringsAssetPath);
+            if (created) AssetDatabase.CreateAsset(so, StringsAssetPath);
+            else EditorUtility.SetDirty(so);
             AssetDatabase.SaveAssets();
             Debug.Log($"[GhostLap] StringsData: {so.intro.Length} intro cues, {so.corners.Length} corners, {so.lisboaBeats.Length} beats, {so.guide.Length} stations");
         }
