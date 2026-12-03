@@ -14,7 +14,7 @@ namespace GhostLap
         [Tooltip("Exponential smoothing time for the ground attitude (s). Lower = snappier; 0.08 damps tangent jitter.")]
         public float attitudeSmoothTime = 0.08f;
         [Tooltip("Half the car body width (m); lateral offsets are clamped this far inside the guardrails.")]
-        public float halfCarWidth = 1.1f;
+        public float halfCarWidth = 0.9f;   // real prefab body is 1.798 m wide (Main.unity still serializes 1.1)
         [HideInInspector] public float time;
         [HideInInspector] public float speed;     // m/s
         [HideInInspector] public float ax, ay;    // accelerations
@@ -42,10 +42,23 @@ namespace GhostLap
         /// <summary>Place the car on the racing line (lateral offset 0).</summary>
         public void PlaceAtArc(float s) => PlaceAtArc(s, 0f);
 
+        /// <summary>Place the car at arc s with a RIGHT-positive lateral offset (driver's
+        /// right = +right = the +wallRight side; negative = driver's left). Thin wrapper over
+        /// PlaceAtArc, which is left-positive: it negates and applies the same wall clamp.</summary>
+        public void PlaceAtArcRight(float s, float rightOffsetMeters) => PlaceAtArc(s, -rightOffsetMeters);
+
+        /// <summary>Theater placement: the caller already clamps the whole oriented body against
+        /// the RENDERED barrier (which can differ from the raw AC width array), so skip the
+        /// legacy half-width clamp here. Without this, a car on the visual right-wall side would
+        /// be pulled back to the mirrored raw wall and never reach the barrier.</summary>
+        public void PlaceAtArcRightNoClamp(float s, float rightOffsetMeters) => PlaceAtArc(s, -rightOffsetMeters, false);
+
         /// <summary>Place the car at arc s with a lateral offset in meters.
         /// Positive = left of travel, negative = right (same convention as wallLeft/wallRight).
         /// The offset is clamped so the car body stays inside the sampled guardrails.</summary>
-        public void PlaceAtArc(float s, float lateralMeters)
+        public void PlaceAtArc(float s, float lateralMeters) => PlaceAtArc(s, lateralMeters, true);
+
+        void PlaceAtArc(float s, float lateralMeters, bool clampToRawWalls)
         {
             if (track == null || track.totalLength <= 0f) return;
             arcS = Mathf.Repeat(s, track.totalLength);
@@ -55,7 +68,7 @@ namespace GhostLap
             if (hasTan) tan.Normalize();
 
             float lat = 0f;
-            if (hasTan)
+            if (hasTan && clampToRawWalls)
             {
                 // wall distances are measured from the racing line; keep half a car inside
                 track.SampleWidths(arcS, out float wl, out float wr);
@@ -64,6 +77,10 @@ namespace GhostLap
                 float maxLeft = Mathf.Max(0f, wl - halfCarWidth);
                 float maxRight = Mathf.Max(0f, wr - halfCarWidth);
                 lat = Mathf.Clamp(lateralMeters, -maxRight, maxLeft);
+            }
+            else if (hasTan)
+            {
+                lat = lateralMeters;
             }
 
             Vector3 local = p + Vector3.up * rideHeight;

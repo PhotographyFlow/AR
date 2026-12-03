@@ -93,6 +93,15 @@ namespace GhostLap
         System.Action _followToggle;
         bool _followActive;
         bool _followClickWired;
+        // Camera-mode label is owned by SetCameraModeLabel; SetFollowActive only drives the
+        // highlight, so the two APIs never clobber each other's part of the button.
+        string _cameraModeLabel;
+        bool _cameraModeLabelSet;
+
+        const int FollowLabelFontSize = 34;
+        // "视角: 经典机位" (6 CJK + colon/space) does not fit the 194-unit label rect at 34.
+        // 26 keeps every camera-mode label one line inside the existing 220-wide button.
+        const int CameraModeLabelFontSize = 26;
 
         static readonly Color FollowOnBg = new Color(1f, 0.72f, 0.35f, 0.92f);       // warm amber
         static readonly Color FollowOnBgHover = new Color(1f, 0.87f, 0.58f, 1f);
@@ -385,7 +394,16 @@ namespace GhostLap
 
             if (_followLabel != null)
             {
-                _followLabel.text = on ? "追随: 开" : "自由视角";
+                if (_cameraModeLabelSet)
+                {
+                    _followLabel.text = _cameraModeLabel;
+                    _followLabel.fontSize = CameraModeLabelFontSize;
+                }
+                else
+                {
+                    _followLabel.text = on ? "追随: 开" : "自由视角";
+                    _followLabel.fontSize = FollowLabelFontSize;
+                }
                 _followLabel.color = on ? FollowOnInk : FollowOffInk;
             }
 
@@ -408,12 +426,29 @@ namespace GhostLap
             EnsureFollowButton();
         }
 
-        /// <summary>Show/refresh the follow mode state. Safe before the button exists (state is
+        /// <summary>Show/refresh the follow highlight. Safe before the button exists (state is
         /// stored and applied on creation). ShowMode keeps this state when leaving theater, so
-        /// the next theater entry can restore the button via SetFollowActive.</summary>
+        /// the next theater entry can restore the button via SetFollowActive. This only drives
+        /// the highlight; the label text is owned by SetCameraModeLabel.</summary>
         public void SetFollowActive(bool active)
         {
             _followActive = active;
+            if (!Application.isPlaying) return;   // never create scene objects from editor-time calls
+            EnsureFollowButton();
+            ApplyFollowVisual();
+        }
+
+        /// <summary>Track change from the theater view cycle: "视角: 追随" (highlighted = true
+        /// when Follow is on), "视角: 经典机位" / "视角: 自由" (highlighted = false). The label
+        /// text and the highlight are stored independently: a later SetFollowActive(false)
+        /// (e.g. TheaterMode.Exit) only dims the button, it never relabels it.
+        /// Safe before the runtime button exists (stored and applied on creation).</summary>
+        public void SetCameraModeLabel(string label, bool highlighted)
+        {
+            if (string.IsNullOrEmpty(label)) return;
+            _cameraModeLabel = label;
+            _cameraModeLabelSet = true;
+            _followActive = highlighted;
             if (!Application.isPlaying) return;   // never create scene objects from editor-time calls
             EnsureFollowButton();
             ApplyFollowVisual();

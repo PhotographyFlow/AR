@@ -2545,7 +2545,7 @@ MonoBehaviour:
   trackRoot: {fileID: 1936712240}
   rideHeight: 0.35
   attitudeSmoothTime: 0.08
-  halfCarWidth: 1.1
+  halfCarWidth: 0.9
   time: 0
   speed: 0
   ax: 0
@@ -3097,7 +3097,7 @@ MonoBehaviour:
   trackRoot: {fileID: 1936712240}
   rideHeight: 0.35
   attitudeSmoothTime: 0.08
-  halfCarWidth: 1.1
+  halfCarWidth: 0.9
   time: 0
   speed: 0
   ax: 0
@@ -5624,7 +5624,7 @@ MonoBehaviour:
   carMeshB: {fileID: 841042198}
   damageA: {fileID: 957271715}
   damageB: {fileID: 1026775237}
-  contactOffsetBeforeLisboa: 185
+  contactOffsetBeforeLisboa: 200
   phaseASeconds: 22
   phaseBSeconds: 22
   phaseCSeconds: 22

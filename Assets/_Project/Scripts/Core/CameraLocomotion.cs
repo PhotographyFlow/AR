@@ -35,6 +35,10 @@ namespace GhostLap
         const float TurnSmoothTime = 0.12f;
         const float TurnSpeedEpsilon = 1e-3f;       // deg/s, below this the yaw step is skipped
         const float MinYawStepDeg = 1e-4f;          // smaller deltas are float noise, ignored
+        const float ClassicAimSmoothTime = 0.18f;   // broadcast pan damping (yaw only)
+        // A look target that moves this far between two frames is a cut, not a car passing:
+        // snap the aim instead of whipping the whole rig around after it.
+        const float ClassicAimJumpSnapDistance = 40f;
 
         IUXInput _input;
         Transform _headCamera;
@@ -84,6 +88,15 @@ namespace GhostLap
         float _autoAimYawVelocity;          // SmoothDampAngle state, deg/s
         float _autoAimPauseUntil;           // Time.time until which a manual turn owns the view
 
+        // ---- Classic broadcast camera (theater 3-state view: Follow / Classic / Free) ----
+        // While active this mode owns head TRANSLATION and root YAW only: the head is parked
+        // exactly on the supplied tripod position and the shared root is yawed so the
+        // horizontal gaze follows the look target. Pitch/roll (head tracking) are untouched.
+        bool _classicActive;
+        Vector3 _classicHeadPosition;
+        Vector3 _classicLookTarget;
+        float _classicYawVelocity;          // SmoothDampAngle state, deg/s
+
         /// <summary>True between a successful SetFollowWorldTarget and ClearFollowTarget.</summary>
         public bool IsFollowing { get; private set; }
 
@@ -104,6 +117,7 @@ namespace GhostLap
             // A re-Init may target a different rig or scene; an aim captured for the old one is
             // meaningless. The caller re-issues SetAutoAimTarget on its next follow frame.
             ClearAutoAim();
+            ClearClassic();   // a classic pose belongs to the old rig/scene too
 
             if (input == null || headCamera == null || rigRoot == null)
             {
@@ -273,6 +287,10 @@ namespace GhostLap
             if (!_ready || _locomotionRoot == null || _headCamera == null) return;
             if (Mathf.Abs(deltaDeg) < MinYawStepDeg) return;
 
+            // Classic owns the yaw: a manual turn / touchpad drag / AlignFacingWorldPoint must
+            // not fight the broadcast frame. TheaterMode switches to Free before enabling look.
+            if (_classicActive) return;
+
             if (manual)
             {
                 _autoAimPauseUntil = Time.time + AutoAimManualPauseSeconds;
@@ -356,13 +374,15 @@ namespace GhostLap
 
             // Rotate the root back to the pose recorded in Init. The delta is the yaw of the
             // quaternion difference (initial * inverse(current)), so pitch/roll are preserved.
-            if (_ready && _hasInitialRootRotation && _locomotionRoot != null && _headCamera != null)
+            // Classic owns the broadcast heading: recentring the free view must not rewind it
+            // (the mode's own aim re-corrects only slowly and a recenter would read as a whip).
+            if (!_classicActive && _ready && _hasInitialRootRotation && _locomotionRoot != null && _headCamera != null)
             {
                 float yawBack = YawOfQuaternionRelativeToInitial();
                 if (Mathf.Abs(yawBack) >= MinYawStepDeg) RotateYawAroundHead(yawBack);
             }
 
-            if (!IsFollowing && _locomotionRoot != null)
+            if (!_classicActive && !IsFollowing && _locomotionRoot != null)
                 _baseWorldPosition = _locomotionRoot.position;   // rebase after the rewind
 
             // Re-clamp the reset (zero) offset: an active world floor can still push the base pose
@@ -424,12 +444,123 @@ namespace GhostLap
         }
 
         /// <summary>
+        /// Fixed broadcast ("classic") camera for the theater view toggle.
+        /// active = true parks the HEAD exactly on worldPosition (same head-delta compensation
+        /// as UpdateFollow) and yaw-only smooth-aims the shared root at worldLookTarget. Pitch
+        /// and roll are never written: the tracked head keeps its own pitch, only the shared
+        /// root turns about world up. While active, manual walking/turning, auto-aim and the
+        /// follow/free translation damper are ignored (their velocities are dropped), so a
+        /// touchpad/joystick turn can never fight the broadcast frame — TheaterMode switches
+        /// to Free before enabling manual look.
+        /// snap = true cuts translation and aim immediately (first classic frame, beat cut).
+        /// active = false only leaves the mode; the caller re-issues SetFollowWorldTarget or
+        /// ClearFollowTarget on its next frame. NaN/Inf input is ignored.
+        /// </summary>
+        public void SetClassicCamera(bool active, Vector3 worldPosition, Vector3 worldLookTarget, bool snap = false)
+        {
+            if (!active)
+            {
+                ClearClassic();
+                return;
+            }
+            if (!IsFinite(worldPosition) || !IsFinite(worldLookTarget)) return;
+            if (!_ready || _locomotionRoot == null || _headCamera == null) return;
+
+            bool entering = !_classicActive;
+
+            // A look target that teleports between frames is a cut, not a fast car: snap the
+            // aim instead of dragging the whole rig around after it (cut protection).
+            if (!entering
+                && (_classicLookTarget - worldLookTarget).sqrMagnitude
+                   > ClassicAimJumpSnapDistance * ClassicAimJumpSnapDistance)
+                snap = true;
+
+            _classicActive = true;
+            _classicHeadPosition = worldPosition;
+            _classicLookTarget = worldLookTarget;
+
+            // First frame of the mode is always a cut: the free/follow pose is far away and a
+            // smooth glide there would read as a long fly-to, not a broadcast cut.
+            if (entering || snap)
+            {
+                _classicYawVelocity = 0f;
+                ApplyClassicPose(0f, true);
+            }
+        }
+
+        /// <summary>Cuts classic mode without touching the follow target or the free base:
+        /// TheaterMode re-issues SetFollowWorldTarget / ClearFollowTarget itself next frame.</summary>
+        void ClearClassic()
+        {
+            _classicActive = false;
+            _classicYawVelocity = 0f;
+            _classicHeadPosition = Vector3.zero;
+            _classicLookTarget = Vector3.zero;
+        }
+
+        /// <summary>
+        /// One classic frame: translation is exact (a fixed tripod, so no damper), the aim is
+        /// yaw-only around the eyes. The head delta is measured BEFORE the move, exactly like
+        /// UpdateFollow, so headCamera.position lands on _classicHeadPosition bit-for-bit.
+        /// RotateYawAroundHead pivots on the head, so the rotation never moves it.
+        /// </summary>
+        void ApplyClassicPose(float dt, bool snap)
+        {
+            if (!_ready || _locomotionRoot == null || _headCamera == null) return;
+
+            Vector3 headDelta = _headCamera.position - _locomotionRoot.position;
+            _locomotionRoot.position = _classicHeadPosition - headDelta;
+
+            // Classic uses neither the follow nor the free damper. Drop their state every frame
+            // so the first frame after leaving the mode cannot inherit a stale glide/velocity.
+            _followVelocity = Vector3.zero;
+            _followAppliedVelocity = Vector3.zero;
+            _velocity = Vector3.zero;
+            _velocityDerivative = Vector3.zero;
+            _turnVelocity = 0f;
+            _turnVelocityDerivative = 0f;
+            _autoAimYawVelocity = 0f;
+
+            Vector3 toTarget = _classicLookTarget - _headCamera.position;
+            toTarget.y = 0f;
+            Vector3 forward = _headCamera.forward;
+            forward.y = 0f;
+
+            if (toTarget.sqrMagnitude < MinForwardLengthSqr || forward.sqrMagnitude < MinForwardLengthSqr)
+            {
+                _classicYawVelocity = 0f;
+                return;
+            }
+
+            float remaining = Vector3.SignedAngle(forward, toTarget, Vector3.up);
+            if (float.IsNaN(remaining) || float.IsInfinity(remaining)) return;
+
+            if (snap || dt <= 0f)
+            {
+                _classicYawVelocity = 0f;
+                if (Mathf.Abs(remaining) >= MinYawStepDeg) RotateYawAroundHead(remaining);
+                return;
+            }
+
+            // Same absolute-yaw damper as ApplyAutoAim: damp the CURRENT horizontal gaze yaw
+            // toward the aim yaw, then apply the difference. Yaw only — never pitch or roll.
+            float currentYaw = Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg;
+            float aimYaw = currentYaw + remaining;
+            float dampedYaw = Mathf.SmoothDampAngle(currentYaw, aimYaw, ref _classicYawVelocity,
+                                                    ClassicAimSmoothTime, Mathf.Infinity, dt);
+            float step = Mathf.DeltaAngle(currentYaw, dampedYaw);
+            if (Mathf.Abs(step) < MinYawStepDeg) return;
+            RotateYawAroundHead(step);
+        }
+
+        /// <summary>
         /// Stop following. keepCurrentPosition = true turns the current root position into the new
         /// free base (no pop); false returns to the free base saved when the follow started.
-        /// Follow state and velocities are cleared either way.
+        /// Follow state and velocities are cleared either way. Also drops a safety classic mode.
         /// </summary>
         public void ClearFollowTarget(bool keepCurrentPosition = false)
         {
+            ClearClassic();
             ClearAutoAim();
 
             if (!IsFollowing)
@@ -470,6 +601,14 @@ namespace GhostLap
 #endif
 
             float dt = Time.deltaTime;
+
+            // Classic owns the head pose completely: no walking, no turn input, no auto-aim and
+            // no follow translation. Runs after tracking has written this frame's head pose.
+            if (_classicActive)
+            {
+                ApplyClassicPose(dt, false);
+                return;
+            }
 
             // Turn first: the head pose is current (LateUpdate runs after tracking) and the walk
             // basis below must be the post-turn one. Pure yaw about the eyes, never pitch/roll.
@@ -650,6 +789,11 @@ namespace GhostLap
                 return;
             }
 
+            // Classic rotates the broadcast tripod, not the free pose: rotating _manualOffset /
+            // _baseWorldPosition here would rebase the player's free view onto the tripod and
+            // corrupt Free mode when the toggle leaves Classic. Classic only spins the root.
+            if (_classicActive) return;
+
             // Free mode: ApplyOffset() writes base + manual, so both have to turn with the rig or
             // the next frame would yank the root back to the pre-turn base and throw the head
             // sideways. Rotating them about the same pivot keeps base + manual == the pose above,
@@ -767,6 +911,9 @@ namespace GhostLap
             // The follow pose is driven from the live head delta in UpdateFollow; forcing the
             // free pose here would pop the player out of focus (e.g. via SetProfile/ResetOffset).
             if (IsFollowing) return;
+            // Classic drives the root from _classicHeadPosition every frame; a profile/floor/
+            // recenter call must not snap the rig back to the free base underneath it.
+            if (_classicActive) return;
             _locomotionRoot.position = _baseWorldPosition + _manualOffset;
         }
 

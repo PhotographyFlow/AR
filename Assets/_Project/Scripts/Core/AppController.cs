@@ -88,8 +88,11 @@ namespace GhostLap
             ApplyLocomotionProfile(AppState.Intro);
             if (hud != null && theater != null)
             {
-                hud.BindFollowToggle(theater.ToggleFollowCar);
+                // Btn_Follow now cycles the theater view: Follow -> Classic -> Free -> Follow.
+                hud.BindFollowToggle(theater.CycleCameraMode);
                 hud.SetFollowActive(theater.FollowCar);
+                // Default theater view is Follow; the mode cycle re-labels the button itself.
+                hud.SetCameraModeLabel("视角: 追随", true);
             }
             EnterIntro();
         }

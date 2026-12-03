@@ -4,41 +4,64 @@ using UnityEngine;
 namespace GhostLap
 {
     /// <summary>
-    /// 1990 Lisboa crash damage for one car: a burst of carbon/body shards, the wing that comes
-    /// off (rear wing for Schumacher/CarA, front wing for Häkkinen/CarB), Häkkinen's collapsed
-    /// suspension pose plus smoke/steam/short-circuit sparks, and a full reset path.
+    /// 1990 Macau Lisboa crash damage for one car.
     ///
-    /// The source car is ONE mesh with no independent wing children, so every wing look has a
-    /// fallback: a standalone flying wing fragment is spawned at the tail/nose even when no
-    /// named wing node exists. A named node, when the future prefab provides one, is hidden
-    /// instead of (CarB front) or in addition to (CarA rear) the flying fragment.
+    /// CarA (Schumacher): the rear wing is torn off at contact. Because the source car is ONE
+    /// mesh, a dark blue/black "torn wing" substitute is placed over the tail so the car reads
+    /// as damaged/wingless, and a separate wing-shaped fragment is launched analytically
+    /// (8.5 m/s up, slight backward tumble) to a 3.5-4.5 m apex before it lands and slides.
     ///
-    /// Timeline scrubbing: the pose is recomputed every call from the cached bind pose (never
-    /// accumulated), and debris positions are an analytic ballistic + bounce function of
-    /// <c>elapsedAfterImpact</c> (never stepped in Update), so scrubbing to any instant gives the
-    /// same pose and debris scatter as live playback. ResetDamage restores the transform/wing
-    /// nodes, kills debris and clears all particles, so rewinding below contact is clean.
+    /// CarB (Häkkinen): four world-space locked-tire smoke emitters at the wheel positions build
+    /// a continuous white band while the car slides to the right barrier (0..2.6 s). At the
+    /// barrier (dt >= 1.7 s) the nose is crushed (0.08 m drop, 3.5 deg pitch, 4 deg roll), a
+    /// red/white front-wing substitute is pressed to the road, 15 front-wing debris pieces are
+    /// scattered along the inside face of the right wall, a large low-saturation wall dust
+    /// burst dominates, and a short restrained metal-spark burst (0.45 s) is emitted.
     ///
-    /// Rendering: all runtime materials come from project shaders (GhostLap/Hologram for debris,
-    /// smoke and steam; GhostLap/NeonRibbon for sparks) which are also referenced by scene
-    /// materials, so they survive player-build stripping and carry the SPI stereo macros.
+    /// Timeline determinism: every damage transform is a pure function of elapsed time after
+    /// contact. The wing fragment and wall debris use analytic ballistic + one-bounce motion;
+    /// the crush pose is recomputed from the cached bind pose; nothing is accumulated in
+    /// Update(). ApplyDeterministicState can therefore be called every sampled frame, scrubbed
+    /// anywhere, and rewound below contact (which fully resets and re-arms the event).
+    ///
+    /// Rendering: only project shaders (GhostLap/Hologram for puffs/dust/steam and shards,
+    /// GhostLap/NeonRibbon for the short metal sparks). Both are referenced by scene materials,
+    /// carry the SPI stereo macros and survive player-build shader stripping. The Hologram
+    /// shader has a fixed 0.75..1 alpha (it ignores per-particle colour), so the thick white
+    /// smoke is built from many large, light-gray, low-intensity overlapping puffs instead of
+    /// per-particle transparency.
     /// </summary>
     public class CarDamageVisual : MonoBehaviour
     {
         // ---- Timeline / pose tuning ---------------------------------------------------------
-        const float CollapseSeconds = 0.25f;   // suspension-collapse ease-in
-        const float CollapseRollDegrees = 7f;  // local roll
-        const float CollapsePitchDegrees = 4f; // local pitch, nose-down
-        const float CollapseDropMeters = 0.07f;
+        const float WallHitDelayDefault = 1.7f;   // contact -> right-wall slam (s)
+        const float SkidSmokeSeconds = 2.6f;      // locked-tire smoke emission window (s)
+        const float SkidSmokeClearSeconds = 4.6f; // fully clear faded smoke at/after this (s)
+        const float WallDustClearSeconds = 3.2f;  // wall dust is gone by then (s after slam)
+        const float WallSparkSeconds = 0.45f;     // restrained scrape burst (s)
+        const float CrushDropMeters = 0.08f;      // CarB body drop at the wall
+        const float CrushPitchDegrees = 3.5f;     // nose-down
+        const float CrushRollDegrees = 4f;        // right-side-down
         const float MaxTimelineElapsed = 600f;
 
+        // ---- Wing toss tuning ---------------------------------------------------------------
+        const float WingLocalY = 0.93f;
+        const float WingLocalZ = -1.9f;
+        const float WingUpSpeed = 8.5f;           // mandated initial upward velocity
+        const float WingBackSpeed = 1.1f;
+        const float WingSideSpeed = 0.35f;
+        const float WingSpinSpeed = 420f;         // deg/s, end-over-end yaw tumble
+        const float WingRestY = 0.06f;
+
         // ---- Debris tuning ------------------------------------------------------------------
-        const int ShardCount = 22;             // 18-24 required; +1 flying wing fragment
+        const int ShardCount = 22;                // small secondary carbon burst (old event)
+        const int WallDebrisCount = 15;           // 12-18 white/red front-wing pieces
         const float DebrisGravity = 9.81f * 1.15f;
         const float BounceRestitution = 0.32f;
         const float SlideFriction = 2.2f;
         const uint SeedSchumacher = 0x53434833u; // "SCH3"
         const uint SeedHakkinen = 0x48414B32u;   // "HAK2"
+        const uint SeedWallDebris = 0x57414C4Cu; // "WALL"
 
         // Both cars' components are driven on the same contact frame; only one 22-shard burst
         // may be emitted for the event. ResetDamage deliberately does not touch this, so a
@@ -49,9 +72,25 @@ namespace GhostLap
         static readonly Color ShardWhite = new Color(0.90f, 0.90f, 0.86f);
         static readonly Color ShardGreen = new Color(0.10f, 0.62f, 0.28f);
         static readonly Color ShardRed = new Color(0.82f, 0.10f, 0.10f);
-        static readonly Color SmokeTint = new Color(0.17f, 0.18f, 0.20f);
-        static readonly Color SteamTint = new Color(0.82f, 0.88f, 0.94f);
-        static readonly Color SparkTint = new Color(1f, 0.72f, 0.30f);
+        static readonly Color WingDark = new Color(0.035f, 0.060f, 0.140f); // dark blue/black
+        static readonly Color NoseRed = new Color(0.55f, 0.035f, 0.045f);
+        static readonly Color NoseWhite = new Color(0.88f, 0.88f, 0.84f);
+        static readonly Color SkidWhite = new Color(0.86f, 0.87f, 0.86f);
+        static readonly Color WallDustGrey = new Color(0.76f, 0.77f, 0.76f);
+        static readonly Color SteamTint = new Color(0.86f, 0.92f, 0.98f);
+        static readonly Color EngineTint = new Color(0.70f, 0.74f, 0.78f);
+        static readonly Color SparkTint = new Color(1f, 0.86f, 0.68f);
+        static readonly Color ScrapeTint = new Color(1f, 0.80f, 0.58f);
+
+        // Local wheel-area emitter offsets (single mesh: the 47-material Model child has no
+        // independent wheel nodes). Car local +Z is the nose, y=0 is the wheel bottom.
+        static readonly Vector3[] SkidWheelOffsets =
+        {
+            new Vector3(-0.80f, 0.20f,  1.40f),
+            new Vector3( 0.80f, 0.20f,  1.40f),
+            new Vector3(-0.80f, 0.20f, -1.40f),
+            new Vector3( 0.80f, 0.20f, -1.40f)
+        };
 
         // ---- Bound car ----------------------------------------------------------------------
         bool bound;
@@ -70,25 +109,42 @@ namespace GhostLap
         bool built;
         Mesh shardMesh, wingMesh, puffMesh;
         Material[] shardMats;
-        Material wingMat;
-        Material smokeMat, steamMat, sparkMat;
+        Material wingSubMat, wingFragMat;
+        Material noseRedMat, noseWhiteMat;
+        Material wallDebrisWhiteMat, wallDebrisRedMat;
+        Material skidSmokeMat, wallDustMat, steamMat, engineSmokeMat, sparkMat, scrapeMat;
         GameObject effectsRoot;
-        ParticleSystem smoke, steam, noseSparks, scrapeSparks;
+        ParticleSystem[] skidSmoke;
+        ParticleSystem engineSmoke, steam, scrapeSparks, wallDust, wallSparks;
 
-        // ---- Crash state --------------------------------------------------------------------
-        bool impactTriggered;
-        bool crashedState;
-        bool dirty;
-        Vector3 impactPos, impactDir;
-        Vector3 cachedFront, cachedRear, cachedEngine, cachedSteam;
-        float cachedGroundY;
-
-        readonly List<Debris> debris = new List<Debris>(ShardCount + 1);
         GameObject poolRoot;
         GameObject[] shardPool;
         GameObject wingPool;
+        GameObject[] wallDebrisPool;
 
-        /// <summary>One scattered shard. All motion is analytic so timeline scrubs are exact.</summary>
+        GameObject wingSubstitute, noseCrushRoot;
+        bool wingSubstituteVisible, noseCrushVisible;
+
+        // ---- Crash state --------------------------------------------------------------------
+        bool impactTriggered;
+        bool wallImpactTriggered;
+        bool crashedState;
+        bool dirty;
+        bool skidActive, skidEmitting;
+        bool wingLaunched;
+
+        Vector3 impactPos, impactDir;
+        Vector3 wallPos, wallNormal;
+        bool hasWallData;
+
+        Vector3 cachedFront, cachedRear;
+        float cachedGroundY;
+
+        readonly List<Debris> debris = new List<Debris>(ShardCount + 1);
+        readonly List<Debris> wallDebris = new List<Debris>(WallDebrisCount);
+        Debris wingDebris;
+
+        /// <summary>One scattered piece. All motion is analytic so timeline scrubs are exact.</summary>
         struct Debris
         {
             public Transform t;
@@ -123,9 +179,10 @@ namespace GhostLap
         // Public API
         // =====================================================================================
 
-        /// <summary>Bind the car once. <paramref name="modelRoot"/> is the "Model" child under the
-        /// CarA/CarB root; pass null to auto-find the first mesh child. Safe to call again with the
-        /// same arguments (no-op) and resets cleanly when the model changes.</summary>
+        /// <summary>Bind the car once. <paramref name="modelRoot"/> is the textured prefab root
+        /// (its "Model" child holds the 47-material mesh); pass null to auto-find the first mesh
+        /// child. Safe to call again with the same arguments (no-op) and resets cleanly when the
+        /// model changes.</summary>
         public void BindCar(bool isHakkinenCarB, Transform modelRoot)
         {
             Transform resolved = modelRoot != null ? modelRoot : ResolveModelRoot();
@@ -139,14 +196,16 @@ namespace GhostLap
                 CacheBindPose();
                 CacheWingNodes();
                 EnsureBuilt();
+                EnsureSubstituteObjects();
                 CacheAnchors();
             }
             bound = true;
             EnsureBuilt();
         }
 
-        /// <summary>Impact instant. Spawns the shard burst, the flying wing fragment and the
-        /// car-specific extra effect. Repeated calls without ResetDamage are ignored.</summary>
+        /// <summary>Contact instant (dt = 0). Spawns the small secondary shard burst, the
+        /// CarA wing substitute + flying wing fragment, or starts the CarB locked-tire smoke.
+        /// Repeated calls without a reset are ignored.</summary>
         public void TriggerImpact(Vector3 impactWorldPos, Vector3 impactDirWorld)
         {
             AutoBindIfNeeded();
@@ -165,27 +224,173 @@ namespace GhostLap
             dirty = true;
 
             SpawnShardsOnce(impactPos, impactDir);
-            SpawnWingFragment();
 
             if (isHakkinen)
             {
-                // Häkkinen: front wing separated, coolant/smoke, weak short-circuit sparks.
-                HideWingNode(frontWingNode, ref frontWingWasActive, ref frontWingHidden);
-                EnsurePlaying(smoke);
-                EnsurePlaying(steam);
-                EnsurePlaying(noseSparks);
+                // Locked front tires: the white smoke is the dominant contact visual for CarB.
+                SetSkidSmokeActive(true, 1f);
+                EnsurePlaying(engineSmoke);      // minimal cool-white engine haze
             }
             else
             {
-                // Schumacher: rear wing off, one short rear scrape burst.
+                // Schumacher: the rear wing (baked into the single mesh) is replaced by a torn
+                // dark substitute over the tail and a separate wing fragment is tossed up.
                 HideWingNode(rearWingNode, ref rearWingWasActive, ref rearWingHidden);
-                PlayOneShot(scrapeSparks);
+                ShowWingSubstitute();
+                LaunchWingFragment();
+                PlayOneShot(scrapeSparks);       // one short, pale rear scrape
             }
         }
 
-        /// <summary>Theater timeline hook, called every sampled frame. false = full reset.
-        /// true = pose + debris for <paramref name="elapsedAfterImpact"/> seconds after contact,
-        /// synthesized from scratch if the timeline was scrubbed straight into the aftermath.</summary>
+        /// <summary>Primary timeline hook (TheaterMode A): a pure function of elapsed time after
+        /// contact. Safe to call every sampled frame, in any order, including direct scrubs.
+        /// elapsed &lt; 0 fully resets; 0..wallHitDelay is the wing-pop/smoke phase; at/after
+        /// wallHitDelay the CarB nose is crushed and the wall dust/debris/sparks state is applied.
+        /// The wall slam is triggered exactly once per event (not per frame).</summary>
+        public void ApplyDeterministicState(float elapsedAfterContact, float wallHitDelay)
+        {
+            AutoBindIfNeeded();
+            EnsureBuilt();
+
+            if (!IsFinite(elapsedAfterContact)) elapsedAfterContact = 0f;
+            if (elapsedAfterContact < 0f)
+            {
+                ResetDamage();
+                return;
+            }
+
+            if (!IsFinite(wallHitDelay) || wallHitDelay < 0.01f)
+                wallHitDelay = WallHitDelayDefault;
+
+            float elapsed = Mathf.Clamp(elapsedAfterContact, 0f, MaxTimelineElapsed);
+
+            if (!impactTriggered)
+            {
+                // A scrub landed straight into the aftermath: synthesize the contact from the
+                // car's current pose so the wing/debris/smoke state is still complete.
+                CacheAnchors();
+                TriggerImpact(EstimatedImpactPoint(), FlatForward());
+            }
+
+            crashedState = true;
+            dirty = true;
+
+            bool afterWall = elapsed >= wallHitDelay;
+            float wallElapsed = Mathf.Max(0f, elapsed - wallHitDelay);
+
+            // Schumacher never settles into the wreck pose: keep his root exactly on the bind
+            // transform through every scrubbed value (the flying wing is his only damage).
+            if (!isHakkinen) RestoreCollapsePose();
+
+            // Secondary carbon shards + the flying wing share this analytic update, so a scrub
+            // to any instant shows the same scatter as live playback.
+            UpdateDebris(elapsed);
+
+            if (!afterWall)
+            {
+                // Rewinding from the wall phase restores the pre-slam pose and clears the wall.
+                if (wallImpactTriggered) ClearWallImpactState();
+                RestoreCollapsePose();
+                HideNoseCrushSubstitute();
+                RestoreWingNodesIfNeeded();
+                if (isHakkinen) UpdateSkidSmokeForElapsed(elapsed);
+            }
+            else if (isHakkinen)
+            {
+                // Only the Häkkinen car hits the barrier; Schumacher stays flat and wingless.
+                if (!wallImpactTriggered)
+                {
+                    // Wall dust/sparks are transient: only replay them when the scrub lands
+                    // inside their live window. Debris + crush pose are always restored.
+                    bool transient = wallElapsed <= WallDustClearSeconds;
+                    if (!hasWallData)
+                    {
+                        wallPos = SynthesizedWallPoint();
+                        wallNormal = SynthesizedWallNormal();
+                        hasWallData = true;
+                    }
+                    SpawnWallImpact(wallPos, wallNormal, wallElapsed, transient);
+                }
+                else
+                {
+                    UpdateWallDebris(wallElapsed);
+                    if (wallElapsed > WallDustClearSeconds && wallDust != null && wallDust.isPlaying)
+                        StopAndClear(wallDust);
+                }
+
+                ApplyCrushPose();
+                ShowNoseCrushSubstitute();
+                EnsurePlaying(steam);            // faint white radiator wisp at the nose
+                UpdateSkidSmokeForElapsed(elapsed);
+            }
+
+            UpdateWingForElapsed(elapsed);
+        }
+
+        /// <summary>Locked-tire smoke switch. true starts/continues the four wheel emitters at
+        /// the requested intensity (1 = nominal); false stops emission AND clears the trail.
+        /// Idempotent: calling true repeatedly only updates the emission multiplier.</summary>
+        public void SetSkidSmokeActive(bool active, float intensity)
+        {
+            AutoBindIfNeeded();
+            EnsureBuilt();
+
+            if (!isHakkinen)
+            {
+                // Schumacher stays flat and keeps driving; only clear any stale CarB-style smoke.
+                if (!active) StopSkidSmoke(true);
+                return;
+            }
+
+            float i = IsFinite(intensity) ? Mathf.Clamp(intensity, 0f, 2f) : 0f;
+            if (!active || i <= 0.001f)
+            {
+                StopSkidSmoke(true);
+                return;
+            }
+
+            if (skidActive && skidEmitting)
+            {
+                ApplySkidIntensity(i);
+                return;
+            }
+
+            for (int n = 0; n < skidSmoke.Length; n++)
+            {
+                ParticleSystem ps = skidSmoke[n];
+                if (ps == null) continue;
+                ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                ps.Play(true);
+            }
+            skidActive = true;
+            skidEmitting = true;
+            ApplySkidIntensity(i);
+        }
+
+        /// <summary>Right-wall slam (dt about 1.7 s). Spawns 15 white/red front-wing debris
+        /// pieces pushed inward off the right barrier, the dominant gray-white wall dust burst,
+        /// 40 short NeonRibbon sparks (0.45 s), and presses the crushed nose substitute down.
+        /// Idempotent per event; ResetDamage re-arms it.</summary>
+        public void TriggerWallImpact(Vector3 wallWorldPos, Vector3 wallNormalWorld)
+        {
+            AutoBindIfNeeded();
+            EnsureBuilt();
+            if (!isHakkinen) return;             // wall/front-wing damage is CarB's event
+            if (wallImpactTriggered) return;
+
+            if (!impactTriggered)
+            {
+                CacheAnchors();
+                TriggerImpact(EstimatedImpactPoint(), FlatForward());
+            }
+
+            Vector3 n = SanitizeWallNormal(wallNormalWorld);
+            Vector3 p = IsFinite(wallWorldPos) ? wallWorldPos : SynthesizedWallPoint();
+            SpawnWallImpact(p, n, 0f, true);
+        }
+
+        /// <summary>Legacy theater hook. crashed=false is a full reset; crashed=true maps to the
+        /// new deterministic state with the standard 1.7 s wall delay.</summary>
         public void ApplyCrashVisual(bool crashed, float elapsedAfterImpact)
         {
             if (!crashed)
@@ -193,61 +398,79 @@ namespace GhostLap
                 ResetDamage();
                 return;
             }
-
-            AutoBindIfNeeded();
-            EnsureBuilt();
-            if (!impactTriggered)
-            {
-                CacheAnchors();
-                TriggerImpact(EstimatedImpactPoint(), FlatForward());
-            }
-
-            float elapsed = elapsedAfterImpact;
-            if (!IsFinite(elapsed)) elapsed = 0f;
-            elapsed = Mathf.Clamp(elapsed, 0f, MaxTimelineElapsed);
-
-            crashedState = true;
-            dirty = true;
-            if (isHakkinen) ApplyCollapsePose(elapsed);
-            else RestoreCollapsePose();   // Schumacher keeps driving flat; only the wing is lost
-            UpdateDebris(elapsed);
-
-            if (isHakkinen)
-            {
-                EnsurePlaying(smoke);
-                EnsurePlaying(steam);
-                EnsurePlaying(noseSparks);
-            }
+            ApplyDeterministicState(elapsedAfterImpact, WallHitDelayDefault);
         }
 
-        /// <summary>Restore bind pose + wing nodes, destroy all debris, clear every particle
-        /// system. Rewinding below contact leaves no trace; replay can TriggerImpact again.</summary>
+        /// <summary>Full rewind/reset: restore the bind pose and optional wing nodes, hide the
+        /// wing/crush substitutes, clear every particle system, hide all debris, and re-arm the
+        /// event. Leaves no residue; replaying TriggerImpact works again.</summary>
         public void ResetDamage()
         {
-            if (!dirty && !impactTriggered && !crashedState && debris.Count == 0
+            if (!dirty && !impactTriggered && !wallImpactTriggered && !crashedState
+                && debris.Count == 0 && wallDebris.Count == 0 && !wingLaunched
+                && !skidActive && !wingSubstituteVisible && !noseCrushVisible
                 && !frontWingHidden && !rearWingHidden)
                 return;
 
+            ClearWallImpactState();
             RestoreCollapsePose();
             RestoreWingNodes();
-            StopAndClear(smoke);
+            HideWingSubstitute();
+            HideNoseCrushSubstitute();
+
+            if (skidSmoke != null)
+                for (int i = 0; i < skidSmoke.Length; i++) StopAndClear(skidSmoke[i]);
+            StopAndClear(engineSmoke);
             StopAndClear(steam);
-            StopAndClear(noseSparks);
             StopAndClear(scrapeSparks);
+            StopAndClear(wallDust);
+            StopAndClear(wallSparks);
+
             ClearDebris();
+            wingLaunched = false;
+            skidActive = false;
+            skidEmitting = false;
             impactTriggered = false;
+            wallImpactTriggered = false;
             crashedState = false;
+            hasWallData = false;
             dirty = false;
         }
 
         void OnDestroy()
         {
-            if (poolRoot != null)
-            {
-                Destroy(poolRoot);
-                poolRoot = null;
-            }
+            if (poolRoot != null) { DestroyRuntime(poolRoot); poolRoot = null; }
+            if (effectsRoot != null) { DestroyRuntime(effectsRoot); effectsRoot = null; }
+            if (wingSubstitute != null) { DestroyRuntime(wingSubstitute); wingSubstitute = null; }
+            if (noseCrushRoot != null) { DestroyRuntime(noseCrushRoot); noseCrushRoot = null; }
+
+            DestroyRuntime(shardMesh); shardMesh = null;
+            DestroyRuntime(wingMesh); wingMesh = null;
+            DestroyRuntime(puffMesh); puffMesh = null;
+
+            if (shardMats != null)
+                for (int i = 0; i < shardMats.Length; i++) DestroyRuntime(shardMats[i]);
+            shardMats = null;
+
+            DestroyRuntime(wingSubMat); wingSubMat = null;
+            DestroyRuntime(wingFragMat); wingFragMat = null;
+            DestroyRuntime(noseRedMat); noseRedMat = null;
+            DestroyRuntime(noseWhiteMat); noseWhiteMat = null;
+            DestroyRuntime(wallDebrisWhiteMat); wallDebrisWhiteMat = null;
+            DestroyRuntime(wallDebrisRedMat); wallDebrisRedMat = null;
+            DestroyRuntime(skidSmokeMat); skidSmokeMat = null;
+            DestroyRuntime(wallDustMat); wallDustMat = null;
+            DestroyRuntime(steamMat); steamMat = null;
+            DestroyRuntime(engineSmokeMat); engineSmokeMat = null;
+            DestroyRuntime(sparkMat); sparkMat = null;
+            DestroyRuntime(scrapeMat); scrapeMat = null;
+
             debris.Clear();
+            wallDebris.Clear();
+            skidSmoke = null;
+            shardPool = null;
+            wallDebrisPool = null;
+            wingPool = null;
         }
 
         // =====================================================================================
@@ -262,6 +485,7 @@ namespace GhostLap
             CacheBindPose();
             CacheWingNodes();
             EnsureBuilt();
+            EnsureSubstituteObjects();
             CacheAnchors();
         }
 
@@ -291,7 +515,7 @@ namespace GhostLap
         }
 
         /// <summary>Optional named wing/nose nodes. The current single mesh has none, which is a
-        /// supported state; the flying fragment covers the visual loss either way.</summary>
+        /// supported state; the substitutes and flying fragment cover the visual loss.</summary>
         void CacheWingNodes()
         {
             frontWingNode = null;
@@ -306,7 +530,7 @@ namespace GhostLap
                 Transform t = all[i];
                 if (t == null || t == modelRoot) continue;
                 string n = Normalize(t.name);
-                if (n.Length == 0) continue;
+                if (n.Length == 0 || n.StartsWith("cardamage", System.StringComparison.Ordinal)) continue;
                 if (LooksLikeWheelOrSuspension(n)) continue;
 
                 bool wing = Has(n, "wing") || Has(n, "spoiler") || Has(n, "flap") || Has(n, "aerofoil");
@@ -344,9 +568,9 @@ namespace GhostLap
             return sb.ToString();
         }
 
-        /// <summary>World-space front/rear/engine/steam anchors from the current renderer bounds,
-        /// stored as local positions under the component transform so the emitters follow the
-        /// car. Called at bind and impact only (never per frame).</summary>
+        /// <summary>World-space front/rear/engine anchors from the current renderer bounds,
+        /// stored as world positions and converted to local emitter positions so the emitters
+        /// follow the car. Called at bind and impact only (never per frame).</summary>
         void CacheAnchors()
         {
             Bounds b;
@@ -367,13 +591,8 @@ namespace GhostLap
 
             cachedFront = c + fwd * (halfLen * 0.92f) + Vector3.up * (e.y * 0.20f);
             cachedRear = c - fwd * (halfLen * 0.92f) + Vector3.up * (e.y * 0.30f);
-            cachedEngine = c + fwd * (halfLen * 0.55f) + Vector3.up * (e.y * 0.45f);
-            cachedSteam = c + fwd * (halfLen * 0.48f) + Vector3.up * (e.y * 0.85f);
             cachedGroundY = b.min.y;
 
-            SetEmitterLocal(smoke, cachedEngine);
-            SetEmitterLocal(steam, cachedSteam);
-            SetEmitterLocal(noseSparks, cachedFront);
             SetEmitterLocal(scrapeSparks, cachedRear);
         }
 
@@ -427,20 +646,52 @@ namespace GhostLap
             return f.normalized;
         }
 
+        Vector3 RightOf(Vector3 forward)
+        {
+            Vector3 right = Vector3.Cross(Vector3.up, forward);
+            if (right.sqrMagnitude < 1e-6f || !IsFinite(right))
+                right = (modelRoot != null ? modelRoot.right : transform.right);
+            right.y = 0f;
+            return right.sqrMagnitude > 1e-6f ? right.normalized : Vector3.right;
+        }
+
+        Vector3 SynthesizedWallPoint()
+        {
+            // The Häkkinen car ends against the RIGHT barrier. Without the track sample (a
+            // direct scrub), use the contact tangent: right = Cross(up, tangent), and the
+            // barrier face is about 1.3 m out from the car centre at the wall.
+            Vector3 fwd = IsFinite(impactDir) && impactDir.sqrMagnitude > 1e-6f
+                ? impactDir : FlatForward();
+            Vector3 right = RightOf(fwd);
+            Vector3 basePos = modelRoot != null ? modelRoot.position : transform.position;
+            return basePos + right * 1.30f + Vector3.up * 0.45f;
+        }
+
+        Vector3 SynthesizedWallNormal()
+        {
+            Vector3 fwd = IsFinite(impactDir) && impactDir.sqrMagnitude > 1e-6f
+                ? impactDir : FlatForward();
+            return -RightOf(fwd);   // wall normal points from the wall INTO the track
+        }
+
+        Vector3 SanitizeWallNormal(Vector3 n)
+        {
+            n.y = 0f;
+            if (n.sqrMagnitude < 1e-6f || !IsFinite(n)) return SynthesizedWallNormal();
+            return n.normalized;
+        }
+
         // =====================================================================================
-        // Collapse pose (computed from the bind pose, never accumulated)
+        // Crash pose (recomputed from the bind pose, never accumulated)
         // =====================================================================================
 
-        void ApplyCollapsePose(float elapsed)
+        void ApplyCrushPose()
         {
-            // Only Häkkinen's car sits down on a collapsed suspension; Schumacher stays level.
             if (!isHakkinen) return;
             if (modelRoot == null || !hasBindPose) return;
-            float k = Mathf.Clamp01(elapsed / CollapseSeconds);
-            k = k * k * (3f - 2f * k); // smoothstep ease-in over ~0.25 s
-            modelRoot.localPosition = bindLocalPos + Vector3.down * (CollapseDropMeters * k);
+            modelRoot.localPosition = bindLocalPos + Vector3.down * CrushDropMeters;
             modelRoot.localRotation = bindLocalRot * Quaternion.Euler(
-                CollapsePitchDegrees * k, 0f, CollapseRollDegrees * k);
+                CrushPitchDegrees, 0f, CrushRollDegrees);
             modelRoot.localScale = bindLocalScale;
         }
 
@@ -471,14 +722,80 @@ namespace GhostLap
             rearWingHidden = false;
         }
 
+        void RestoreWingNodesIfNeeded()
+        {
+            if (frontWingHidden) RestoreWingNodes();
+        }
+
         // =====================================================================================
-        // Debris
+        // Wing (substitute + analytic flying fragment)
+        // =====================================================================================
+
+        void ShowWingSubstitute()
+        {
+            if (wingSubstitute == null) return;
+            wingSubstitute.SetActive(true);
+            wingSubstituteVisible = true;
+            dirty = true;
+        }
+
+        void HideWingSubstitute()
+        {
+            if (wingSubstitute != null) wingSubstitute.SetActive(false);
+            wingSubstituteVisible = false;
+        }
+
+        void LaunchWingFragment()
+        {
+            if (wingLaunched || wingPool == null) return;
+
+            Vector3 p0 = WingWorldPosition();
+            float ground = IsFinite(cachedGroundY) ? cachedGroundY : p0.y - 2.5f;
+
+            Vector3 fwd = FlatForward();
+            Vector3 right = RightOf(fwd);
+            Vector3 v0 = Vector3.up * WingUpSpeed
+                       - fwd * WingBackSpeed
+                       + right * WingSideSpeed;
+
+            Vector3 spinAxis = (right + Vector3.up * 0.18f).normalized;
+            Quaternion baseRot = modelRoot != null ? modelRoot.rotation : transform.rotation;
+
+            wingPool.transform.localScale = Vector3.one;
+            wingPool.SetActive(true);
+
+            wingDebris = MakeDebris(wingPool.transform, p0, v0, ground, WingRestY,
+                spinAxis, 0f, WingSpinSpeed, baseRot);
+            debris.Add(wingDebris);
+            UpdateOneDebris(wingDebris, 0f);
+            wingLaunched = true;
+            dirty = true;
+        }
+
+        void UpdateWingForElapsed(float elapsed)
+        {
+            if (wingLaunched) UpdateOneDebris(wingDebris, Mathf.Max(0f, elapsed));
+            if (!isHakkinen)
+            {
+                // The tail keeps the torn-wing substitute through Beats C and D.
+                ShowWingSubstitute();
+            }
+        }
+
+        Vector3 WingWorldPosition()
+        {
+            Vector3 local = new Vector3(0f, WingLocalY, WingLocalZ);
+            return modelRoot != null ? modelRoot.TransformPoint(local) : transform.TransformPoint(local);
+        }
+
+        // =====================================================================================
+        // Debris (shards + wall pieces + flying wing)
         // =====================================================================================
 
         /// <summary>Both CarDamageVisual components fire on the same contact frame. Gate the
-        /// shard burst on the frame so the event totals 22 shards, not 44; each car still runs
-        /// its own wing/scrape/smoke branch. A scrubbed/rewound replay lands on a later frame
-        /// and bursts again; ResetDamage intentionally leaves the gate alone.</summary>
+        /// shard burst on the frame so the secondary carbon event totals 22 shards, not 44; each
+        /// car still runs its own wing/scrape/smoke branch. A scrubbed replay lands on a later
+        /// frame and bursts again; ResetDamage intentionally leaves the gate alone.</summary>
         void SpawnShardsOnce(Vector3 origin, Vector3 dir)
         {
             if (sLastShardBurstFrame == Time.frameCount) return;
@@ -495,86 +812,38 @@ namespace GhostLap
                 GameObject go = shardPool != null && i < shardPool.Length ? shardPool[i] : null;
                 if (go == null) continue;
 
-                Vector3 p0 = origin + rng.InsideUnitSphere() * 0.28f;
-                Vector3 v = dir * rng.Range(1.2f, 3.4f)
-                          + Vector3.up * rng.Range(1.8f, 5.2f)
-                          + rng.InsideUnitSphere() * rng.Range(1.5f, 4.5f);
-                if (v.y < 0.6f) v.y = 0.6f;
+                Vector3 p0 = origin + rng.InsideUnitSphere() * 0.26f;
+                Vector3 v = dir * rng.Range(0.7f, 1.9f)
+                          + Vector3.up * rng.Range(1.0f, 3.0f)
+                          + rng.InsideUnitSphere() * rng.Range(0.8f, 2.4f);
+                if (v.y < 0.5f) v.y = 0.5f;
 
-                float size = rng.Range(0.07f, 0.17f);
+                float size = rng.Range(0.05f, 0.12f);
                 Vector3 scale = new Vector3(
                     size * rng.Range(0.6f, 1.4f),
                     size * rng.Range(0.5f, 1.1f),
                     size * rng.Range(0.7f, 1.6f));
 
-                int matIndex = ShardMaterialFor(i);
                 MeshRenderer mr = go.GetComponent<MeshRenderer>();
-                if (mr != null) mr.sharedMaterial = shardMats[matIndex];
+                if (mr != null) mr.sharedMaterial = shardMats[ShardMaterialFor(i)];
 
                 go.transform.localScale = scale;
                 go.SetActive(true);
-                AddDebris(ref rng, go.transform, p0, v, cachedGroundY, scale.y * 0.5f);
+                AddDebrisToList(debris, ref rng, go.transform, p0, v, cachedGroundY, scale.y * 0.5f);
             }
         }
 
-        /// <summary>Guarantee every body colour appears in the burst: 13 carbon, 3 white,
-        /// 3 green, 3 red over the 22 shards.</summary>
+        /// <summary>Guarantee every body colour appears in the small burst: 16 carbon, 2 white,
+        /// 2 green, 2 red over the 22 shards.</summary>
         static int ShardMaterialFor(int index)
         {
-            switch (index % 7)
+            switch (index % 11)
             {
-                case 2: return 1;   // white
-                case 4: return 2;   // green
-                case 6: return 3;   // red
+                case 3: return 1;   // white
+                case 6: return 2;   // green
+                case 9: return 3;   // red
                 default: return 0;  // carbon black
             }
-        }
-
-        void SpawnWingFragment()
-        {
-            // Fallback for the single-mesh car: always a standalone flying wing.
-            // CarB additionally suppresses the duplicate when a real front-wing node exists.
-            if (isHakkinen && frontWingNode != null) return;
-
-            bool rear = !isHakkinen;
-            Vector3 at = rear ? cachedRear : cachedFront;
-            if (!IsFinite(at)) at = EstimatedImpactPoint();
-
-            Renderer[] rends = modelRoot != null
-                ? modelRoot.GetComponentsInChildren<Renderer>(true)
-                : null;
-            float ground = cachedGroundY;
-            if (rends != null)
-            {
-                bool any = false;
-                for (int i = 0; i < rends.Length; i++)
-                {
-                    Renderer r = rends[i];
-                    if (r == null || r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer) continue;
-                    if (r.bounds.size.sqrMagnitude < 1e-8f) continue;
-                    ground = any ? Mathf.Min(ground, r.bounds.min.y) : r.bounds.min.y;
-                    any = true;
-                }
-            }
-
-            var rng = new Lcg(isHakkinen ? SeedHakkinen ^ 0x9E3779B9u : SeedSchumacher ^ 0x9E3779B9u);
-            Vector3 v = (rear ? -FlatForward() : FlatForward()) * rng.Range(1.6f, 3.0f)
-                      + Vector3.up * rng.Range(2.8f, 4.2f)
-                      + rng.InsideUnitSphere() * 1.4f;
-            v.y = Mathf.Max(v.y, 1.2f);
-
-            float s = rear ? 0.72f : 1f;
-            Vector3 scale = new Vector3(s, s, s);
-            Vector3 p0 = at + rng.InsideUnitSphere() * 0.12f;
-            EnsureWingMaterial();
-
-            GameObject go = wingPool;
-            if (go == null) return;
-            MeshRenderer mr = go.GetComponent<MeshRenderer>();
-            if (mr != null) mr.sharedMaterial = wingMat;
-            go.transform.localScale = scale;
-            go.SetActive(true);
-            AddDebris(ref rng, go.transform, p0, v, ground, 0.06f * s);
         }
 
         void BuildDebrisPool()
@@ -585,7 +854,13 @@ namespace GhostLap
             shardPool = new GameObject[ShardCount];
             for (int i = 0; i < ShardCount; i++)
                 shardPool[i] = CreatePooledDebris("Shard" + (i + 1), shardMesh, shardMats[0]);
-            wingPool = CreatePooledDebris("Wing", wingMesh, null);
+            wingPool = CreatePooledDebris("Wing", wingMesh, wingFragMat);
+
+            wallDebrisPool = new GameObject[WallDebrisCount];
+            for (int i = 0; i < WallDebrisCount; i++)
+                wallDebrisPool[i] = CreatePooledDebris(
+                    "WallDebris" + (i + 1), shardMesh,
+                    (i & 1) == 0 ? wallDebrisWhiteMat : wallDebrisRedMat);
         }
 
         GameObject CreatePooledDebris(string name, Mesh mesh, Material mat)
@@ -602,14 +877,9 @@ namespace GhostLap
             return go;
         }
 
-        void AddDebris(ref Lcg rng, Transform tr, Vector3 p0, Vector3 v0, float groundY, float restY)
+        Debris MakeDebris(Transform tr, Vector3 p0, Vector3 v0, float groundY, float restY,
+                          Vector3 spinAxis, float spin0, float spinSpeed, Quaternion baseRot)
         {
-            if (tr == null) return;
-
-            Vector3 spinAxis = rng.InsideUnitSphere();
-            if (spinAxis.sqrMagnitude < 1e-6f) spinAxis = Vector3.up;
-            spinAxis.Normalize();
-
             var d = new Debris
             {
                 t = tr,
@@ -618,9 +888,9 @@ namespace GhostLap
                 groundY = groundY,
                 restY = restY,
                 spinAxis = spinAxis,
-                spin0 = rng.Range(0f, 360f),
-                spinSpeed = rng.Range(160f, 540f),
-                baseRot = Quaternion.Euler(rng.Range(0f, 360f), rng.Range(0f, 360f), rng.Range(0f, 360f))
+                spin0 = spin0,
+                spinSpeed = spinSpeed,
+                baseRot = baseRot
             };
 
             float y0 = p0.y;
@@ -634,13 +904,27 @@ namespace GhostLap
             d.vSlide = new Vector3(v0.x * 0.55f, 0f, v0.z * 0.55f);
             float vyImpact = vy - DebrisGravity * tb;
             d.bounceVy = Mathf.Max(0f, -vyImpact * BounceRestitution);
+            return d;
+        }
 
-            debris.Add(d);
+        void AddDebrisToList(List<Debris> list, ref Lcg rng, Transform tr,
+                             Vector3 p0, Vector3 v0, float groundY, float restY)
+        {
+            if (tr == null) return;
+
+            Vector3 spinAxis = rng.InsideUnitSphere();
+            if (spinAxis.sqrMagnitude < 1e-6f) spinAxis = Vector3.up;
+            spinAxis.Normalize();
+
+            Debris d = MakeDebris(tr, p0, v0, groundY, restY, spinAxis,
+                rng.Range(0f, 360f), rng.Range(160f, 540f),
+                Quaternion.Euler(rng.Range(0f, 360f), rng.Range(0f, 360f), rng.Range(0f, 360f)));
+            list.Add(d);
             UpdateOneDebris(d, 0f);
         }
 
-        /// <summary>Analytic ballistic flight + one damped road bounce. Evaluates the whole
-        /// scatter as a pure function of elapsed time, so a scrub can jump anywhere.</summary>
+        /// <summary>Evaluates the secondary shard burst + flying wing as a pure function of
+        /// elapsed time. Called from ApplyDeterministicState (never from Update).</summary>
         void UpdateDebris(float elapsed)
         {
             float t = Mathf.Max(0f, elapsed);
@@ -648,6 +932,8 @@ namespace GhostLap
                 UpdateOneDebris(debris[i], t);
         }
 
+        /// <summary>Analytic ballistic flight + one damped road bounce. Evaluates the whole
+        /// scatter as a pure function of elapsed time, so a scrub can jump anywhere.</summary>
         void UpdateOneDebris(Debris d, float t)
         {
             if (d.t == null) return;
@@ -687,12 +973,296 @@ namespace GhostLap
         }
 
         // =====================================================================================
+        // Wall impact (debris + dust + restrained sparks)
+        // =====================================================================================
+
+        /// <summary>Spawn/restart the wall event. wallElapsed is seconds since the slam; it only
+        /// gates the transient dust/sparks during a direct scrub (debris and crush pose always
+        /// restore). Public TriggerWallImpact calls this with wallElapsed 0.</summary>
+        void SpawnWallImpact(Vector3 wp, Vector3 n, float wallElapsed, bool allowTransient)
+        {
+            wallPos = wp;
+            wallNormal = n;
+            hasWallData = true;
+            wallImpactTriggered = true;
+            dirty = true;
+
+            SpawnWallDebris(wp, n);
+            UpdateWallDebris(wallElapsed);
+
+            if (allowTransient)
+            {
+                PlayWallDust(wp, n);
+                if (wallElapsed <= WallSparkSeconds + 0.1f) PlayWallSparks(wp, n);
+                else StopAndClear(wallSparks);
+            }
+            else
+            {
+                StopAndClear(wallDust);
+                StopAndClear(wallSparks);
+            }
+
+            if (isHakkinen)
+            {
+                HideWingNode(frontWingNode, ref frontWingWasActive, ref frontWingHidden);
+                ApplyCrushPose();
+                ShowNoseCrushSubstitute();
+                EnsurePlaying(steam);
+            }
+        }
+
+        void SpawnWallDebris(Vector3 wp, Vector3 n)
+        {
+            if (wallDebrisPool == null) return;
+
+            Vector3 along = Vector3.Cross(Vector3.up, n);
+            if (along.sqrMagnitude < 1e-6f || !IsFinite(along)) along = Vector3.right;
+            along.Normalize();
+
+            float ground = IsFinite(cachedGroundY) ? cachedGroundY : wp.y - 0.45f;
+            if (ground > wp.y) ground = wp.y - 0.45f;   // never clamp above the wall point
+
+            var rng = new Lcg(SeedWallDebris ^ SeedHakkinen);
+            wallDebris.Clear();
+
+            for (int i = 0; i < WallDebrisCount; i++)
+            {
+                GameObject go = wallDebrisPool[i];
+                if (go == null) continue;
+
+                Vector3 scale = new Vector3(
+                    rng.Range(0.18f, 0.42f),
+                    rng.Range(0.025f, 0.060f),
+                    rng.Range(0.12f, 0.30f));
+                MeshRenderer mr = go.GetComponent<MeshRenderer>();
+                if (mr != null)
+                    mr.sharedMaterial = (i & 1) == 0 ? wallDebrisWhiteMat : wallDebrisRedMat;
+
+                Vector3 p0 = wp
+                           + along * rng.Range(-2.6f, 2.6f)
+                           + n * rng.Range(0.15f, 0.55f)
+                           + Vector3.up * rng.Range(0.25f, 0.95f);
+                Vector3 v = n * rng.Range(1.2f, 3.4f)
+                          + Vector3.up * rng.Range(1.2f, 3.6f)
+                          + along * rng.Range(-1.6f, 1.6f);
+
+                go.transform.localScale = scale;
+                go.SetActive(true);
+                AddDebrisToList(wallDebris, ref rng, go.transform, p0, v, ground, scale.y * 0.5f);
+            }
+        }
+
+        void UpdateWallDebris(float wallElapsed)
+        {
+            float t = Mathf.Max(0f, wallElapsed);
+            for (int i = 0; i < wallDebris.Count; i++)
+                UpdateOneDebris(wallDebris[i], t);
+        }
+
+        void ClearWallDebris()
+        {
+            if (wallDebrisPool != null)
+                for (int i = 0; i < wallDebrisPool.Length; i++)
+                    if (wallDebrisPool[i] != null) wallDebrisPool[i].SetActive(false);
+            wallDebris.Clear();
+        }
+
+        void ClearWallImpactState()
+        {
+            RestoreCollapsePose();
+            HideNoseCrushSubstitute();
+            ClearWallDebris();
+            StopAndClear(wallDust);
+            StopAndClear(wallSparks);
+            if (frontWingHidden)
+            {
+                if (frontWingNode != null)
+                    frontWingNode.gameObject.SetActive(frontWingWasActive);
+                frontWingHidden = false;
+            }
+            wallImpactTriggered = false;
+            dirty = true;
+        }
+
+        void PlayWallDust(Vector3 wp, Vector3 n)
+        {
+            if (wallDust == null) return;
+            wallDust.transform.position = wp + n * 0.30f + Vector3.up * 0.60f;
+            Vector3 dir = n + Vector3.up * 0.30f;
+            wallDust.transform.rotation = Quaternion.LookRotation(dir.normalized, Vector3.up);
+            PlayOneShot(wallDust);
+        }
+
+        void PlayWallSparks(Vector3 wp, Vector3 n)
+        {
+            if (wallSparks == null) return;
+            Vector3 dir = n + Vector3.up * 0.25f;
+            if (dir.sqrMagnitude < 1e-6f) dir = Vector3.up;
+            wallSparks.transform.position = wp + Vector3.up * 0.50f;
+            wallSparks.transform.rotation = Quaternion.LookRotation(dir.normalized, Vector3.up);
+            PlayOneShot(wallSparks);
+        }
+
+        // =====================================================================================
+        // Substitutes (torn rear wing + crushed nose)
+        // =====================================================================================
+
+        void EnsureSubstituteObjects()
+        {
+            if (!built || modelRoot == null) return;
+            if (wingSubstitute != null && wingSubstitute.transform.parent == modelRoot) return;
+
+            if (wingSubstitute != null)
+            {
+                wingSubstitute.SetActive(false);
+                DestroyRuntime(wingSubstitute);
+                wingSubstitute = null;
+            }
+            if (noseCrushRoot != null)
+            {
+                noseCrushRoot.SetActive(false);
+                DestroyRuntime(noseCrushRoot);
+                noseCrushRoot = null;
+            }
+            BuildSubstitutes();
+        }
+
+        void BuildSubstitutes()
+        {
+            // Torn rear-wing plane at the tail. The single mesh still contains the pristine
+            // wing, so this dark, slightly skewed substitute deliberately reads as a broken
+            // remnant rather than a replacement wing.
+            wingSubstitute = new GameObject("CarDamageWingSubstitute");
+            wingSubstitute.transform.SetParent(modelRoot, false);
+            wingSubstitute.transform.localPosition = new Vector3(0f, WingLocalY, WingLocalZ);
+            wingSubstitute.transform.localRotation = Quaternion.Euler(-5f, 0f, 4f);
+            wingSubstitute.transform.localScale = Vector3.one;
+
+            AddRendererChild(wingSubstitute.transform, "WingPlane", wingMesh, wingSubMat,
+                Vector3.zero, Quaternion.identity, Vector3.one);
+            AddRendererChild(wingSubstitute.transform, "TornFlap", wingMesh, wingSubMat,
+                new Vector3(0.38f, 0.015f, 0.055f), Quaternion.Euler(24f, -12f, 28f),
+                new Vector3(0.45f, 1f, 1f));
+            wingSubstitute.SetActive(false);
+
+            // Crushed front-wing/nose piece pressed onto the road. Parented under the model
+            // root so it follows the 0.08 m drop + 3.5 deg pitch + 4 deg roll crush pose.
+            noseCrushRoot = new GameObject("CarDamageNoseCrush");
+            noseCrushRoot.transform.SetParent(modelRoot, false);
+            noseCrushRoot.transform.localPosition = new Vector3(0f, 0.215f, 1.82f);
+            noseCrushRoot.transform.localRotation = Quaternion.identity;
+            noseCrushRoot.transform.localScale = Vector3.one;
+
+            AddRendererChild(noseCrushRoot.transform, "RedWing", wingMesh, noseRedMat,
+                new Vector3(-0.02f, 0f, 0.03f), Quaternion.Euler(6f, 3f, -4f),
+                new Vector3(0.82f, 0.8f, 1.25f));
+            AddRendererChild(noseCrushRoot.transform, "WhiteWing", wingMesh, noseWhiteMat,
+                new Vector3(0.05f, 0.045f, 0.08f), Quaternion.Euler(-4f, 18f, 7f),
+                new Vector3(0.62f, 0.7f, 0.9f));
+            AddRendererChild(noseCrushRoot.transform, "CarbonStub", shardMesh, shardMats[0],
+                new Vector3(0.12f, 0.02f, -0.06f), Quaternion.Euler(0f, 25f, 0f),
+                new Vector3(0.45f, 0.10f, 0.55f));
+            noseCrushRoot.SetActive(false);
+        }
+
+        void ShowNoseCrushSubstitute()
+        {
+            if (noseCrushRoot == null) return;
+            noseCrushRoot.SetActive(true);
+            noseCrushVisible = true;
+            dirty = true;
+        }
+
+        void HideNoseCrushSubstitute()
+        {
+            if (noseCrushRoot != null) noseCrushRoot.SetActive(false);
+            noseCrushVisible = false;
+        }
+
+        static GameObject AddRendererChild(Transform parent, string name, Mesh mesh, Material mat,
+                                           Vector3 localPos, Quaternion localRot, Vector3 localScale)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            go.transform.localRotation = localRot;
+            go.transform.localScale = localScale;
+            var mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            return go;
+        }
+
+        // =====================================================================================
+        // Skid smoke
+        // =====================================================================================
+
+        void UpdateSkidSmokeForElapsed(float elapsed)
+        {
+            if (!isHakkinen) return;
+
+            if (elapsed <= SkidSmokeSeconds)
+            {
+                SetSkidSmokeActive(true, 1f);
+            }
+            else if (elapsed <= SkidSmokeClearSeconds)
+            {
+                // Stop emitting at the end of the locked-tire window; let the last puffs fade.
+                if (skidActive && skidEmitting) StopSkidSmoke(false);
+            }
+            else if (skidActive)
+            {
+                StopSkidSmoke(true);
+            }
+        }
+
+        void StopSkidSmoke(bool clear)
+        {
+            if (skidSmoke != null)
+            {
+                for (int i = 0; i < skidSmoke.Length; i++)
+                {
+                    ParticleSystem ps = skidSmoke[i];
+                    if (ps == null) continue;
+                    if (clear) StopAndClear(ps);
+                    else ps.Stop(false, ParticleSystemStopBehavior.StopEmitting);
+                }
+            }
+
+            skidEmitting = false;
+            if (clear) skidActive = false;
+            dirty = true;
+        }
+
+        void ApplySkidIntensity(float intensity)
+        {
+            if (skidSmoke == null) return;
+            float i = Mathf.Clamp(intensity, 0f, 2f);
+            for (int n = 0; n < skidSmoke.Length; n++)
+            {
+                ParticleSystem ps = skidSmoke[n];
+                if (ps == null) continue;
+                var em = ps.emission;
+                em.rateOverTimeMultiplier = Mathf.Clamp(i, 0.35f, 2f);
+                var main = ps.main;
+                main.startSizeMultiplier = 0.85f + 0.15f * Mathf.Clamp01(i);
+            }
+        }
+
+        // =====================================================================================
         // Particle systems
         // =====================================================================================
 
         void EnsureBuilt()
         {
-            if (built) return;
+            if (built)
+            {
+                EnsureSubstituteObjects();
+                return;
+            }
             built = true;
 
             shardMesh = BuildShardMesh();
@@ -700,38 +1270,49 @@ namespace GhostLap
             puffMesh = BuildPuffMesh();
 
             shardMats = new Material[4];
-            shardMats[0] = MakeMaterial("GhostLap/Hologram", ShardCarbon, 0.9f, false);
-            shardMats[1] = MakeMaterial("GhostLap/Hologram", ShardWhite, 1.5f, false);
-            shardMats[2] = MakeMaterial("GhostLap/Hologram", ShardGreen, 1.7f, false);
-            shardMats[3] = MakeMaterial("GhostLap/Hologram", ShardRed, 1.8f, false);
-            smokeMat = MakeMaterial("GhostLap/Hologram", SmokeTint, 0.55f, false);
-            steamMat = MakeMaterial("GhostLap/Hologram", SteamTint, 0.75f, false);
-            sparkMat = MakeMaterial("GhostLap/NeonRibbon", SparkTint, 3.0f, true);
+            shardMats[0] = MakeHologramMaterial(ShardCarbon, 0.9f);
+            shardMats[1] = MakeHologramMaterial(ShardWhite, 1.5f);
+            shardMats[2] = MakeHologramMaterial(ShardGreen, 1.7f);
+            shardMats[3] = MakeHologramMaterial(ShardRed, 1.8f);
+
+            wingSubMat = MakeHologramMaterial(WingDark, 1.5f, 20f, 3f, 0.02f);
+            wingFragMat = MakeHologramMaterial(WingDark * 1.25f, 1.8f, 20f, 3f, 0.02f);
+            noseRedMat = MakeHologramMaterial(NoseRed, 1.8f);
+            noseWhiteMat = MakeHologramMaterial(NoseWhite, 1.3f);
+            wallDebrisWhiteMat = MakeHologramMaterial(new Color(0.92f, 0.92f, 0.88f), 1.6f);
+            wallDebrisRedMat = MakeHologramMaterial(new Color(0.80f, 0.09f, 0.10f), 1.8f);
+
+            skidSmokeMat = MakeHologramMaterial(SkidWhite, 1.30f, 6f, 1.2f, 0.00f);
+            wallDustMat = MakeHologramMaterial(WallDustGrey, 1.05f, 5f, 1.0f, 0.00f);
+            steamMat = MakeHologramMaterial(SteamTint, 1.10f, 10f, 2f, 0.02f);
+            engineSmokeMat = MakeHologramMaterial(EngineTint, 0.80f, 8f, 1.5f, 0.01f);
+            sparkMat = MakeNeonMaterial(SparkTint, 2.4f, 3.2f);
+            scrapeMat = MakeNeonMaterial(ScrapeTint, 2.0f, 2.8f);
 
             effectsRoot = new GameObject("CarDamageFX");
             effectsRoot.transform.SetParent(transform, false);
 
-            smoke = BuildSmoke(smokeMat);
+            skidSmoke = new ParticleSystem[SkidWheelOffsets.Length];
+            for (int i = 0; i < skidSmoke.Length; i++)
+                skidSmoke[i] = BuildSkidSmoke(i, skidSmokeMat);
+
+            engineSmoke = BuildEngineSmoke(engineSmokeMat);
             steam = BuildSteam(steamMat);
-            noseSparks = BuildNoseSparks(sparkMat);
-            scrapeSparks = BuildScrapeSparks(sparkMat);
+            scrapeSparks = BuildScrapeSparks(scrapeMat);
 
             BuildDebrisPool();
+
+            wallDust = BuildWallDust(wallDustMat);
+            wallSparks = BuildWallSparks(sparkMat);
+
+            EnsureSubstituteObjects();
         }
 
-        void EnsureWingMaterial()
-        {
-            Color c = isHakkinen ? new Color(0.82f, 0.10f, 0.12f) : new Color(0.12f, 0.55f, 0.30f);
-            if (wingMat == null)
-                wingMat = MakeMaterial("GhostLap/Hologram", c, 2.2f, false);
-            else
-                wingMat.SetColor("_Color", c);
-        }
-
-        ParticleSystem CreateSystem(string name, Material mat)
+        ParticleSystem CreateSystem(string name, Material mat, Transform parent)
         {
             var go = new GameObject(name);
-            go.transform.SetParent(effectsRoot != null ? effectsRoot.transform : transform, false);
+            Transform p = parent != null ? parent : (effectsRoot != null ? effectsRoot.transform : transform);
+            go.transform.SetParent(p, false);
             var ps = go.AddComponent<ParticleSystem>();
             ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
 
@@ -750,162 +1331,246 @@ namespace GhostLap
             return ps;
         }
 
-        ParticleSystem BuildSmoke(Material mat)
+        ParticleSystem BuildSkidSmoke(int index, Material mat)
         {
-            var ps = CreateSystem("DamageSmoke", mat);
+            var ps = CreateSystem("SkidSmoke" + (index + 1), mat, effectsRoot.transform);
             var main = ps.main;
-            main.duration = 20f;
-            main.loop = false;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(2.8f, 4.8f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(0.25f, 0.9f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.55f, 1.4f);
+            main.duration = 5f;
+            main.loop = true;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(1.35f, 2.45f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.15f, 0.55f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.95f, 2.20f);
             main.startRotation = new ParticleSystem.MinMaxCurve(0f, 6.283f);
             main.startColor = new ParticleSystem.MinMaxGradient(
-                new Color(0.24f, 0.25f, 0.27f), new Color(0.07f, 0.07f, 0.08f));
-            main.gravityModifier = -0.04f;   // slow rise
-            main.maxParticles = 96;
+                new Color(0.95f, 0.95f, 0.93f), new Color(0.72f, 0.74f, 0.74f));
+            main.gravityModifier = -0.02f;   // slow rise, like hot rubber smoke
+            main.maxParticles = 72;
 
             var em = ps.emission;
             em.enabled = true;
-            em.rateOverTime = 9f;
+            em.rateOverTime = 18f;
 
             var shape = ps.shape;
             shape.enabled = true;
             shape.shapeType = ParticleSystemShapeType.Sphere;
-            shape.radius = 0.20f;
+            shape.radius = 0.22f;
 
             var sol = ps.sizeOverLifetime;
             sol.enabled = true;
-            sol.size = new ParticleSystem.MinMaxCurve(1f, GrowShrinkCurve(0.22f, 1.18f));
+            sol.size = new ParticleSystem.MinMaxCurve(1f, GrowShrinkCurve(0.50f, 1.55f));
 
             var rot = ps.rotationOverLifetime;
             rot.enabled = true;
-            rot.z = new ParticleSystem.MinMaxCurve(-0.35f, 0.35f);
+            rot.z = new ParticleSystem.MinMaxCurve(-0.25f, 0.25f);
 
             var r = ps.GetComponent<ParticleSystemRenderer>();
             r.renderMode = ParticleSystemRenderMode.Mesh;
             r.mesh = puffMesh;
-            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
+            ps.transform.localPosition = SkidWheelOffsets[index];
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            return ps;
+        }
+
+        ParticleSystem BuildEngineSmoke(Material mat)
+        {
+            var ps = CreateSystem("DamageEngineSmoke", mat, effectsRoot.transform);
+            var main = ps.main;
+            main.duration = 5f;
+            main.loop = true;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(1.0f, 1.9f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.15f, 0.50f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.24f, 0.55f);
+            main.startRotation = new ParticleSystem.MinMaxCurve(0f, 6.283f);
+            main.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(0.82f, 0.85f, 0.88f), new Color(0.58f, 0.62f, 0.66f));
+            main.gravityModifier = -0.06f;
+            main.maxParticles = 28;
+
+            var em = ps.emission;
+            em.enabled = true;
+            em.rateOverTime = 2.5f;          // minimal: the locked-tire smoke dominates
+
+            var shape = ps.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Sphere;
+            shape.radius = 0.12f;
+
+            var sol = ps.sizeOverLifetime;
+            sol.enabled = true;
+            sol.size = new ParticleSystem.MinMaxCurve(1f, GrowShrinkCurve(0.30f, 1.25f));
+
+            var rot = ps.rotationOverLifetime;
+            rot.enabled = true;
+            rot.z = new ParticleSystem.MinMaxCurve(-0.4f, 0.4f);
+
+            var r = ps.GetComponent<ParticleSystemRenderer>();
+            r.renderMode = ParticleSystemRenderMode.Mesh;
+            r.mesh = puffMesh;
+
+            ps.transform.localPosition = new Vector3(0f, 0.55f, -0.55f);
             ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             return ps;
         }
 
         ParticleSystem BuildSteam(Material mat)
         {
-            var ps = CreateSystem("DamageSteam", mat);
+            var ps = CreateSystem("DamageNoseSteam", mat, effectsRoot.transform);
             var main = ps.main;
-            main.duration = 10f;
-            main.loop = false;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(1.1f, 2.3f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(0.9f, 2.0f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.22f, 0.62f);
+            main.duration = 5f;
+            main.loop = true;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(1.0f, 1.9f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.35f, 0.95f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.15f, 0.40f);
             main.startRotation = new ParticleSystem.MinMaxCurve(0f, 6.283f);
             main.startColor = new ParticleSystem.MinMaxGradient(
-                new Color(0.92f, 0.96f, 1f), new Color(0.72f, 0.80f, 0.88f));
-            main.gravityModifier = -0.06f;
-            main.maxParticles = 72;
+                new Color(0.96f, 0.98f, 1f), new Color(0.72f, 0.80f, 0.88f));
+            main.gravityModifier = -0.08f;
+            main.maxParticles = 28;
 
             var em = ps.emission;
             em.enabled = true;
-            em.rateOverTime = 13f;
+            em.rateOverTime = 4f;            // faint white radiator wisp
 
             var shape = ps.shape;
             shape.enabled = true;
             shape.shapeType = ParticleSystemShapeType.Sphere;
-            shape.radius = 0.14f;
+            shape.radius = 0.08f;
 
             var sol = ps.sizeOverLifetime;
             sol.enabled = true;
-            sol.size = new ParticleSystem.MinMaxCurve(1f, GrowShrinkCurve(0.28f, 1.35f));
+            sol.size = new ParticleSystem.MinMaxCurve(1f, GrowShrinkCurve(0.30f, 1.30f));
 
             var rot = ps.rotationOverLifetime;
             rot.enabled = true;
-            rot.z = new ParticleSystem.MinMaxCurve(-0.6f, 0.6f);
+            rot.z = new ParticleSystem.MinMaxCurve(-0.5f, 0.5f);
 
             var r = ps.GetComponent<ParticleSystemRenderer>();
             r.renderMode = ParticleSystemRenderMode.Mesh;
             r.mesh = puffMesh;
-            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
-            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-            return ps;
-        }
-
-        ParticleSystem BuildNoseSparks(Material mat)
-        {
-            var ps = CreateSystem("DamageShortSparks", mat);
-            var main = ps.main;
-            main.duration = 4f;
-            main.loop = true;                 // intermittent crackle, not a firework
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.18f, 0.5f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(1.5f, 4.5f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.025f, 0.07f);
-            main.startColor = new ParticleSystem.MinMaxGradient(
-                new Color(1f, 0.95f, 0.7f), new Color(1f, 0.42f, 0.10f));
-            main.gravityModifier = 1.4f;
-            main.maxParticles = 100;
-
-            var em = ps.emission;
-            em.enabled = true;
-            em.rateOverTime = 0f;
-            em.SetBursts(new[]
-            {
-                new ParticleSystem.Burst(0.15f, (short)5),
-                new ParticleSystem.Burst(1.55f, (short)3),
-                new ParticleSystem.Burst(3.00f, (short)6)
-            });
-
-            var shape = ps.shape;
-            shape.enabled = true;
-            shape.shapeType = ParticleSystemShapeType.Sphere;
-            shape.radius = 0.07f;
-
-            var r = ps.GetComponent<ParticleSystemRenderer>();
-            r.renderMode = ParticleSystemRenderMode.Stretch;
-            r.velocityScale = 0.05f;
-            r.lengthScale = 1.6f;
-
+            // Nose of the car: local +Z is forward, wheel bottom is y=0.
+            ps.transform.localPosition = new Vector3(0f, 0.30f, 1.55f);
             ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             return ps;
         }
 
         ParticleSystem BuildScrapeSparks(Material mat)
         {
-            var ps = CreateSystem("DamageRearScrape", mat);
+            // One short, pale rear scrape when the Schumacher wing leaves the car. Kept small so
+            // it never competes with the white smoke / wall dust.
+            var ps = CreateSystem("DamageRearScrape", mat, effectsRoot.transform);
             var main = ps.main;
-            main.duration = 0.5f;
+            main.duration = 0.35f;
             main.loop = false;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.2f, 0.7f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(2.5f, 8.5f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.03f, 0.09f);
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.15f, 0.40f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(2f, 6f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.02f, 0.05f);
             main.startColor = new ParticleSystem.MinMaxGradient(
-                new Color(1f, 0.9f, 0.6f), new Color(1f, 0.38f, 0.08f));
+                new Color(1f, 0.92f, 0.75f), new Color(1f, 0.62f, 0.30f));
             main.gravityModifier = 1.1f;
-            main.maxParticles = 140;
+            main.maxParticles = 40;
 
             var em = ps.emission;
             em.enabled = true;
             em.rateOverTime = 0f;
-            em.SetBursts(new[]
-            {
-                new ParticleSystem.Burst(0f, (short)40),
-                new ParticleSystem.Burst(0.08f, (short)20)
-            });
+            em.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)14) });
 
             var shape = ps.shape;
             shape.enabled = true;
             shape.shapeType = ParticleSystemShapeType.Cone;
-            shape.angle = 55f;
-            shape.radius = 0.12f;
+            shape.angle = 45f;
+            shape.radius = 0.10f;
 
             // Cone emits along local +Z: aim it backwards and slightly down from the tail.
             ps.transform.localRotation = Quaternion.Euler(20f, 180f, 0f);
 
             var r = ps.GetComponent<ParticleSystemRenderer>();
             r.renderMode = ParticleSystemRenderMode.Stretch;
-            r.velocityScale = 0.06f;
-            r.lengthScale = 2f;
+            r.velocityScale = 0.05f;
+            r.lengthScale = 1.8f;
+
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            return ps;
+        }
+
+        ParticleSystem BuildWallDust(Material mat)
+        {
+            var ps = CreateSystem("WallDust", mat, poolRoot != null ? poolRoot.transform : null);
+            var main = ps.main;
+            main.duration = 0.6f;
+            main.loop = false;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(1.25f, 2.60f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.50f, 2.10f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.95f, 2.50f);   // large, dominant
+            main.startRotation = new ParticleSystem.MinMaxCurve(0f, 6.283f);
+            main.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(0.88f, 0.88f, 0.86f), new Color(0.62f, 0.63f, 0.63f));
+            main.gravityModifier = -0.03f;
+            main.maxParticles = 72;
+
+            var em = ps.emission;
+            em.enabled = true;
+            em.rateOverTime = 0f;
+            em.SetBursts(new[]
+            {
+                new ParticleSystem.Burst(0.00f, (short)28),
+                new ParticleSystem.Burst(0.12f, (short)16),
+                new ParticleSystem.Burst(0.30f, (short)10)
+            });
+
+            var shape = ps.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.angle = 80f;
+            shape.radius = 0.55f;
+
+            var sol = ps.sizeOverLifetime;
+            sol.enabled = true;
+            sol.size = new ParticleSystem.MinMaxCurve(1f, GrowShrinkCurve(0.55f, 1.40f));
+
+            var rot = ps.rotationOverLifetime;
+            rot.enabled = true;
+            rot.z = new ParticleSystem.MinMaxCurve(-0.30f, 0.30f);
+
+            var r = ps.GetComponent<ParticleSystemRenderer>();
+            r.renderMode = ParticleSystemRenderMode.Mesh;
+            r.mesh = puffMesh;
+
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            return ps;
+        }
+
+        ParticleSystem BuildWallSparks(Material mat)
+        {
+            // Restrained metal scrape: 40 thin streaks, 0.45 s total, no fireball.
+            var ps = CreateSystem("WallSparks", mat, poolRoot != null ? poolRoot.transform : null);
+            var main = ps.main;
+            main.duration = WallSparkSeconds;
+            main.loop = false;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.18f, 0.45f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(2.5f, 8f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.020f, 0.055f);
+            main.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(1f, 0.94f, 0.80f), new Color(1f, 0.55f, 0.22f));
+            main.gravityModifier = 1.25f;
+            main.maxParticles = 64;
+
+            var em = ps.emission;
+            em.enabled = true;
+            em.rateOverTime = 0f;
+            em.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)40) });
+
+            var shape = ps.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.angle = 62f;
+            shape.radius = 0.18f;
+
+            var r = ps.GetComponent<ParticleSystemRenderer>();
+            r.renderMode = ParticleSystemRenderMode.Stretch;
+            r.velocityScale = 0.05f;
+            r.lengthScale = 2.0f;
 
             ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             return ps;
@@ -920,31 +1585,43 @@ namespace GhostLap
                 new Keyframe(1f, 0.12f));
         }
 
-        static Material MakeMaterial(string shaderName, Color color, float intensity, bool neon)
+        static Material MakeHologramMaterial(Color color, float intensity,
+                                             float scanDensity = 150f, float scanSpeed = 11f,
+                                             float flicker = 0.05f)
         {
-            Shader shader = Shader.Find(shaderName);
+            Shader shader = Shader.Find("GhostLap/Hologram");
             if (shader == null)
             {
-                Debug.LogWarning("[CarDamageVisual] Project shader " + shaderName +
-                                 " missing — damage material falls back to the renderer default.");
+                Debug.LogWarning("[CarDamageVisual] GhostLap/Hologram missing — damage material " +
+                                 "falls back to the renderer default.");
                 return null;
             }
 
             var mat = new Material(shader);
             mat.SetColor("_Color", color);
             mat.SetFloat("_Intensity", intensity);
-            if (neon)
+            mat.SetFloat("_ScanSpeed", scanSpeed);
+            mat.SetFloat("_ScanDensity", scanDensity);
+            mat.SetFloat("_Flicker", flicker);
+            return mat;
+        }
+
+        static Material MakeNeonMaterial(Color color, float intensity, float flow)
+        {
+            Shader shader = Shader.Find("GhostLap/NeonRibbon");
+            if (shader == null)
             {
-                mat.SetFloat("_FlowSpeed", 2.6f);
-                mat.SetFloat("_Softness", 0.6f);
-                mat.SetFloat("_Fade", 1f);
+                Debug.LogWarning("[CarDamageVisual] GhostLap/NeonRibbon missing — sparks keep " +
+                                 "the default particle material.");
+                return null;
             }
-            else
-            {
-                mat.SetFloat("_ScanSpeed", 11f);
-                mat.SetFloat("_ScanDensity", 150f);
-                mat.SetFloat("_Flicker", 0.05f);
-            }
+
+            var mat = new Material(shader);
+            mat.SetColor("_Color", color);
+            mat.SetFloat("_Intensity", intensity);
+            mat.SetFloat("_FlowSpeed", flow);
+            mat.SetFloat("_Softness", 0.6f);
+            mat.SetFloat("_Fade", 1f);
             return mat;
         }
 
@@ -970,7 +1647,8 @@ namespace GhostLap
         }
 
         // =====================================================================================
-        // Procedural meshes (Shard = faceted chunk, Wing = plate + endplates, Puff = low-poly ball)
+        // Procedural meshes (Shard = faceted chunk, Wing = thin plate + endplates,
+        // Puff = low-poly ball)
         // =====================================================================================
 
         static Mesh BuildShardMesh()
@@ -1013,13 +1691,13 @@ namespace GhostLap
         {
             var verts = new List<Vector3>(256);
             var tris = new List<int>(256);
-            // Main plane, tapered and slightly swept.
+            // 1.6 m span, ~0.34 m chord, 0.05 m main-plane thickness, 0.10 m overall with the
+            // shallow endplates (requirement: 1.5-1.7 m span, 0.05-0.1 m thick).
             AddWingQuad(verts, tris,
-                new Vector3(-0.85f, -0.03f, -0.13f), new Vector3(0.85f, -0.03f, -0.17f),
-                new Vector3(0.85f, 0.03f, 0.17f), new Vector3(-0.85f, 0.03f, 0.13f), 0.03f);
-            // Endplates.
-            AddBox(verts, tris, new Vector3(-0.88f, -0.13f, -0.20f), new Vector3(-0.80f, 0.11f, 0.20f));
-            AddBox(verts, tris, new Vector3(0.80f, -0.13f, -0.20f), new Vector3(0.88f, 0.11f, 0.20f));
+                new Vector3(-0.80f, -0.025f, -0.16f), new Vector3(0.80f, -0.025f, -0.18f),
+                new Vector3(0.80f, 0.025f, 0.18f), new Vector3(-0.80f, 0.025f, 0.16f), 0.025f);
+            AddBox(verts, tris, new Vector3(-0.83f, -0.05f, -0.18f), new Vector3(-0.77f, 0.05f, 0.18f));
+            AddBox(verts, tris, new Vector3(0.77f, -0.05f, -0.18f), new Vector3(0.83f, 0.05f, 0.18f));
             return FinishMesh("CarDamageWing", verts, tris);
         }
 
@@ -1041,7 +1719,7 @@ namespace GhostLap
 
         static void AddBox(List<Vector3> v, List<int> t, Vector3 min, Vector3 max)
         {
-            // Six independent quads → flat normals.
+            // Six independent quads => flat normals.
             Vector3 p000 = new Vector3(min.x, min.y, min.z);
             Vector3 p100 = new Vector3(max.x, min.y, min.z);
             Vector3 p110 = new Vector3(max.x, max.y, min.z);
@@ -1146,6 +1824,13 @@ namespace GhostLap
         // =====================================================================================
         // Small helpers
         // =====================================================================================
+
+        static void DestroyRuntime(Object obj)
+        {
+            if (obj == null) return;
+            if (Application.isPlaying) Destroy(obj);
+            else DestroyImmediate(obj);
+        }
 
         static bool IsFinite(float f)
         {

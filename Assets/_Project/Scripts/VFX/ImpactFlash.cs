@@ -3,13 +3,14 @@ using UnityEngine;
 namespace GhostLap
 {
     /// <summary>
-    /// Contact VFX for the Lisboa hit: a metal-spark burst plus a short, bright flash
-    /// (hot core particles + a decaying point light).
+    /// Contact VFX for the Lisboa hit: a short, restrained metal-scrape spark burst with a
+    /// minimal hot core and a weak, short-range light pulse. The wall dust/debris in
+    /// CarDamageVisual is the dominant crash visual; this component stays deliberately small.
     ///
-    /// Sprint 6: the theater drives this from the master timeline instead of one-shot firing.
-    /// Burst() plays the hit on the frame the timeline crosses the contact, SetPose() writes
-    /// position + intensity every frame (so the Beat E scrub maps exactly onto playback), and
-    /// ResetFlash() clears particles and light when the timeline is rewound before the impact.
+    /// The theater drives this from the master timeline instead of one-shot firing: Burst()
+    /// plays the hit on the frame the timeline crosses the contact, SetPose() writes position +
+    /// intensity every frame (so a Beat E scrub maps exactly onto playback), and ResetFlash()
+    /// clears particles and light when the timeline is rewound before the impact.
     ///
     /// Only GhostLap/NeonRibbon is used: it is referenced by scene materials, so it survives
     /// build stripping (Particles/Standard Unlit would be stripped from a player build).
@@ -17,14 +18,19 @@ namespace GhostLap
     public class ImpactFlash : MonoBehaviour
     {
         [Header("Metal sparks (one-shot burst)")]
-        public int sparkCount = 240;
+        [Tooltip("Restrained scrape: capped at 48 sparks at Awake so the scene's old 240 value " +
+                 "cannot turn the contact into a firework.")]
+        public int sparkCount = 40;
         [Header("Hot core flash (one-shot burst)")]
-        public int coreCount = 10;
+        [Tooltip("No/very small core: capped at 2 particles at Awake, ~0.1 s lifetime.")]
+        public int coreCount = 1;
         [Header("Point light pulse")]
-        public float lightIntensity = 9f;
-        public float lightRange = 14f;
+        [Tooltip("Weak scrape glow: capped at 1.2 at Awake.")]
+        public float lightIntensity = 1.0f;
+        [Tooltip("Short range so the barrier dust, not a point light, lights the scene: capped at 4 m.")]
+        public float lightRange = 3.5f;
         [Tooltip("Real-time decay of the light when Fire()/Burst() is not re-driven each frame (s).")]
-        public float lightDecaySeconds = 0.3f;
+        public float lightDecaySeconds = 0.18f;
 
         ParticleSystem sparks, core;
         Light pointLight;
@@ -32,8 +38,16 @@ namespace GhostLap
 
         void Awake()
         {
-            var sparkMat = MakeMaterial(new Color(1f, 0.72f, 0.35f, 1f), 2.8f, 1.8f);
-            var coreMat = MakeMaterial(new Color(1f, 0.96f, 0.86f, 1f), 5f, 0.6f);
+            // Main.unity still serializes the old 240-spark / 9-intensity / 14 m values. Clamp
+            // them here so the restrained look wins without touching the scene.
+            sparkCount = Mathf.Clamp(sparkCount, 20, 48);
+            coreCount = Mathf.Clamp(coreCount, 1, 2);
+            lightIntensity = Mathf.Clamp(lightIntensity, 0f, 1.2f);
+            lightRange = Mathf.Clamp(lightRange, 0.5f, 4f);
+            lightDecaySeconds = Mathf.Clamp(lightDecaySeconds, 0.05f, 0.4f);
+
+            var sparkMat = MakeMaterial(new Color(1f, 0.86f, 0.66f, 1f), 2.2f, 2.6f);
+            var coreMat = MakeMaterial(new Color(1f, 0.96f, 0.86f, 1f), 2.6f, 0.6f);
 
             sparks = BuildSparks(sparkMat);
             core = BuildCore(coreMat);
@@ -42,7 +56,7 @@ namespace GhostLap
             lightGo.transform.SetParent(transform, false);
             pointLight = lightGo.AddComponent<Light>();
             pointLight.type = LightType.Point;
-            pointLight.color = new Color(1f, 0.86f, 0.6f);
+            pointLight.color = new Color(1f, 0.88f, 0.72f);
             pointLight.range = lightRange;
             pointLight.intensity = 0f;
             pointLight.shadows = LightShadows.None;
@@ -66,34 +80,35 @@ namespace GhostLap
             var ps = CreateSystem("Sparks");
             var main = ps.main;
             main.duration = 0.5f;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.35f, 1.1f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(8f, 30f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.05f, 0.22f);
-            main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.95f, 0.8f), new Color(1f, 0.45f, 0.12f));
-            main.gravityModifier = 1.1f;
-            main.maxParticles = 2000;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.18f, 0.45f); // restrained scrape
+            main.startSpeed = new ParticleSystem.MinMaxCurve(3f, 9f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.02f, 0.06f);
+            main.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(1f, 0.94f, 0.80f), new Color(1f, 0.55f, 0.22f));
+            main.gravityModifier = 1.25f;
+            main.maxParticles = 128;
 
-            int n = Mathf.Clamp(sparkCount, 1, 4000);
+            int n = Mathf.Clamp(sparkCount, 1, 48);
             var em = ps.emission;
             em.rateOverTime = 0f;
             em.SetBursts(new[]
             {
-                new ParticleSystem.Burst(0f, (short)Mathf.Min(n, 30000)),
-                new ParticleSystem.Burst(0.07f, (short)Mathf.Min(Mathf.RoundToInt(n * 0.35f), 30000))
+                new ParticleSystem.Burst(0f, (short)n),
+                new ParticleSystem.Burst(0.06f, (short)Mathf.Max(1, Mathf.RoundToInt(n * 0.20f)))
             });
 
             var shape = ps.shape;
             shape.shapeType = ParticleSystemShapeType.Cone;
-            shape.angle = 70f;
-            shape.radius = 0.35f;
+            shape.angle = 58f;
+            shape.radius = 0.22f;
 
             var r = ps.GetComponent<ParticleSystemRenderer>();
             if (mat != null) r.sharedMaterial = mat;
             // Stretched billboards read as fast metal sparks; the NeonRibbon shader fades once
             // across the quad (it ignores per-particle vertex colour), so keep them thin.
             r.renderMode = ParticleSystemRenderMode.Stretch;
-            r.velocityScale = 0.06f;
-            r.lengthScale = 2f;
+            r.velocityScale = 0.05f;
+            r.lengthScale = 1.9f;
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             r.receiveShadows = false;
             ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
@@ -105,16 +120,18 @@ namespace GhostLap
             var ps = CreateSystem("Core");
             var main = ps.main;
             main.duration = 0.2f;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.08f, 0.2f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(0f, 2.5f);
-            main.startSize = new ParticleSystem.MinMaxCurve(1.1f, 2.2f);
-            main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 1f, 1f), new Color(1f, 0.75f, 0.35f));
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.06f, 0.12f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0f, 1.2f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.25f, 0.50f);
+            main.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(1f, 1f, 1f), new Color(1f, 0.80f, 0.50f));
             main.gravityModifier = 0f;
-            main.maxParticles = 64;
+            main.maxParticles = 8;
 
+            int count = Mathf.Clamp(coreCount, 1, 2);
             var em = ps.emission;
             em.rateOverTime = 0f;
-            em.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)Mathf.Clamp(coreCount, 1, 64)) });
+            em.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)count) });
 
             var shape = ps.shape;
             shape.shapeType = ParticleSystemShapeType.Sphere;
