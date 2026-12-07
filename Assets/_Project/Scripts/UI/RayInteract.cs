@@ -6,6 +6,17 @@ namespace GhostLap
     public class ButtonTarget : MonoBehaviour
     {
         public UnityEngine.Events.UnityEvent onClick = new UnityEngine.Events.UnityEvent();
+
+        /// <summary>Press-and-hold (≈0.28 s) on this target. Runtime listeners only; quick taps never fire it.</summary>
+        public UnityEngine.Events.UnityEvent onHold = new UnityEngine.Events.UnityEvent();
+
+        /// <summary>End of a press-and-hold: release, cancel, or the pointer leaving the target.</summary>
+        public UnityEngine.Events.UnityEvent onHoldEnd = new UnityEngine.Events.UnityEvent();
+
+        /// <summary>Opt-in: only targets with this flag (e.g. the elevation ▲/▼ buttons) arm the
+        /// 0.28 s hold and suppress the click. Beacons and normal HUD buttons leave it false.</summary>
+        public bool holdEnabled;
+
         public Renderer highlight;
         public UnityEngine.UI.Graphic highlightUI;   // UGUI buttons
         public Color idleColor = new Color(0.1f, 0.5f, 0.7f, 0.5f);

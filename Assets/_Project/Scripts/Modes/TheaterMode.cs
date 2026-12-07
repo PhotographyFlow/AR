@@ -185,8 +185,6 @@ namespace GhostLap
         public float postCrashHeight = 1.55f;
         [Tooltip("跟随平滑时间（秒）")]
         public float followSmoothTime = 0.25f;
-        [Tooltip("剧场内触控板横向拖动 → 转头灵敏度（度 / 输入单位）")]
-        public float theaterTouchYawSens = 1.2f;
 
         static readonly string[] BeatTitlesZh = { "两回合的棋局", "最后一圈的追逐", "葡京弯的 0.5 秒", "带伤冲线", "起点与传奇" };
         static readonly string[] BeatTitlesEn = { "The Two-Heat Gambit", "Final-Lap Chase", "Half a Second at Lisboa", "Limping Home", "Where Rivalries Begin" };
@@ -1134,10 +1132,9 @@ namespace GhostLap
                     float T = t0 + timer;
                     var smp = SampleChoreography(T, track, sContact, beatDur, impactT);
                     ApplySample(smp);
-                    // Beats A-D: touchpad x = look around (Follow only; Classic owns the pose,
-                    // Free is handled by the locomotion turn envelope). Beat E owns x for the
-                    // timeline.
-                    if (view == TheaterView.Follow) TheaterTouchYaw();
+                    // Sprint 9: camera yaw comes ONLY from CameraLocomotion's TurnAxis (right
+                    // stick / ←→ / J L). The touchpad's horizontal swipe no longer turns the
+                    // theater camera in any beat; Beat E keeps DragDelta.x for the timeline.
                     UpdateCameraFrame(ImpactBlendAt(T, impactT));
                     hud.SetTimeline(T / total, T);
                     yield return null;
@@ -1154,9 +1151,9 @@ namespace GhostLap
             {
                 var d = app.input != null ? app.input.DragDelta : Vector2.zero;
                 bool scrub = false;
-                // Beat E priority: DragDelta.x scrubs and NEVER also turns the head. HudController
-                // exposes no IsTimelineDragging in this sprint, so the beat itself is the gate
-                // (Beats A-D call TheaterTouchYaw, this loop does not).
+                // Beat E owns DragDelta.x for the timeline scrub; DragDelta.y below still rotates
+                // the diorama. Camera yaw is never taken from the touchpad in any beat — it comes
+                // only from CameraLocomotion's TurnAxis, so a scrub cannot also turn the head.
                 if (Mathf.Abs(d.x) > 0.01f)
                 {
                     Tfree = Mathf.Clamp(Tfree + d.x * 0.5f, 0f, Tend);
@@ -1307,17 +1304,6 @@ namespace GhostLap
             if (carB == null) return ImpactWorldPoint();
             Vector3 tan = FollowTangent(smp.sB);
             return carB.transform.position + Vector3.up * 0.55f + RightDirection(tan) * 0.5f;
-        }
-
-        /// <summary>Theater touch turning (Beats A-D only): add the horizontal swipe to the head
-        /// yaw on top of whatever the user already turned to. Follow only translates, so this
-        /// never fights the camera. Beat E consumes DragDelta.x for the timeline instead.</summary>
-        void TheaterTouchYaw()
-        {
-            if (app == null || app.input == null || app.locomotion == null) return;
-            float dx = app.input.DragDelta.x;
-            if (Mathf.Abs(dx) < 0.01f) return;
-            app.locomotion.AddYawDegrees(dx * theaterTouchYawSens);
         }
 
         /// <summary>Per-beat duration: never shorter than the Inspector value (22 s default),

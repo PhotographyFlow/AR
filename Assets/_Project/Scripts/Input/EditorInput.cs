@@ -16,9 +16,29 @@ namespace GhostLap
         Camera ActiveCam => cam != null ? cam : Camera.main;
 
         public bool SelectPressed => Input.GetMouseButtonDown(0);
+        /// <summary>Mouse-down held state for the HUD press-and-hold elevation buttons.</summary>
+        public bool SelectHeld => Input.GetMouseButton(0);
         public bool BackPressed => Input.GetKeyDown(KeyCode.B) || Input.GetKeyDown(KeyCode.Q) || Input.GetKeyDown(KeyCode.Escape);
         public bool ConfirmPressed => Input.GetMouseButtonDown(2);
         public bool RecenterPressed => Input.GetKeyDown(KeyCode.R);
+
+        /// <summary>PC preview: the mouse is the laser pointer. It can point directly at beacons and
+        /// HUD buttons without turning the head.</summary>
+        public Ray PointerRay
+        {
+            get
+            {
+                var c = ActiveCam;
+                if (c == null) return new Ray(Vector3.zero, Vector3.forward);
+                return c.ScreenPointToRay(Input.mousePosition);
+            }
+        }
+
+        /// <summary>The editor mouse is not a tracked controller; RaySelector hides its 3D laser.</summary>
+        public bool HasControllerPointer => false;
+
+        public void SetLocomotionReference(Transform headCamera, Transform locomotionRoot) { }
+        public void ResetPointerZero() { }
 
         /// <summary>WASD walk (A/D strafe) plus Up/Down arrows for forward/back. The Left/Right
         /// arrows are NOT strafe here: they turn (see TurnAxis). Q stays "back" and R stays
@@ -76,11 +96,6 @@ namespace GhostLap
         /// <summary>Right-drag up = pull the diorama closer (same convention as the touchpad).</summary>
         public float PullDelta => Input.GetMouseButton(1) ? Input.GetAxis("Mouse Y") * 0.01f : 0f;
 
-        public Ray GetRay()
-        {
-            var c = ActiveCam;
-            if (c == null) return new Ray(Vector3.zero, Vector3.forward);
-            return c.ScreenPointToRay(Input.mousePosition);
-        }
+        public Ray GetRay() => PointerRay;
     }
 }

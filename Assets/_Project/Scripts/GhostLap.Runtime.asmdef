@@ -3,7 +3,8 @@
     "rootNamespace": "GhostLap",
     "references": [
         "Unity.TextMeshPro",
-        "Rokid.Unity.XR"
+        "Rokid.Unity.XR",
+        "Unity.InputSystem"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

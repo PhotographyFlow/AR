@@ -38,17 +38,11 @@ namespace GhostLap
         [Tooltip("3DoF 交还后把地图放平到桌面的时长（秒）；0 = 保持斜板不动")]
         public float introSettleSeconds = 3.0f;
 
-        [Header("拉近 / 推远（3DoF：上下滑动触摸板；A 键切换近景）")]
+        [Header("摆放距离（仅程序化设置；触摸板已全部交给相机移动/转向）")]
         [Tooltip("最近摆放距离（米）")]
         public float minViewDistance = 0.8f;
         [Tooltip("最远摆放距离（米）")]
         public float maxViewDistance = 3.2f;
-        [Tooltip("指数缩放率：向上滑满一屏高度 ≈ 距离变成 e^-2.2 ≈ 0.11（直接到最近）")]
-        public float pullZoomRate = 2.2f;
-        [Tooltip("A/X 键在近景和标准距离之间切换")]
-        public bool confirmTogglesNear = true;
-        [Tooltip("A 键切换到的近景距离（米）")]
-        public float nearViewDistance = 0.95f;
 
         [Header("强光下可读性")]
         [Tooltip("把城市材质换成自发光贴图着色器，室外强光下也看得清")]
@@ -293,14 +287,10 @@ namespace GhostLap
 #endif
         }
 
-        void Update()
-        {
-            if (app == null) return;
-            HandlePull();
-            // Sprint 7: the sand table is a pure diorama — no car, no lap clock, no speed
-            // readout. HudController.SetTelemetryVisible(false) is owned by ShowMode/Enter,
-            // so this Update never streams ghost telemetry into the HUD.
-        }
+        // Sprint 9: the touchpad/D-pad belongs entirely to CameraLocomotion now (move/turn), so
+        // Overview has no per-frame update of its own. The sand table is a pure diorama — no car,
+        // no lap clock, no speed readout; HudController.SetTelemetryVisible(false) is owned by
+        // ShowMode/Enter.
 
         // RaySelector refreshes Current in Update, so running the click-away check in LateUpdate
         // guarantees we read this frame's hit (and never mistake a theater-button click for empty
@@ -382,35 +372,10 @@ namespace GhostLap
             }
         }
 
-        /// <summary>3DoF has no positional tracking, so walking forward can never get closer to
-        /// the diorama. Vertical touchpad swipe pulls it in / pushes it out instead (A toggles
-        /// a near view). The look-down ratio is preserved so the map stays centered in view.
-        /// Input split: PullDelta (vertical swipe / right-drag Y) only re-places the table here.
-        /// Horizontal DragDelta is never read in Overview (it belongs to B's theater scrub), and
-        /// TurnAxis is consumed solely by CameraLocomotion's in-place yaw — one source, one owner.</summary>
-        void HandlePull()
-        {
-            if (app.input == null || app.State != AppState.Overview) return;
-            // The beacon orbit owns the camera translation; re-placing the table under it every
-            // frame would chase its own focus target. Stop the orbit (自由移动观察 / any move
-            // input) to pull again.
-            if (app.locomotion != null && app.locomotion.IsOrbiting) return;
-            float pull = app.input.PullDelta;
-            if (Mathf.Abs(pull) > 1e-5f)
-            {
-                // swipe up (pull > 0) shrinks the distance → the diorama comes closer
-                _viewTarget = Mathf.Clamp(_viewTarget * Mathf.Exp(-pull * pullZoomRate), minViewDistance, Mathf.Max(minViewDistance, maxViewDistance));
-            }
-            if (confirmTogglesNear && app.input.ConfirmPressed)
-            {
-                bool near = Mathf.Abs(_viewTarget - nearViewDistance) < 0.3f;
-                _viewTarget = near ? DefaultViewDistance : nearViewDistance;
-            }
-            if (Mathf.Abs(_viewTarget - viewDistance) > 0.002f)
-                ApplyViewDistance(Mathf.Lerp(viewDistance, _viewTarget, 1f - Mathf.Exp(-16f * Time.deltaTime)));
-        }
-
-        /// <summary>Set the tabletop distance explicitly (e.g. from UI); keeps the same look-down angle.</summary>
+        /// <summary>Set the tabletop distance explicitly (e.g. from UI); keeps the same look-down angle.
+        /// The touchpad no longer pulls the table: vertical swipes and the D-pad are consumed by
+        /// CameraLocomotion (walk/elevate/turn), and the table is only re-placed here or by
+        /// Recenter/Enter.</summary>
         public void SetViewDistance(float meters, bool instant = false)
         {
             _viewTarget = Mathf.Clamp(meters, minViewDistance, Mathf.Max(minViewDistance, maxViewDistance));

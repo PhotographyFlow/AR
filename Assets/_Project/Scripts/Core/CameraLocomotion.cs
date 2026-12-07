@@ -88,6 +88,11 @@ namespace GhostLap
         Vector3 _velocity;            // smoothed input velocity, m/s
         Vector3 _velocityDerivative;  // SmoothDamp state for _velocity
 
+        // HUD elevation pad hold: -1 descending, +1 climbing, 0 released. Added to the input
+        // ElevateAxis in LateUpdate so the existing damper/clamp/world-floor own the motion.
+        // Classic and the corner orbit return before that block and simply ignore it.
+        float _holdElevation;
+
         // ---- Follow target (point-select focus) ----
         Vector3 _followTarget;              // world anchor (e.g. a beacon)
         Vector3 _followCameraOffset;        // desired head offset from the anchor, world space
@@ -149,6 +154,10 @@ namespace GhostLap
         /// the smooth return-to-global-view phase even though the driver still owns that phase
         /// (use StopOrbit to leave it early).</summary>
         public bool IsOrbiting { get; private set; }
+
+        /// <summary>The wrapper this component inserts above the tracked rig (null before Init).
+        /// It is the transform the laser should ride: moving the root is what moves the head.</summary>
+        public Transform LocomotionRoot => _locomotionRoot;
 
         /// <summary>Raised exactly once when real user input (move / elevate / turn axis)
         /// interrupts an active orbit. StopOrbit, Init, ResetOffset and every mode switch never
@@ -477,6 +486,31 @@ namespace GhostLap
             _manualOffset = ClampOffset(_manualOffset);
 
             ApplyOffset();
+        }
+
+        /// <summary>One immediate vertical step from the HUD ▲/▼ buttons (metres, + = up).
+        /// A tap is a discrete move: the offset is added and applied THIS frame, so the next
+        /// rendered frame is already at the new height. ClampOffset enforces the active profile
+        /// range and the world floor (sand table) before anything is written, so a step can never
+        /// push the eye below SetWorldFloorY. While follow / classic / orbit-return owns the pose
+        /// the offset is only stored; that owner re-applies it on its next frame.</summary>
+        public void AddVerticalStep(float deltaY)
+        {
+            if (float.IsNaN(deltaY) || float.IsInfinity(deltaY)) return;
+            _manualOffset.y += deltaY;
+            _manualOffset = ClampOffset(_manualOffset);
+            if (!IsFollowing && !_classicActive && !IsOrbiting && !_orbitReturnActive)
+                ApplyOffset();
+        }
+
+        /// <summary>HUD elevation-pad hold direction: +1 climbs, -1 descends, 0 stops. LateUpdate
+        /// adds it to ElevateAxis in the free / follow / overview profiles, so the existing
+        /// SmoothDamp, ClampOffset and world floor still shape the motion (smooth hold, no floor
+        /// penetration). Classic and the corner orbit own the pose and ignore the field.</summary>
+        public void SetHoldElevation(float dir)
+        {
+            if (float.IsNaN(dir) || float.IsInfinity(dir)) dir = 0f;
+            _holdElevation = Mathf.Clamp(dir, -1f, 1f);
         }
 
         /// <summary>Signed yaw (deg, around world up) that takes the root from its current
@@ -951,7 +985,11 @@ namespace GhostLap
 
             if (_allowVertical)
             {
-                float elevate = Mathf.Clamp(_input.ElevateAxis, -1f, 1f);
+                // The HUD hold rides the same axis as the stick/keys, so one path owns the
+                // damper, the profile clamp and the world floor for every free/follow profile.
+                float elevateAxis = _input.ElevateAxis;
+                if (float.IsNaN(elevateAxis) || float.IsInfinity(elevateAxis)) elevateAxis = 0f;
+                float elevate = Mathf.Clamp(elevateAxis + _holdElevation, -1f, 1f);
 #if UNITY_EDITOR
                 // Vertical fine control only; the walk sprint above is unchanged. Shift wins if
                 // both modifiers are held, so the fast path is never silently throttled.

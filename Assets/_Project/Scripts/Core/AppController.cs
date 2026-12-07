@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Reflection;
 using UnityEngine;
 
 namespace GhostLap
@@ -60,6 +61,15 @@ namespace GhostLap
                 locomotion = GetComponent<CameraLocomotion>();
                 if (locomotion == null) locomotion = gameObject.AddComponent<CameraLocomotion>();
                 locomotion.Init(input, cameraHead, cameraHead);
+
+                // Sprint 9: the laser rides the LocomotionRoot (not the tracked rig), so the
+                // pointer moves/turns with the same wrapper that owns camera locomotion.
+                if (input != null)
+                    input.SetLocomotionReference(cameraHead, locomotion.LocomotionRoot);
+
+                // The app owns Back (B/Q/Esc) for in-app mode changes; the SDK's escape-exit
+                // policy must not consume the same key to quit/reload.
+                DisableDeviceEscapeExit(cameraHead);
             }
             else
             {
@@ -94,7 +104,46 @@ namespace GhostLap
                 // Default theater view is Follow; the mode cycle re-labels the button itself.
                 hud.SetCameraModeLabel("视角: 追随", true);
             }
+            if (hud != null && locomotion != null)
+            {
+                // Sprint 9 elevation pad: a tap = one immediate 12 cm step; holding = a smooth
+                // continuous climb/descent (CameraLocomotion adds the hold to ElevateAxis).
+                hud.BindElevationActions(
+                    () => locomotion.AddVerticalStep(0.12f),
+                    () => locomotion.SetHoldElevation(1f),
+                    () => locomotion.SetHoldElevation(0f),
+                    () => locomotion.AddVerticalStep(-0.12f),
+                    () => locomotion.SetHoldElevation(-1f),
+                    () => locomotion.SetHoldElevation(0f));
+            }
             EnterIntro();
+        }
+
+        /// <summary>Clears ONLY the SDK's private escape-exit flag: Back/Esc must stay inside the
+        /// app (AppController.Update owns it). USB-disconnect quit and the system-version checks
+        /// are left intact. Reflection is used because the field is private in Rokid's assembly;
+        /// a missing component/field only logs and leaves the policy untouched.</summary>
+        static void DisableDeviceEscapeExit(Transform head)
+        {
+            if (head == null) return;
+
+            var handler = head.GetComponent<Rokid.UXR.Module.DeviceEventHandler>();
+            if (handler == null)
+            {
+                Debug.LogWarning("[GhostLap] AppController: DeviceEventHandler not found on cameraHead — escape-exit policy unchanged.");
+                return;
+            }
+
+            var field = typeof(Rokid.UXR.Module.DeviceEventHandler)
+                .GetField("responseToEscape", BindingFlags.Instance | BindingFlags.NonPublic);
+            if (field == null || field.FieldType != typeof(bool))
+            {
+                Debug.LogWarning("[GhostLap] AppController: DeviceEventHandler.responseToEscape not found — escape-exit policy unchanged.");
+                return;
+            }
+
+            field.SetValue(handler, false);
+            Debug.Log("[GhostLap] AppController: DeviceEventHandler.responseToEscape = false (Back stays in-app).");
         }
 
         System.Action<string, string> _subtitleHandler;
@@ -163,6 +212,11 @@ namespace GhostLap
             // position/yaw — content must be re-placed against the rested head, not the
             // walked-off or turned-away one. Do not reorder, and never write root rotation here.
             if (locomotion != null) locomotion.ResetOffset();
+            // The laser must recalibrate AFTER ResetOffset rewinds the LocomotionRoot yaw (and
+            // after ClearFollowTarget above): zeroing against the pre-recenter head forward would
+            // leave the pointer aiming at where the user used to look. Content re-placement below
+            // does not move the head, so calibrating here is already against the final pose.
+            if (input != null) input.ResetPointerZero();
             // 3DoF: re-anchor content in front of the current head yaw
             float yaw = cameraHead.eulerAngles.y;
             Quaternion q = Quaternion.Euler(0f, yaw, 0f);

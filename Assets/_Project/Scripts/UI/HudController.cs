@@ -103,6 +103,29 @@ namespace GhostLap
         bool _slowMoOn;
         Text _controlHint;
 
+        // --- elevation pad (runtime-created; the caller owns CameraLocomotion) ---
+        // Two right-edge buttons, bottom-right of the canvas: clear of the subtitle box (bottom
+        // 470/500), the right-center corner card (y 640-1160) and the theater bottom row
+        // (y 40-130). The listeners read the stored actions at click/hold time, so a rebind
+        // never rewires anything. holdEnabled marks ONLY these two buttons as hold-capable.
+        ButtonTarget _elevationUpButton, _elevationDownButton;
+        System.Action _elevationStepUp, _elevationHoldUpStart, _elevationHoldUpEnd;
+        System.Action _elevationStepDown, _elevationHoldDownStart, _elevationHoldDownEnd;
+        bool _elevationButtonsBuilt;
+
+        static readonly Color ElevationIdleBg = new Color(0.02f, 0.03f, 0.04f, 0.72f);
+        static readonly Color ElevationHoverBg = new Color(0.10f, 0.35f, 0.45f, 0.92f);
+        static readonly Color ElevationUpAccent = new Color(0.25f, 0.95f, 1f, 0.9f);      // cyan
+        static readonly Color ElevationDownAccent = new Color(1f, 0.72f, 0.35f, 0.9f);    // warm amber
+        static readonly Color ElevationLabelInk = new Color(0.82f, 0.90f, 0.96f, 1f);
+
+        const float ElevationButtonWidth = 210f;
+        const float ElevationButtonHeight = 76f;
+        const float ElevationButtonX = -26f;        // right edge, 26 units in
+        const float ElevationUpY = 250f;
+        const float ElevationDownY = 350f;
+        const int ElevationFontSize = 28;
+
         // --- Overview telemetry visibility (Speed/Kmh/LatG/Throttle/Brake/LapTime) ---
         // Scene default is "visible"; the flag starts applied=false so the first call always
         // writes, then repeated calls with the same state return immediately.
@@ -219,6 +242,7 @@ namespace GhostLap
             EnsureSlowMoBadge();
             EnsureFollowButton();
             EnsureControlHint();
+            EnsureElevationButtons();
         }
 
         /// <summary>Dim one-line control reminder in the bottom-left corner. It sits below the
@@ -248,18 +272,135 @@ namespace GhostLap
             t.supportRichText = false;
             t.horizontalOverflow = HorizontalWrapMode.Overflow;   // always one line
             t.verticalOverflow = VerticalWrapMode.Overflow;
-            // Platform-accurate one-liner (sprint-6 input map). Editor preview: WASD/↑↓ walk,
-            // ←→ or J/L turn in place. Device: left stick walks, right stick turns, A/X confirm.
+            // Sprint 9 input map. Editor preview: mouse builds the laser pointer, WASD walks,
+            // ←→/J L turns in place, LMB confirms, R recenters. Device: the controller's ray
+            // points/interacts, the D-pad/touchpad walks and turns, OK confirms, Y recenters.
             // Both variants fit the 880-unit strip: bottom-left, below the speed cluster's
             // latG row (y≥70), left of the bottom-center lap time / timeline / buttons, and
             // far below the subtitle band (y 470-630).
             t.text = Application.isEditor
-                ? "WASD/↑↓ 移动 · ←→/J L 转向 · 确认交互 · Y/R 复位"
-                : "摇杆移动 · 滑动转向 · 确认交互 · Y/R 复位";
+                ? "鼠标指点交互 · WASD 移动 · ←→/J L 转向 · 确认选择 · R 复位"
+                : "遥控器指点交互 · 方向键/滑动移动与转向 · 确认选择 · 复位归位";
             if (_overlayMat != null) t.material = _overlayMat;
             AddTextLegibility(t);
             _controlHint = t;
         }
+
+        /// <summary>▲/▼ elevation pad on the canvas's bottom-right edge. Runtime-only (same rule
+        /// as Btn_Follow / the corner rows: no scene objects from edit-time calls). Both buttons
+        /// sit below the subtitle box and left of the corner card, and above the theater bottom
+        /// control row, so they stay reachable in Intro/Overview/Theater/Guide alike.</summary>
+        void EnsureElevationButtons()
+        {
+            if (_elevationButtonsBuilt || !Application.isPlaying) return;
+            _elevationButtonsBuilt = true;
+
+            _elevationUpButton = CreateElevationButton("Btn_ElevateUp", "▲ 升高", ElevationUpAccent,
+                                                       ElevationUpY);
+            _elevationDownButton = CreateElevationButton("Btn_ElevateDown", "▼ 降低", ElevationDownAccent,
+                                                         ElevationDownY);
+
+            // Runtime listeners only; persistent listeners stay untouched. A tap is one 12 cm
+            // step, press-and-hold is the smooth climb/descent — both read the stored actions.
+            _elevationUpButton.onClick.AddListener(OnElevationStepUpClicked);
+            _elevationUpButton.onHold.AddListener(OnElevationHoldUpStarted);
+            _elevationUpButton.onHoldEnd.AddListener(OnElevationHoldUpEnded);
+            _elevationDownButton.onClick.AddListener(OnElevationStepDownClicked);
+            _elevationDownButton.onHold.AddListener(OnElevationHoldDownStarted);
+            _elevationDownButton.onHoldEnd.AddListener(OnElevationHoldDownEnded);
+        }
+
+        /// <summary>One elevation button: dark idle / cyan-tinged hover Image (+ 6-unit accent
+        /// stripe), bold centered label and the same 30-unit BoxCollider trigger the builder's
+        /// HUD buttons use. holdEnabled = true is set only here, so no other ButtonTarget starts
+        /// a press-and-hold.</summary>
+        ButtonTarget CreateElevationButton(string name, string text, Color accentColor, float y)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(BoxCollider));
+            go.transform.SetParent(transform, false);
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = new Vector2(1f, 0f);
+            rt.anchorMax = new Vector2(1f, 0f);
+            rt.pivot = new Vector2(1f, 0.5f);
+            rt.anchoredPosition = new Vector2(ElevationButtonX, y);
+            rt.sizeDelta = new Vector2(ElevationButtonWidth, ElevationButtonHeight);
+
+            var bg = go.GetComponent<Image>();
+            bg.color = ElevationIdleBg;
+            bg.raycastTarget = true;
+            if (_overlayMat != null) bg.material = _overlayMat;
+
+            // 6-unit state stripe on the left edge (cyan = up, amber = down), like Btn_Follow.
+            var accentGo = new GameObject("Accent", typeof(RectTransform), typeof(Image));
+            accentGo.transform.SetParent(go.transform, false);
+            var art = (RectTransform)accentGo.transform;
+            art.anchorMin = new Vector2(0f, 0f);
+            art.anchorMax = new Vector2(0f, 1f);
+            art.pivot = new Vector2(0f, 0.5f);
+            art.anchoredPosition = Vector2.zero;
+            art.sizeDelta = new Vector2(6f, 0f);
+            var accent = accentGo.GetComponent<Image>();
+            accent.color = accentColor;
+            accent.raycastTarget = false;
+            if (_overlayMat != null) accent.material = _overlayMat;
+
+            var labelGo = new GameObject("Label", typeof(RectTransform), typeof(Text));
+            labelGo.transform.SetParent(go.transform, false);
+            var lrt = (RectTransform)labelGo.transform;
+            lrt.anchorMin = Vector2.zero;
+            lrt.anchorMax = Vector2.one;
+            lrt.offsetMin = new Vector2(16f, 6f);   // clear the accent stripe
+            lrt.offsetMax = new Vector2(-8f, -6f);
+            var label = labelGo.GetComponent<Text>();
+            label.font = FindHudFont();
+            label.fontSize = ElevationFontSize;
+            label.fontStyle = FontStyle.Bold;
+            label.alignment = TextAnchor.MiddleCenter;
+            label.supportRichText = false;
+            label.raycastTarget = false;
+            label.horizontalOverflow = HorizontalWrapMode.Overflow;   // "▲ 升高" stays one line
+            label.verticalOverflow = VerticalWrapMode.Overflow;
+            label.text = text;
+            label.color = ElevationLabelInk;
+            if (_overlayMat != null) label.material = _overlayMat;
+            AddTextLegibility(label);
+
+            // Local-space hit volume, same convention as the builder's HUD buttons: the canvas is
+            // scaled, so 210×76 UI units ≈ 28×10 mm at eye distance and the 30-unit depth ≈ 4 mm.
+            var col = go.GetComponent<BoxCollider>();
+            col.size = new Vector3(ElevationButtonWidth, ElevationButtonHeight, 30f);
+            col.isTrigger = true;
+
+            var btn = go.AddComponent<ButtonTarget>();
+            btn.highlightUI = bg;   // ButtonTarget provides hover + press pulse
+            btn.idleColor = ElevationIdleBg;
+            btn.hoverColor = ElevationHoverBg;
+            btn.holdEnabled = true;   // press-and-hold is exclusive to the elevation pad
+            return btn;
+        }
+
+        /// <summary>Store the elevation callbacks (step = one tap, hold start/end = continuous
+        /// climb or descent). The single runtime listeners read these fields at click/hold time,
+        /// so re-binding is safe. Safe before the buttons exist; the creation picks them up.</summary>
+        public void BindElevationActions(System.Action stepUp, System.Action holdUpStart, System.Action holdUpEnd,
+                                         System.Action stepDown, System.Action holdDownStart, System.Action holdDownEnd)
+        {
+            _elevationStepUp = stepUp;
+            _elevationHoldUpStart = holdUpStart;
+            _elevationHoldUpEnd = holdUpEnd;
+            _elevationStepDown = stepDown;
+            _elevationHoldDownStart = holdDownStart;
+            _elevationHoldDownEnd = holdDownEnd;
+            if (!Application.isPlaying) return;
+            EnsureElevationButtons();
+        }
+
+        void OnElevationStepUpClicked() { if (_elevationStepUp != null) _elevationStepUp(); }
+        void OnElevationHoldUpStarted() { if (_elevationHoldUpStart != null) _elevationHoldUpStart(); }
+        void OnElevationHoldUpEnded() { if (_elevationHoldUpEnd != null) _elevationHoldUpEnd(); }
+        void OnElevationStepDownClicked() { if (_elevationStepDown != null) _elevationStepDown(); }
+        void OnElevationHoldDownStarted() { if (_elevationHoldDownStart != null) _elevationHoldDownStart(); }
+        void OnElevationHoldDownEnded() { if (_elevationHoldDownEnd != null) _elevationHoldDownEnd(); }
 
         void AddEdgeRules(RectTransform host, Color color)
         {
