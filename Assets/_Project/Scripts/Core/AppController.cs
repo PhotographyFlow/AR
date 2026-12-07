@@ -125,8 +125,14 @@ namespace GhostLap
             switch (State)
             {
                 case AppState.Intro:
+                    if (input.BackPressed) ToOverview();
+                    break;
                 case AppState.Overview:
-                    if (input.BackPressed && State == AppState.Intro) ToOverview();
+                    // Back closes the corner card first (which also hands the orbit back and
+                    // smooth-returns to the pre-orbit base). Overview has no other Back action,
+                    // so a press with no card open does nothing — it never leaves the mode.
+                    if (input.BackPressed && overview != null && overview.HasCornerFocus)
+                        overview.DismissCorner(true);
                     break;
                 case AppState.Theater:
                     if (input.BackPressed) ToOverview();
@@ -143,6 +149,12 @@ namespace GhostLap
             // Follow owns the camera translation: turn it off first (keeping the current
             // pose) or the next follow frame would overwrite RecenterInFront.
             if (State == AppState.Theater && theater != null && theater.FollowCar) theater.ToggleFollowCar();
+            // Overview corner focus also owns the camera translation (beacon orbit): dismiss it
+            // with an instant handover — DismissCorner(false) = StopOrbit(true), keep the current
+            // pose — BEFORE ResetOffset restores the global base by itself. DismissCorner(true)
+            // would fly back to the pre-orbit base and then get reset again (two motions).
+            if (State == AppState.Overview && overview != null && overview.HasCornerFocus)
+                overview.DismissCorner(false);
             // Overview point-focus also owns the camera translation: drop it before re-placing
             // the table so Recenter restores the global sand-table view, not the focused corner.
             if (State != AppState.Theater && locomotion != null) locomotion.ClearFollowTarget(false);

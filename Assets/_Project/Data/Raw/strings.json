@@ -70,8 +70,8 @@
       "name_zh": "文华东方湾",
       "name_en": "Mandarin Oriental Bend",
       "name_pt": "Curva do Hotel Mandarim",
-      "blurb_zh": "主直路末端的高速右弯，全场最宽处约13.8米；1990年时名为游艇会弯。",
-      "blurb_en": "A fast right at the end of the main straight, the circuit's widest point; in 1990 it was named Yacht Club Bend.",
+      "blurb_zh": "主直路末端的高速右弯，全场最宽处接近十四米。六挡轻带方向，出弯即接葡京弯的重刹区。",
+      "blurb_en": "A fast right at the end of the main straight — the widest point of the lap, taken in sixth with a light touch.",
       "theater": false
     },
     {
@@ -110,8 +110,8 @@
       "name_zh": "岭南弯",
       "name_en": "Lingnan Bend",
       "name_pt": "",
-      "blurb_zh": "以岭南中学命名的半圆弯，山丘路段上的一道长弧。",
-      "blurb_en": "A semicircular bend named after Lingnan College, a long arc in the hillside section.",
+      "blurb_zh": "山丘路段的长半圆弯，三挡、四挡之间一直压着方向。护栏贴着外侧，没有一段直路。",
+      "blurb_en": "A long hillside semicircle, third to fourth, steering loaded all the way — barriers tight on the outside.",
       "theater": false
     },
     {
@@ -150,8 +150,8 @@
       "name_zh": "发夹弯",
       "name_en": "Hairpin",
       "name_pt": "",
-      "blurb_zh": "全场最窄最慢处：仅7米宽的一挡发夹弯，也是著名的冒险晚刹超车点。",
-      "blurb_en": "The narrowest and slowest point: a 7-metre first-gear hairpin, and a famous spot for late-braking gambles.",
+      "blurb_zh": "全场最窄处仅七米，一挡通过的一百八十度发夹弯。晚刹能抢位置，也最容易横在弯心。",
+      "blurb_en": "Seven metres wide, first gear, a full 180-degree hairpin — late braking can win a place, or cost it.",
       "theater": false
     },
     {
@@ -160,8 +160,8 @@
       "name_zh": "海角游魂弯",
       "name_en": "Dona Maria Bend",
       "name_pt": "Curva Dona Maria",
-      "blurb_zh": "下山途中的下坡右弯，贴着海角划向水塘方向。",
-      "blurb_en": "A downhill right on the descent, sweeping around the cape toward the reservoir.",
+      "blurb_zh": "下山途中的下坡右弯，四挡进、三挡出，弯心越走越紧。刹车要早，出弯外就是海与低栏。",
+      "blurb_en": "A downhill right on the descent, fourth to third, tightening all the way — sea and low barriers just outside.",
       "theater": false,
       "beacon_forward_m": 45
     },
@@ -171,8 +171,8 @@
       "name_zh": "漁翁弯",
       "name_en": "Fisherman's Bend",
       "name_pt": "",
-      "blurb_zh": "沿水塘边缘划出一道弧线，准备迎接最后两个弯。",
-      "blurb_en": "An arc along the reservoir edge before the final two bends.",
+      "blurb_zh": "沿水塘边缘划出的长弧，五挡进、四挡出，车身向外漂。护栏就在水边，出弯后别急着给油。",
+      "blurb_en": "A long arc along the reservoir edge, fifth to fourth, the car drifting wide — barriers right at the water.",
       "theater": false
     },
     {
@@ -181,8 +181,8 @@
       "name_zh": "水塘北角弯",
       "name_en": "Reservoir North Corner",
       "name_pt": "",
-      "blurb_zh": "水塘北端的右手弯，出弯后直接接回主直路冲线。",
-      "blurb_en": "The right-hander at the reservoir's north tip, feeding straight onto the main straight.",
+      "blurb_zh": "水塘北端的右手弯，九十度出头，二挡出弯即接主直路。这里慢半拍，整条直道都要还回来。",
+      "blurb_en": "The right-hander at the reservoir's north tip, just past 90 degrees — second gear onto the main straight.",
       "theater": false
     }
   ],

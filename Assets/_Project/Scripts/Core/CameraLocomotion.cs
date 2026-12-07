@@ -40,6 +40,23 @@ namespace GhostLap
         // snap the aim instead of whipping the whole rig around after it.
         const float ClassicAimJumpSnapDistance = 40f;
 
+        // ---- Corner orbit tuning ----
+        // Overview sand table: the eye walks a horizontal circle around a focus point and is
+        // yaw-aimed at it. One 360° lap takes 36 s at the default 10°/s — slow, comfortable.
+        const float MinOrbitRadius = 0.2f;
+        const float MaxOrbitRadius = 4f;
+        const float MaxOrbitHeightOffset = 2f;
+        const float MaxOrbitAngularSpeedDeg = 45f;
+        const float MinOrbitSmoothTime = 0.05f;
+        const float MaxOrbitSmoothTime = 2f;
+        const float OrbitAimSmoothTime = 0.22f;            // absolute gaze-yaw damper, s
+        const float OrbitReturnSmoothTime = 0.35f;         // root glide back to the global base, s
+        const float OrbitReturnYawSmoothTime = 0.25f;      // heading glide back to it, s
+        const float OrbitReturnPositionEpsilon = 0.002f;   // 2 mm residual: snap it away
+        const float OrbitReturnYawEpsilon = 0.05f;         // 0.05° residual: same for the yaw
+        const float OrbitInputMoveThresholdSqr = 0.02f;    // MoveAxis.sqrMagnitude dead zone
+        const float OrbitInputAxisThreshold = 0.15f;       // ElevateAxis / TurnAxis dead zone
+
         IUXInput _input;
         Transform _headCamera;
         Transform _rigRoot;
@@ -97,8 +114,46 @@ namespace GhostLap
         Vector3 _classicLookTarget;
         float _classicYawVelocity;          // SmoothDampAngle state, deg/s
 
+        // ---- Corner orbit ----
+        // AR sand-table mode: the root walks a horizontal circle around a focus point while the
+        // eye (whose local pose belongs to head tracking) is yaw-aimed at it. The driver owns
+        // root translation and yaw exactly like classic, so every other owner is dropped on
+        // start. _orbitBasePosition/_orbitBaseRotation are the "return to global view" target.
+        //
+        // SESSION LIFETIME: the saved base belongs to a corner SESSION, not to one activation.
+        // It is captured by the first StartOrbit call and stays valid across free-roam handovers
+        // (StopOrbit(true)) and re-entries, so click corner → walk around → resume corner →
+        // "return to global view" still lands on the original sand-table pose. It is invalidated
+        // by a completed return, a return interrupted by the user, ResetOffset, Init, and any
+        // other camera-owner handover (follow / auto-aim / classic): those end the session, so
+        // the next orbit captures a fresh target instead of inheriting a stale global pose.
+        bool _orbitReturnActive;            // smooth return phase; IsOrbiting is false while it runs
+        bool _orbitBaseValid;               // saved base still owns this corner session
+        Vector3 _orbitFocus;                // world focus point (sand-table centre)
+        float _orbitRadius = 0.72f;         // horizontal circle radius, m
+        float _orbitHeightOffset = 0.36f;   // eye height above the focus, m
+        float _orbitAngularSpeedDeg = 10f;  // deg/s, clockwise seen from above
+        float _orbitSmoothTime = 0.35f;     // root position damper, s
+        float _orbitAzimuthDeg;             // current orbit angle; 0 = +Z from the focus
+        Vector3 _orbitPositionVelocity;     // SmoothDamp state for the root position
+        float _orbitYawVelocity;            // SmoothDampAngle state, deg/s
+        Vector3 _orbitBasePosition;         // root world position saved on the first start
+        Quaternion _orbitBaseRotation = Quaternion.identity;   // root world rotation saved then
+        Vector3 _orbitReturnPositionVelocity;   // SmoothDamp state for the return glide
+        float _orbitReturnYawVelocity;          // SmoothDampAngle state for the return yaw
+
         /// <summary>True between a successful SetFollowWorldTarget and ClearFollowTarget.</summary>
         public bool IsFollowing { get; private set; }
+
+        /// <summary>True while the corner-orbit driver actively owns the camera. False during
+        /// the smooth return-to-global-view phase even though the driver still owns that phase
+        /// (use StopOrbit to leave it early).</summary>
+        public bool IsOrbiting { get; private set; }
+
+        /// <summary>Raised exactly once when real user input (move / elevate / turn axis)
+        /// interrupts an active orbit. StopOrbit, Init, ResetOffset and every mode switch never
+        /// raise it.</summary>
+        public event System.Action OnOrbitInterruptedByUser;
 
 #if UNITY_EDITOR
         bool _legacyPreviewSuppressed;
@@ -118,6 +173,21 @@ namespace GhostLap
             // meaningless. The caller re-issues SetAutoAimTarget on its next follow frame.
             ClearAutoAim();
             ClearClassic();   // a classic pose belongs to the old rig/scene too
+
+            // A corner orbit belongs to the old rig/scene as well. Cut it WITHOUT moving the
+            // root: park the live pose as the free base so the ApplyOffset calls below are
+            // identity writes instead of snapping back to a stale pre-orbit pose. The whole
+            // corner session (including its saved return target) dies with the rig.
+            if (IsOrbiting || _orbitReturnActive)
+            {
+                ClearOrbitState();
+                if (_locomotionRoot != null)
+                {
+                    _baseWorldPosition = _locomotionRoot.position;
+                    _manualOffset = Vector3.zero;
+                }
+            }
+            _orbitBaseValid = false;
 
             if (input == null || headCamera == null || rigRoot == null)
             {
@@ -348,6 +418,12 @@ namespace GhostLap
             if (float.IsNaN(yawSmoothTime) || float.IsInfinity(yawSmoothTime))
                 yawSmoothTime = DefaultFollowSmoothTime;
 
+            // Auto-aim is a free-roam owner: it would be ignored while an orbit drives the root
+            // and then hand back a different pose. Drop the orbit and end its session first
+            // (no event, no movement); the next orbit captures a fresh return target.
+            if (IsOrbiting || _orbitReturnActive) ClearOrbitState();
+            _orbitBaseValid = false;
+
             // A fresh aim must not inherit a leftover turn rate from the previous target.
             if (!_autoAimActive) _autoAimYawVelocity = 0f;
 
@@ -362,6 +438,17 @@ namespace GhostLap
         /// around the eyes, so the head's world position never jumps.</summary>
         public void ResetOffset()
         {
+            // Corner orbit: a recenter always lands on the GLOBAL base, so drop the driver (and a
+            // running return) before the existing reset. Restoring _baseWorldPosition first makes
+            // the ApplyOffset below snap to the global view instead of a stale orbit pose.
+            // A recenter also ends the corner session: the next orbit captures a fresh target.
+            if (IsOrbiting || _orbitReturnActive)
+            {
+                ClearOrbitState();
+                _baseWorldPosition = _orbitBasePosition;
+            }
+            _orbitBaseValid = false;
+
             _manualOffset = Vector3.zero;
             _velocity = Vector3.zero;
             _velocityDerivative = Vector3.zero;
@@ -414,6 +501,12 @@ namespace GhostLap
             if (!IsFinite(targetWorldPos) || !IsFinite(desiredCameraOffsetFromTarget)) return;
             if (float.IsNaN(smoothTime) || float.IsInfinity(smoothTime)) smoothTime = DefaultFollowSmoothTime;
 
+            // A follow request is a different camera owner: drop a corner orbit and end its
+            // session (a later orbit captures a fresh return target). No event and no extra
+            // pose apply — the follow damper takes over from the live pose below.
+            if (IsOrbiting || _orbitReturnActive) ClearOrbitState();
+            _orbitBaseValid = false;
+
             _followTarget = targetWorldPos;
             _followCameraOffset = desiredCameraOffsetFromTarget;
             _followSmoothTime = Mathf.Clamp(smoothTime, MinFollowSmoothTime, MaxFollowSmoothTime);
@@ -465,6 +558,11 @@ namespace GhostLap
             }
             if (!IsFinite(worldPosition) || !IsFinite(worldLookTarget)) return;
             if (!_ready || _locomotionRoot == null || _headCamera == null) return;
+
+            // Classic is a different camera owner: drop a corner orbit and end its session before
+            // taking the root. No event and no extra move — the first classic pose is a cut.
+            if (IsOrbiting || _orbitReturnActive) ClearOrbitState();
+            _orbitBaseValid = false;
 
             bool entering = !_classicActive;
 
@@ -563,10 +661,28 @@ namespace GhostLap
             ClearClassic();
             ClearAutoAim();
 
+            // A corner orbit / return is another camera owner: cut it first and let the restored
+            // free base win. Any follow handover also ENDS the corner session: callers are mode
+            // switches (Overview.Exit / ToTheater / ToOverview), so the next orbit must capture a
+            // fresh return target instead of inheriting a stale global pose.
+            bool wasOrbiting = IsOrbiting || _orbitReturnActive;
+            if (wasOrbiting)
+            {
+                ClearOrbitState();
+                _manualOffset = Vector3.zero;
+                _velocity = Vector3.zero;
+                _velocityDerivative = Vector3.zero;
+                _baseWorldPosition = keepCurrentPosition && _locomotionRoot != null
+                    ? _locomotionRoot.position
+                    : _orbitBasePosition;
+            }
+            _orbitBaseValid = false;
+
             if (!IsFollowing)
             {
                 _followVelocity = Vector3.zero;
                 _followAppliedVelocity = Vector3.zero;
+                if (wasOrbiting) ApplyOffset();   // apply the restored base exactly once
                 return;
             }
 
@@ -582,6 +698,148 @@ namespace GhostLap
                 : _freeBaseBeforeFollow;
 
             ApplyOffset();
+        }
+
+        /// <summary>
+        /// Starts (or re-targets) the AR "corner orbit": the visible HEAD is carried around
+        /// focusWorldPos on a horizontal circle, yaw-only aimed at it. Pitch/roll stay with head
+        /// tracking and the head's local transform is never written. radius/heightOffset/
+        /// angularSpeedDeg/smoothTime are sanitised (NaN/Inf → defaults, then clamped). A
+        /// re-target while already orbiting KEEPS the base pose saved by the first call, so
+        /// StopOrbit(false) still returns to the original global view. Safe to call every frame;
+        /// the first circle point is approached by the damper, never snapped.
+        /// </summary>
+        public void StartOrbitAroundWorldPoint(Vector3 focusWorldPos, float radius = 0.72f,
+                                               float heightOffset = 0.36f, float angularSpeedDeg = 10f,
+                                               float smoothTime = 0.35f)
+        {
+            if (!IsFinite(focusWorldPos)) return;
+            if (!_ready || _locomotionRoot == null || _headCamera == null || _input == null) return;
+
+            // NaN/Inf must fall back to the documented defaults BEFORE the clamp (Clamp(NaN)
+            // is implementation-defined and would poison every later frame).
+            if (float.IsNaN(radius) || float.IsInfinity(radius)) radius = 0.72f;
+            if (float.IsNaN(heightOffset) || float.IsInfinity(heightOffset)) heightOffset = 0.36f;
+            if (float.IsNaN(angularSpeedDeg) || float.IsInfinity(angularSpeedDeg)) angularSpeedDeg = 10f;
+            if (float.IsNaN(smoothTime) || float.IsInfinity(smoothTime)) smoothTime = 0.35f;
+
+            radius = Mathf.Clamp(radius, MinOrbitRadius, MaxOrbitRadius);
+            heightOffset = Mathf.Clamp(heightOffset, 0f, MaxOrbitHeightOffset);
+            angularSpeedDeg = Mathf.Clamp(angularSpeedDeg, 0f, MaxOrbitAngularSpeedDeg);
+            smoothTime = Mathf.Clamp(smoothTime, MinOrbitSmoothTime, MaxOrbitSmoothTime);
+
+            // Capture the return target only once per corner session. A re-target, a restart
+            // after free-roam play, or a restart while the return is still easing all keep the
+            // ORIGINAL base: the global view must not drift with every focus change. While
+            // following, the free base is the one captured when the follow started.
+            if (!_orbitBaseValid)
+            {
+                _orbitBasePosition = IsFollowing ? _freeBaseBeforeFollow : _baseWorldPosition;
+                _orbitBaseRotation = _locomotionRoot.rotation;
+                _orbitBaseValid = true;
+            }
+
+            // One camera owner per frame: drop follow / auto-aim / classic state without moving
+            // the root. The orbit driver below takes over translation and yaw immediately.
+            IsFollowing = false;
+            _followVelocity = Vector3.zero;
+            _followAppliedVelocity = Vector3.zero;
+            ClearAutoAim();
+            ClearClassic();
+            _manualOffset = Vector3.zero;
+            _velocity = Vector3.zero;
+            _velocityDerivative = Vector3.zero;
+            _turnVelocity = 0f;
+            _turnVelocityDerivative = 0f;
+
+            // Start from the visible HEAD, not the root: the head is what the player sees on the
+            // circle and the root absorbs the tracked head offset. Degenerate cases (head exactly
+            // on the focus, then looking straight up) fall back to the head forward, then to 0°.
+            Vector3 flat = _headCamera.position - focusWorldPos;
+            flat.y = 0f;
+            if (flat.sqrMagnitude < MinForwardLengthSqr)
+            {
+                flat = _headCamera.forward;
+                flat.y = 0f;
+            }
+
+            float startAzimuthDeg = 0f;
+            if (flat.sqrMagnitude >= MinForwardLengthSqr)
+            {
+                startAzimuthDeg = Mathf.Atan2(flat.x, flat.z) * Mathf.Rad2Deg;
+                if (float.IsNaN(startAzimuthDeg) || float.IsInfinity(startAzimuthDeg)) startAzimuthDeg = 0f;
+            }
+
+            _orbitFocus = focusWorldPos;
+            _orbitRadius = radius;
+            _orbitHeightOffset = heightOffset;
+            _orbitAngularSpeedDeg = angularSpeedDeg;
+            _orbitSmoothTime = smoothTime;
+            _orbitAzimuthDeg = startAzimuthDeg;
+
+            // A fresh start cancels a running return and every damper: the first circle point is
+            // approached from whatever root pose exists right now, with no inherited velocity.
+            _orbitReturnActive = false;
+            _orbitPositionVelocity = Vector3.zero;
+            _orbitYawVelocity = 0f;
+            _orbitReturnPositionVelocity = Vector3.zero;
+            _orbitReturnYawVelocity = 0f;
+
+            IsOrbiting = true;   // synchronous: the caller can rely on it right after this line
+        }
+
+        /// <summary>
+        /// Leaves the corner orbit. keepCurrentPosition = true is the free-roam handover: the
+        /// current root pose becomes the FREE base (an identity ApplyOffset, so no visual jump)
+        /// and the player walks from there. The corner session stays alive: the saved return
+        /// target is untouched, so a later StopOrbit(false) still goes back to the original
+        /// global pose. false is "return to global view": the root eases back to that saved pose
+        /// — position damped, heading damped around the eyes, never pitch/roll. This works both
+        /// while orbiting and from free-roam play inside a live corner session (the driver is
+        /// off then, but _orbitBaseValid still owns the return target).
+        /// IsOrbiting stays false while that return phase runs even though the driver still owns
+        /// the camera; the session ends when the phase lands (or is interrupted).
+        /// Never raises OnOrbitInterruptedByUser: only detected user input does.
+        /// </summary>
+        public void StopOrbit(bool keepCurrentPosition = true)
+        {
+            // A live corner SESSION is enough: after a free-roam handover (StopOrbit(true)) the
+            // driver is off but _orbitBaseValid stays true, and "return to global view" must
+            // still start the return phase to the original base. Once that phase lands the
+            // session ends (_orbitBaseValid = false), so a later call is a no-op again.
+            if (!IsOrbiting && !_orbitReturnActive && !_orbitBaseValid) return;
+
+            _orbitPositionVelocity = Vector3.zero;
+            _orbitYawVelocity = 0f;
+            _orbitReturnPositionVelocity = Vector3.zero;
+            _orbitReturnYawVelocity = 0f;
+
+            if (keepCurrentPosition)
+            {
+                // Park the live root pose as the free base. Re-applying is then an identity write.
+                // _orbitBaseValid and the saved global pose are deliberately KEPT: the corner
+                // session continues across free-roam play.
+                Vector3 parked = _locomotionRoot != null ? _locomotionRoot.position : _baseWorldPosition;
+
+                IsOrbiting = false;
+                _orbitReturnActive = false;
+
+                _baseWorldPosition = parked;
+                _manualOffset = Vector3.zero;
+                _velocity = Vector3.zero;
+                _velocityDerivative = Vector3.zero;
+
+                ApplyOffset();
+                return;
+            }
+
+            // Keep the root where the driver left it; LateUpdate eases it to _orbitBasePosition.
+            // _orbitBaseValid stays true until the phase actually lands (or is interrupted).
+            IsOrbiting = false;
+            _orbitReturnActive = true;
+            _manualOffset = Vector3.zero;
+            _velocity = Vector3.zero;
+            _velocityDerivative = Vector3.zero;
         }
 
         // LateUpdate so EditorHeadRotator / RokidTrackedPoseDriver have already written the head
@@ -601,6 +859,52 @@ namespace GhostLap
 #endif
 
             float dt = Time.deltaTime;
+
+            // ---- Corner orbit / return ----
+            // Strictly before classic and before turn/auto-aim/walk: exactly one camera owner per
+            // frame. IsOrbiting is false during the return phase, so that phase is checked first.
+            if (_orbitReturnActive)
+            {
+                if (HasUserOrbitInput())
+                {
+                    // Real input ends the return instantly and hands free control back THIS frame:
+                    // park the live root pose as the base first, then apply (identity write). Doing
+                    // ApplyOffset against the old base instead would snap the view backwards.
+                    // The user took over, so the corner session (and its saved return target) ends.
+                    _orbitReturnActive = false;
+                    _orbitBaseValid = false;
+                    _orbitReturnPositionVelocity = Vector3.zero;
+                    _orbitReturnYawVelocity = 0f;
+                    _orbitPositionVelocity = Vector3.zero;
+                    _orbitYawVelocity = 0f;
+                    _baseWorldPosition = _locomotionRoot.position;
+                    _manualOffset = Vector3.zero;
+                    _velocity = Vector3.zero;
+                    _velocityDerivative = Vector3.zero;
+                    ApplyOffset();
+                    // Fall through into the normal free-roam path below (immediate control).
+                }
+                else
+                {
+                    UpdateOrbitReturn(dt);
+                    return;
+                }
+            }
+            else if (IsOrbiting)
+            {
+                if (HasUserOrbitInput())
+                {
+                    // Park the current pose as the free base (no pop), then tell the UI exactly
+                    // once. StopOrbit itself never raises the event; this is the only site.
+                    StopOrbit(true);
+                    System.Action interrupted = OnOrbitInterruptedByUser;
+                    if (interrupted != null) interrupted();
+                    return;
+                }
+
+                UpdateOrbit(dt);
+                return;
+            }
 
             // Classic owns the head pose completely: no walking, no turn input, no auto-aim and
             // no follow translation. Runs after tracking has written this frame's head pose.
@@ -794,6 +1098,11 @@ namespace GhostLap
             // corrupt Free mode when the toggle leaves Classic. Classic only spins the root.
             if (_classicActive) return;
 
+            // Corner orbit: the driver owns root translation from the live head delta, and its
+            // global base lives in dedicated fields (_orbitBasePosition). Rebasing
+            // _baseWorldPosition here would move the pose StopOrbit(false)/ResetOffset go back to.
+            if (IsOrbiting || _orbitReturnActive) return;
+
             // Free mode: ApplyOffset() writes base + manual, so both have to turn with the rig or
             // the next frame would yank the root back to the pre-turn base and throw the head
             // sideways. Rotating them about the same pivot keeps base + manual == the pose above,
@@ -839,6 +1148,162 @@ namespace GhostLap
             _followAppliedVelocity = applied;
             _followVelocity = applied;   // keep the damper state in sync with what was applied
             _locomotionRoot.position = current + applied * dt;
+        }
+
+        /// <summary>
+        /// One orbit frame: advance the azimuth, place the visible HEAD on the circle and yaw-aim
+        /// it at the focus. The ROOT is damped (not the head) because head tracking owns the
+        /// head's local pose; the head delta is measured BEFORE the move, so headCamera.position
+        /// lands on the circle exactly. Rotation is yaw only, pivoting on the eyes — pitch/roll are
+        /// never written here.
+        /// </summary>
+        void UpdateOrbit(float dt)
+        {
+            if (_locomotionRoot == null || _headCamera == null) return;
+            if (dt <= 0f) return;   // paused / zero step: keep the pose, do not advance
+
+            _orbitAzimuthDeg += _orbitAngularSpeedDeg * dt;
+            _orbitAzimuthDeg = Mathf.Repeat(_orbitAzimuthDeg, 360f);   // bounded: precision-safe
+
+            float azRad = _orbitAzimuthDeg * Mathf.Deg2Rad;
+            Vector3 desiredHead = _orbitFocus
+                                  + new Vector3(Mathf.Sin(azRad) * _orbitRadius, 0f,
+                                                Mathf.Cos(azRad) * _orbitRadius)
+                                  + Vector3.up * _orbitHeightOffset;
+
+            // Same compensation as UpdateFollow / ApplyClassicPose: move the root so the HEAD
+            // (root + live tracked head delta) lands on desiredHead.
+            Vector3 headDelta = _headCamera.position - _locomotionRoot.position;
+            Vector3 rootTarget = desiredHead - headDelta;
+
+            _locomotionRoot.position = Vector3.SmoothDamp(_locomotionRoot.position, rootTarget,
+                                                          ref _orbitPositionVelocity,
+                                                          _orbitSmoothTime, Mathf.Infinity, dt);
+
+            // Yaw-only aim at the focus. The damped quantity is the ABSOLUTE horizontal gaze yaw
+            // (as in auto-aim / classic): a constant relative step would re-seed the damper every
+            // frame and oscillate while the whole rig is moving around the circle.
+            Vector3 toTarget = _orbitFocus - _headCamera.position;
+            toTarget.y = 0f;
+            if (toTarget.sqrMagnitude < MinForwardLengthSqr) return;
+
+            Vector3 forward = _headCamera.forward;
+            forward.y = 0f;
+            if (forward.sqrMagnitude < MinForwardLengthSqr)
+            {
+                // Looking straight up/down: fall back to the yaw-only heading, like the walk basis.
+                forward = Quaternion.Euler(0f, _headCamera.eulerAngles.y, 0f) * Vector3.forward;
+                forward.y = 0f;
+            }
+            if (forward.sqrMagnitude < MinForwardLengthSqr) return;
+
+            float currentYaw = Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg;
+            float aimYaw = Mathf.Atan2(toTarget.x, toTarget.z) * Mathf.Rad2Deg;
+            if (float.IsNaN(currentYaw) || float.IsInfinity(currentYaw)) return;
+            if (float.IsNaN(aimYaw) || float.IsInfinity(aimYaw)) return;
+
+            float dampedYaw = Mathf.SmoothDampAngle(currentYaw, aimYaw, ref _orbitYawVelocity,
+                                                    OrbitAimSmoothTime, Mathf.Infinity, dt);
+            float step = Mathf.DeltaAngle(currentYaw, dampedYaw);
+            if (float.IsNaN(step) || float.IsInfinity(step)) return;
+            if (Mathf.Abs(step) < MinYawStepDeg) return;
+
+            RotateYawAroundHead(step);
+        }
+
+        /// <summary>
+        /// "Return to global view" frame: ease the root position toward _orbitBasePosition and its
+        /// yaw (around the eyes only) back to _orbitBaseRotation. SmoothDamp/SmoothDampAngle only
+        /// approach their target asymptotically, so the phase ends with an exact snap once the
+        /// residual is visually zero (~2 mm / ~0.05°). Any real input cancels the phase in
+        /// LateUpdate before this runs.
+        /// </summary>
+        void UpdateOrbitReturn(float dt)
+        {
+            if (_locomotionRoot == null || _headCamera == null)
+            {
+                _orbitReturnActive = false;
+                return;
+            }
+
+            if (dt > 0f)
+            {
+                _locomotionRoot.position = Vector3.SmoothDamp(_locomotionRoot.position,
+                                                              _orbitBasePosition,
+                                                              ref _orbitReturnPositionVelocity,
+                                                              OrbitReturnSmoothTime,
+                                                              Mathf.Infinity, dt);
+
+                // Damp the REMAINING yaw error toward 0 (absolute form), then apply that step
+                // around the eye. The delta is reduced to its yaw component, so any residual
+                // tracked pitch/roll on the root quaternion is ignored, never reintroduced.
+                float yawError = YawOfRotation(_locomotionRoot.rotation, _orbitBaseRotation);
+                float dampedYawError = Mathf.SmoothDampAngle(0f, yawError, ref _orbitReturnYawVelocity,
+                                                             OrbitReturnYawSmoothTime,
+                                                             Mathf.Infinity, dt);
+                float step = Mathf.DeltaAngle(0f, dampedYawError);
+                if (Mathf.Abs(step) >= MinYawStepDeg) RotateYawAroundHead(step);
+            }
+
+            float positionErrorSqr = (_locomotionRoot.position - _orbitBasePosition).sqrMagnitude;
+            float yawRemaining = Mathf.Abs(YawOfRotation(_locomotionRoot.rotation, _orbitBaseRotation));
+
+            if (positionErrorSqr > OrbitReturnPositionEpsilon * OrbitReturnPositionEpsilon) return;
+            if (yawRemaining > OrbitReturnYawEpsilon) return;
+
+            // Snap exactly: a millimetre of residual would keep the phase (and the damper) alive
+            // forever and read as drift after a recenter. The saved pose is the pre-orbit pose,
+            // so restoring it wholesale cannot introduce pitch/roll.
+            _locomotionRoot.position = _orbitBasePosition;
+            _locomotionRoot.rotation = _orbitBaseRotation;
+
+            // Hand the landed pose to free roam as the new base (identity ApplyOffset next frame),
+            // and end the corner session: the next StartOrbit captures a fresh return target.
+            _baseWorldPosition = _orbitBasePosition;
+            _manualOffset = Vector3.zero;
+            _orbitBaseValid = false;
+
+            _orbitReturnPositionVelocity = Vector3.zero;
+            _orbitReturnYawVelocity = 0f;
+            _orbitReturnActive = false;
+            IsOrbiting = false;
+        }
+
+        /// <summary>Signed yaw (deg, around world up) of the rotation that takes "from" to "to".
+        /// Non-yaw content of the difference is discarded; a degenerate (vertical) difference
+        /// reads as 0°.</summary>
+        static float YawOfRotation(Quaternion from, Quaternion to)
+        {
+            Quaternion delta = to * Quaternion.Inverse(from);
+            Vector3 f = delta * Vector3.forward;
+            f.y = 0f;
+            if (f.sqrMagnitude < MinForwardLengthSqr) return 0f;
+            return Vector3.SignedAngle(Vector3.forward, f, Vector3.up);
+        }
+
+        /// <summary>Cuts the orbit driver and any running return without moving the root. The
+        /// saved base position/rotation are kept: ResetOffset and a pending "return to global
+        /// view" contract still read them.</summary>
+        void ClearOrbitState()
+        {
+            IsOrbiting = false;
+            _orbitReturnActive = false;
+            _orbitPositionVelocity = Vector3.zero;
+            _orbitYawVelocity = 0f;
+            _orbitReturnPositionVelocity = Vector3.zero;
+            _orbitReturnYawVelocity = 0f;
+        }
+
+        /// <summary>Input that means "the player wants the camera back": any walk, vertical or turn
+        /// axis. Thresholds mirror the existing dead zones so a resting stick (small drift) cannot
+        /// cancel the mode. NaN comparisons are false, so a broken axis read is ignored.</summary>
+        bool HasUserOrbitInput()
+        {
+            if (_input == null) return false;
+            if (_input.MoveAxis.sqrMagnitude > OrbitInputMoveThresholdSqr) return true;
+            if (Mathf.Abs(_input.ElevateAxis) > OrbitInputAxisThreshold) return true;
+            if (Mathf.Abs(_input.TurnAxis) > OrbitInputAxisThreshold) return true;
+            return false;
         }
 
         Vector3 ClampOffset(Vector3 offset)
@@ -914,6 +1379,9 @@ namespace GhostLap
             // Classic drives the root from _classicHeadPosition every frame; a profile/floor/
             // recenter call must not snap the rig back to the free base underneath it.
             if (_classicActive) return;
+            // Corner orbit / return own the root through their own damper; a profile/floor call
+            // must not snap the rig back to the free base underneath them either.
+            if (IsOrbiting || _orbitReturnActive) return;
             _locomotionRoot.position = _baseWorldPosition + _manualOffset;
         }
 

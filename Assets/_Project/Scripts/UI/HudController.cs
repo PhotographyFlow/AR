@@ -98,10 +98,41 @@ namespace GhostLap
         string _cameraModeLabel;
         bool _cameraModeLabelSet;
 
+        // --- corner card (runtime-created rows; the caller owns the orbit state) ---
+        // Two rows under the builder's Btn_EnterTheater: an orbit/free-roam toggle and 返回全貌.
+        // Built on first play-mode use only; the scene keeps the builder's persistent buttons.
+        ButtonTarget _cornerFreeRoamButton, _cornerBackButton;
+        Image _cornerFreeRoamBg, _cornerBackBg;
+        Image _cornerFreeRoamAccent, _cornerBackAccent;
+        Text _cornerFreeRoamLabel, _cornerBackLabel;
+        System.Action _cornerFreeRoamToggle, _cornerBackAction;
+        bool _cornerHasEvent;        // corner carries the theater beat (data.theater, only Lisboa)
+        bool _cornerOrbiting;        // CameraLocomotion is circling the beacon right now
+        bool _cornerButtonsBuilt;
+        // Serialized event-card body (blurb rects + font sizes), cached before the first text-only
+        // re-flow so an event card always renders exactly as built, whatever cards came before.
+        bool _cornerBodyRectsCached;
+        Vector2 _bodyZhMin, _bodyZhMax, _bodyEnMin, _bodyEnMax;
+        int _bodyZhFontSize, _bodyEnFontSize;
+
         const int FollowLabelFontSize = 34;
         // "视角: 经典机位" (6 CJK + colon/space) does not fit the 194-unit label rect at 34.
         // 26 keeps every camera-mode label one line inside the existing 220-wide button.
         const int CameraModeLabelFontSize = 26;
+
+        // Corner rows live in card-local UI units. The card is 430×520 anchored right-center; the
+        // builder's Btn_EnterTheater keeps its serialized y=-520 for event corners. Event corners
+        // stack free/back below that row; text-only corners hide the enter row, re-flow the body
+        // down the card (so its longer editorial text has room) and reuse the freed band, so there
+        // is never an empty hole.
+        const float CornerButtonWidth = 400f;
+        const float CornerButtonHeight = 80f;
+        const float CornerEventFreeRoamY = -610f;
+        const float CornerEventBackY = -700f;
+        const float CornerTextFreeRoamY = -650f;
+        const float CornerTextBackY = -740f;
+        const int CornerFreeRoamFontSize = 26;   // "自由观察中 · 点此环绕" must stay on one 400-unit line
+        const int CornerBackFontSize = 32;
 
         static readonly Color FollowOnBg = new Color(1f, 0.72f, 0.35f, 0.92f);       // warm amber
         static readonly Color FollowOnBgHover = new Color(1f, 0.87f, 0.58f, 1f);
@@ -454,6 +485,236 @@ namespace GhostLap
             ApplyFollowVisual();
         }
 
+        /// <summary>Store the corner-card mode and apply it. hasEvent = the corner carries the
+        /// theater beat (StringsData.Corner.theater, only Lisboa); isOrbiting = CameraLocomotion
+        /// is circling the beacon. Safe before the card/rows exist: the flags are cached and
+        /// re-applied by the next ShowCornerCard / ApplyCornerCardMode. Never creates scene
+        /// objects at edit time.</summary>
+        public void SetCornerCardMode(bool hasEvent, bool isOrbiting)
+        {
+            _cornerHasEvent = hasEvent;
+            _cornerOrbiting = isOrbiting;
+            if (!Application.isPlaying) return;
+            EnsureCornerButtons();
+            ApplyCornerCardMode();
+        }
+
+        /// <summary>Store the orbit/free-roam toggle callback. The single runtime onClick
+        /// listener reads the field at click time, so re-binding is safe and needs no re-wiring.</summary>
+        public void BindCornerFreeRoamToggle(System.Action onToggle)
+        {
+            _cornerFreeRoamToggle = onToggle;
+        }
+
+        /// <summary>Store the 返回全貌 callback (dismiss the corner, smooth return to the base).</summary>
+        public void BindCornerBack(System.Action onBack)
+        {
+            _cornerBackAction = onBack;
+        }
+
+        void OnCornerFreeRoamClicked()
+        {
+            if (_cornerFreeRoamToggle != null) _cornerFreeRoamToggle();
+        }
+
+        void OnCornerBackClicked()
+        {
+            if (_cornerBackAction != null) _cornerBackAction();
+        }
+
+        /// <summary>Create the two runtime rows under the corner card. Play mode only: an
+        /// edit-time ShowCornerCard must never add components to the scene (same rule as the
+        /// theater follow button). Idempotent via _cornerButtonsBuilt.</summary>
+        void EnsureCornerButtons()
+        {
+            if (_cornerButtonsBuilt || cornerCardPanel == null) return;
+            if (!Application.isPlaying) return;
+            _cornerButtonsBuilt = true;
+
+            _cornerFreeRoamButton = CreateCornerButton("Btn_CornerFreeRoam", "", CornerFreeRoamFontSize,
+                                                       out _cornerFreeRoamBg, out _cornerFreeRoamAccent, out _cornerFreeRoamLabel);
+            _cornerBackButton = CreateCornerButton("Btn_CornerBack", "返回全貌", CornerBackFontSize,
+                                                   out _cornerBackBg, out _cornerBackAccent, out _cornerBackLabel);
+
+            // Runtime listeners only; no persistent listeners are added or modified.
+            _cornerFreeRoamButton.onClick.AddListener(OnCornerFreeRoamClicked);
+            _cornerBackButton.onClick.AddListener(OnCornerBackClicked);
+        }
+
+        /// <summary>One corner-card row, built exactly like EnsureFollowButton's Btn_Follow: an
+        /// Image background (+8-unit accent stripe) hit by a 30-unit BoxCollider, a ButtonTarget
+        /// for hover/press, and a bold single-line label. Position/size come from ApplyCornerCardMode.</summary>
+        ButtonTarget CreateCornerButton(string name, string text, int fontSize,
+                                        out Image bg, out Image accent, out Text label)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(BoxCollider));
+            go.transform.SetParent(cornerCardPanel.transform, false);
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = new Vector2(0.5f, 0.5f);
+            rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.sizeDelta = new Vector2(CornerButtonWidth, CornerButtonHeight);
+
+            bg = go.GetComponent<Image>();
+            bg.raycastTarget = true;
+            if (_overlayMat != null) bg.material = _overlayMat;
+
+            // 8-unit state stripe on the left edge; decorative only (mirrors Btn_Follow).
+            var accentGo = new GameObject("Accent", typeof(RectTransform), typeof(Image));
+            accentGo.transform.SetParent(go.transform, false);
+            var art = (RectTransform)accentGo.transform;
+            art.anchorMin = new Vector2(0f, 0f);
+            art.anchorMax = new Vector2(0f, 1f);
+            art.pivot = new Vector2(0f, 0.5f);
+            art.anchoredPosition = Vector2.zero;
+            art.sizeDelta = new Vector2(8f, 0f);
+            accent = accentGo.GetComponent<Image>();
+            accent.raycastTarget = false;
+            if (_overlayMat != null) accent.material = _overlayMat;
+
+            var labelGo = new GameObject("Label", typeof(RectTransform), typeof(Text));
+            labelGo.transform.SetParent(go.transform, false);
+            var lrt = (RectTransform)labelGo.transform;
+            lrt.anchorMin = Vector2.zero;
+            lrt.anchorMax = Vector2.one;
+            lrt.offsetMin = new Vector2(18f, 8f);   // clear the accent stripe
+            lrt.offsetMax = new Vector2(-8f, -8f);
+            label = labelGo.GetComponent<Text>();
+            label.font = FindHudFont();
+            label.fontSize = fontSize;
+            label.fontStyle = FontStyle.Bold;
+            label.alignment = TextAnchor.MiddleCenter;
+            label.supportRichText = false;
+            label.raycastTarget = false;
+            label.horizontalOverflow = HorizontalWrapMode.Overflow;   // long amber label stays one line
+            label.verticalOverflow = VerticalWrapMode.Overflow;
+            label.text = text;
+            if (_overlayMat != null) label.material = _overlayMat;
+            AddTextLegibility(label);
+
+            // Local-space size, same conversion/pattern as the builder's HUD buttons: 400×80 UI
+            // units ≈ 53×11 mm at eye distance, the 30-unit depth ≈ 4 mm.
+            var col = go.GetComponent<BoxCollider>();
+            col.size = new Vector3(CornerButtonWidth, CornerButtonHeight, 30f);
+            col.isTrigger = true;
+
+            var btn = go.AddComponent<ButtonTarget>();
+            btn.highlightUI = bg;   // ButtonTarget provides 1.05× hover + click pulse
+            btn.idleColor = FollowOffBg;
+            btn.hoverColor = FollowOffBgHover;
+            return btn;
+        }
+
+        /// <summary>Apply the stored corner-card mode: event-row visibility, the two runtime row
+        /// positions, the free-roam highlight and the body layout. Null rows are skipped, so this
+        /// is safe before the buttons exist (ShowCornerCard calls it after the text).</summary>
+        void ApplyCornerCardMode()
+        {
+            if (Application.isPlaying) EnsureCornerButtons();
+
+            // Theater entry is driven by data.theater, never by an index: only Lisboa has it.
+            // The button keeps its serialized rect; only its visibility changes.
+            if (enterTheaterBtnGo != null) enterTheaterBtnGo.SetActive(_cornerHasEvent);
+
+            LayoutCornerButton(_cornerFreeRoamButton,
+                               _cornerHasEvent ? CornerEventFreeRoamY : CornerTextFreeRoamY);
+            LayoutCornerButton(_cornerBackButton,
+                               _cornerHasEvent ? CornerEventBackY : CornerTextBackY);
+
+            ApplyCornerFreeRoamVisual();
+
+            // Editor-time calls preview the card only; rewriting scene rects would dirty the
+            // scene, so the body layout runs in play mode only.
+            if (Application.isPlaying) ApplyCornerCardBodyLayout(_cornerHasEvent);
+        }
+
+        static void LayoutCornerButton(ButtonTarget button, float y)
+        {
+            if (button == null) return;
+            var rt = (RectTransform)button.transform;
+            rt.sizeDelta = new Vector2(CornerButtonWidth, CornerButtonHeight);
+            rt.anchoredPosition = new Vector2(0f, y);
+        }
+
+        /// <summary>Free-roam row: orbiting = dim "自由移动观察" (tap to return to free walk);
+        /// free roaming = amber "自由观察中 · 点此环绕" (tap to orbit again). The back row is always
+        /// dim. ButtonTarget's idle/hover colours are kept in sync so un-hovering restores the
+        /// current state colour instead of a stale one (same contract as SetFollowActive).</summary>
+        void ApplyCornerFreeRoamVisual()
+        {
+            if (_cornerFreeRoamButton != null)
+            {
+                bool orbiting = _cornerOrbiting;
+                Color idle = orbiting ? FollowOffBg : FollowOnBg;
+                Color hover = orbiting ? FollowOffBgHover : FollowOnBgHover;
+                _cornerFreeRoamButton.idleColor = idle;
+                _cornerFreeRoamButton.hoverColor = hover;
+                if (_cornerFreeRoamBg != null)
+                    _cornerFreeRoamBg.color = _cornerFreeRoamButton.hovered ? hover : idle;
+                if (_cornerFreeRoamAccent != null)
+                    _cornerFreeRoamAccent.color = orbiting ? FollowOffAccent : FollowOnAccent;
+                if (_cornerFreeRoamLabel != null)
+                {
+                    _cornerFreeRoamLabel.text = orbiting ? "自由移动观察" : "自由观察中 · 点此环绕";
+                    _cornerFreeRoamLabel.color = orbiting ? FollowOffInk : FollowOnInk;
+                }
+            }
+
+            if (_cornerBackButton != null)
+            {
+                _cornerBackButton.idleColor = FollowOffBg;
+                _cornerBackButton.hoverColor = FollowOffBgHover;
+                if (_cornerBackBg != null)
+                    _cornerBackBg.color = _cornerBackButton.hovered ? FollowOffBgHover : FollowOffBg;
+                if (_cornerBackAccent != null) _cornerBackAccent.color = FollowOffAccent;
+                if (_cornerBackLabel != null) _cornerBackLabel.color = FollowOffInk;
+            }
+        }
+
+        /// <summary>Corner body layout. Event corners (Lisboa) keep the builder's body EXACTLY as
+        /// serialized — the long beat blurb and the enter row at y=-520 are untouched. A text-only
+        /// corner has no enter row, so its longer editorial blurbs get the card: Chinese
+        /// -275..-475 at 32 pt (top just below the card's bottom accent rule), English -485..-605
+        /// at 26 pt, ending at -605 above the freed row band. The serialized values are cached on
+        /// first use and written back for event cards, so a text-only corner shown earlier can
+        /// never leave its re-flow on Lisboa. Play-mode only: edit-time rect writes dirty the scene.</summary>
+        void ApplyCornerCardBodyLayout(bool hasEvent)
+        {
+            var zh = cardBlurbZh != null ? cardBlurbZh.rectTransform : null;
+            var en = cardBlurbEn != null ? cardBlurbEn.rectTransform : null;
+            if (zh == null && en == null) return;
+
+            if (!_cornerBodyRectsCached)
+            {
+                if (zh != null)
+                {
+                    _bodyZhMin = zh.offsetMin;
+                    _bodyZhMax = zh.offsetMax;
+                    _bodyZhFontSize = cardBlurbZh.fontSize;
+                }
+                if (en != null)
+                {
+                    _bodyEnMin = en.offsetMin;
+                    _bodyEnMax = en.offsetMax;
+                    _bodyEnFontSize = cardBlurbEn.fontSize;
+                }
+                _cornerBodyRectsCached = true;
+            }
+
+            if (zh != null)
+            {
+                zh.offsetMin = hasEvent ? _bodyZhMin : new Vector2(30f, -475f);
+                zh.offsetMax = hasEvent ? _bodyZhMax : new Vector2(-30f, -275f);
+                cardBlurbZh.fontSize = hasEvent ? _bodyZhFontSize : 32;
+            }
+            if (en != null)
+            {
+                en.offsetMin = hasEvent ? _bodyEnMin : new Vector2(30f, -605f);
+                en.offsetMax = hasEvent ? _bodyEnMax : new Vector2(-30f, -485f);
+                cardBlurbEn.fontSize = hasEvent ? _bodyEnFontSize : 26;
+            }
+        }
+
         /// <summary>Replace every UI graphic's material with the always-on-top overlay
         /// shader (ZTest Always) so HUD text can never be occluded by the diorama.</summary>
         void ApplyOverlayShader()
@@ -682,13 +943,16 @@ namespace GhostLap
         public void ShowCornerCard(StringsData.Corner c, bool en)
         {
             if (cornerCardPanel == null) return;
+            _cornerHasEvent = c != null && c.theater;
             bool wasActive = cornerCardPanel.activeSelf;
             if (cardNameZh) cardNameZh.text = c.nameZh;
             if (cardNameEn) cardNameEn.text = c.nameEn;
             if (cardNamePt) cardNamePt.text = string.IsNullOrEmpty(c.namePt) ? "" : c.namePt;
             if (cardBlurbZh) cardBlurbZh.text = c.blurbZh;
             if (cardBlurbEn) cardBlurbEn.text = c.blurbEn;
-            if (enterTheaterBtnGo) enterTheaterBtnGo.SetActive(c.theater);
+            // Event-row visibility + the free-roam row + the text-only re-flow are one mode call,
+            // so the card can never show a theater button that belongs to another corner.
+            ApplyCornerCardMode();
 
             if (!Application.isPlaying)
             {

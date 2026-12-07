@@ -69,14 +69,11 @@ namespace GhostLap
         public Beacon beaconPrefab;
         Beacon[] beacons;
 
-        // Point-select focus: glide the head to a comfortable viewing spot above the chosen
-        // corner. The offset is world-space; it is re-sent every frame because pulling/dragging
-        // the sand table moves the anchor.
-        const float FocusHorizontalDistance = 0.85f;   // metres from the corner (0.75–1.0)
-        const float FocusEyeHeight = 0.45f;            // metres above the corner (0.4–0.5)
-        const float FocusSmoothTime = 0.32f;           // seconds (0.28–0.35)
+        // Point-select focus: the HUD corner card drives CameraLocomotion's beacon orbit
+        // (StartOrbitAroundWorldPoint). _focusBeacon is the live orbit anchor and the card's
+        // subject; the orbit owns the camera translate/yaw itself, so nothing here re-sends a
+        // follow target per frame.
         Beacon _focusBeacon;
-        Vector3 _focusOffset;
 
         [Header("Beacon 高低错落（世界米）")]
         [Tooltip("两个弯道锚点的 3D 距离小于该值（赛道米）即视为密集段，柱高按 0.24 / 0.36 / 0.48 m 错开，避免标签互相遮挡")]
@@ -136,6 +133,20 @@ namespace GhostLap
             _dropRatio = viewDistance > 0.01f ? Mathf.Clamp(eyeDrop / viewDistance, 0.05f, 2f) : 0.5f;
             _viewTarget = viewDistance;
             if (brightenEnvironment) BrightenEnvironment();
+
+            // Sprint 8: the corner card owns two runtime rows (环绕/自由 toggle + 返回全貌). Binding
+            // is idempotent — the HUD stores one callback per row and adds one runtime listener.
+            // The orbit-interrupted event fires once when real movement input breaks the orbit.
+            if (app.hud != null)
+            {
+                app.hud.BindCornerFreeRoamToggle(ToggleCornerOrbit);
+                app.hud.BindCornerBack(() => DismissCorner(true));
+            }
+            if (app.locomotion != null)
+            {
+                app.locomotion.OnOrbitInterruptedByUser -= HandleOrbitInterrupted;
+                app.locomotion.OnOrbitInterruptedByUser += HandleOrbitInterrupted;
+            }
         }
 
         /// <summary>Beacon anchor in track-local space. Most corners anchor on the centerline point
@@ -285,9 +296,7 @@ namespace GhostLap
         void Update()
         {
             if (app == null) return;
-            ReleaseFocusOnMove();
             HandlePull();
-            UpdateFocusTarget();
             // Sprint 7: the sand table is a pure diorama — no car, no lap clock, no speed
             // readout. HudController.SetTelemetryVisible(false) is owned by ShowMode/Enter,
             // so this Update never streams ghost telemetry into the HUD.
@@ -295,45 +304,68 @@ namespace GhostLap
 
         // RaySelector refreshes Current in Update, so running the click-away check in LateUpdate
         // guarantees we read this frame's hit (and never mistake a theater-button click for empty
-        // space, which would turn ClearFollowTarget(true) into the theater zoom's starting pose).
+        // space, which would hand the 1:1 zoom a mid-orbit pose as its starting point).
         void LateUpdate()
         {
             HandleFocusClickAway();
         }
 
-        /// <summary>The focused corner is the follow anchor; re-send it every frame while the sand
-        /// table is being pulled/dragged. If anything external (Recenter, mode switch) cleared the
-        /// follow, drop the local focus instead of re-arming it.</summary>
-        void UpdateFocusTarget()
+        /// <summary>True while a beacon owns the corner card (and therefore the orbit anchor).</summary>
+        public bool HasCornerFocus => _focusBeacon != null;
+
+        /// <summary>The corner's theater flag decides the event row; never a hardcoded index
+        /// (only Lisboa carries theater = true in strings.json).</summary>
+        bool IsEventCorner => _focusBeacon != null && _focusBeacon.corner != null && _focusBeacon.corner.theater;
+
+        /// <summary>Close the corner card and drop the orbit. smoothReturn = true smoothly returns
+        /// the head to the pre-orbit global base (返回全貌); false keeps the current pose for a
+        /// caller that re-places the world right after it (Recenter). With no focus this still
+        /// hides the card, so every Enter/Exit path can call it blindly.</summary>
+        public void DismissCorner(bool smoothReturn = true)
         {
-            if (_focusBeacon == null) return;
-
-            var loco = app != null ? app.locomotion : null;
-            if (loco == null || !loco.IsFollowing || app.State != AppState.Overview)
-            {
-                _focusBeacon = null;
-                return;
-            }
-
-            loco.SetFollowWorldTarget(_focusBeacon.transform.position, _focusOffset, FocusSmoothTime);
-        }
-
-        /// <summary>Sprint 7: beacon focus is a viewing aid, not a lock. Any real movement input
-        /// (move stick beyond a ~0.2 dead zone, or vertical beyond 0.2) hands control back to
-        /// free locomotion immediately. Runs once — _focusBeacon is nulled on the first frame,
-        /// so ClearFollowTarget/HideCornerCard are not repeated while the stick is held.</summary>
-        void ReleaseFocusOnMove()
-        {
-            if (_focusBeacon == null || app == null || app.input == null) return;
-            if (app.State != AppState.Overview) return;
-            if (app.input.MoveAxis.sqrMagnitude <= 0.04f && Mathf.Abs(app.input.ElevateAxis) <= 0.2f) return;
             _focusBeacon = null;
-            if (app.locomotion != null) app.locomotion.ClearFollowTarget(true);   // keep the focused view, walk from there
-            if (app.hud != null) app.hud.HideCornerCard();
+            if (app == null) return;
+            if (app.locomotion != null) app.locomotion.StopOrbit(smoothReturn ? false : true);
+            if (app.hud != null)
+            {
+                app.hud.HideCornerCard();
+                app.hud.SetCornerCardMode(false, false);
+            }
         }
 
-        /// <summary>Clicking empty space releases the point-select focus but keeps the camera
-        /// where it is (ClearFollowTarget(true)) and hides the corner card.</summary>
+        /// <summary>Card row 1: 环绕 ↔ 自由观察. While orbiting, one tap hands the camera back at
+        /// its current pose (StopOrbit(true)); while free roaming, one tap restarts the 0.72 m
+        /// beacon orbit. The card and the focus stay open in both directions.</summary>
+        void ToggleCornerOrbit()
+        {
+            if (_focusBeacon == null || app == null) return;
+            var loco = app.locomotion;
+            var hud = app.hud;
+            if (loco == null || hud == null) return;
+
+            if (loco.IsOrbiting)
+            {
+                loco.StopOrbit(true);
+                hud.SetCornerCardMode(IsEventCorner, false);
+            }
+            else
+            {
+                loco.StartOrbitAroundWorldPoint(_focusBeacon.transform.position);
+                hud.SetCornerCardMode(IsEventCorner, loco.IsOrbiting);
+            }
+        }
+
+        /// <summary>Any real move/elevate/turn input during the orbit makes CameraLocomotion stop
+        /// it in place and fire this ONCE. The card stays open and the focus stays armed; only the
+        /// row flips to the amber "自由观察中 · 点此环绕" state so a tap restarts the orbit.</summary>
+        void HandleOrbitInterrupted()
+        {
+            if (_focusBeacon == null || app == null || app.hud == null) return;
+            app.hud.SetCornerCardMode(IsEventCorner, false);
+        }
+
+        /// <summary>Clicking empty space releases the corner focus but keeps the camera where it
+        /// is (StopOrbit(true)) and hides the card. It never snaps back to the global base.</summary>
         void HandleFocusClickAway()
         {
             if (_focusBeacon == null || app == null || app.input == null) return;
@@ -342,8 +374,12 @@ namespace GhostLap
             if (app.raySelector == null || app.raySelector.Current != null) return;
 
             _focusBeacon = null;
-            if (app.locomotion != null) app.locomotion.ClearFollowTarget(true);
-            if (app.hud != null) app.hud.HideCornerCard();
+            if (app.locomotion != null) app.locomotion.StopOrbit(true);
+            if (app.hud != null)
+            {
+                app.hud.HideCornerCard();
+                app.hud.SetCornerCardMode(false, false);
+            }
         }
 
         /// <summary>3DoF has no positional tracking, so walking forward can never get closer to
@@ -355,9 +391,10 @@ namespace GhostLap
         void HandlePull()
         {
             if (app.input == null || app.State != AppState.Overview) return;
-            // A focused beacon owns the camera translation; re-placing the table under it every
-            // frame would chase its own focus target. Deselect (tap empty space) to pull again.
-            if (app.locomotion != null && app.locomotion.IsFollowing) return;
+            // The beacon orbit owns the camera translation; re-placing the table under it every
+            // frame would chase its own focus target. Stop the orbit (自由移动观察 / any move
+            // input) to pull again.
+            if (app.locomotion != null && app.locomotion.IsOrbiting) return;
             float pull = app.input.PullDelta;
             if (Mathf.Abs(pull) > 1e-5f)
             {
@@ -446,6 +483,12 @@ namespace GhostLap
         public void Enter()
         {
             if (!BeaconsBuilt && app != null) Init();   // defensive: Start may have failed earlier
+            // Sprint 8: a re-entry never inherits a corner card or an orbit from the last visit.
+            // StopOrbit(false) is a no-op when neither orbiting nor returning; with a live corner
+            // session it sends the head back to the saved pre-orbit base that PlaceInFront below
+            // anchors the freshly placed diorama against.
+            _focusBeacon = null;
+            if (app != null && app.locomotion != null) app.locomotion.StopOrbit(false);
             EnsureWorldParent();
             var head = app.cameraHead;
             Quaternion yaw = head != null ? Quaternion.Euler(0f, head.eulerAngles.y, 0f) : Quaternion.identity;
@@ -480,15 +523,18 @@ namespace GhostLap
             if (app.hud != null) app.hud.SetTelemetryVisible(false);
             app.hud.SetHint(app.strings.Ui("select_hint", false), app.strings.Ui("select_hint", true));
             app.hud.HideCornerCard();
+            app.hud.SetCornerCardMode(false, false);   // rows/labels reset; the next beacon re-arms them
         }
 
         public void Exit()
         {
             _focusBeacon = null;
-            // Release the point-select follow BEFORE the theater zoom (ToTheater calls Exit
-            // first) so the 1:1 morph starts from the pre-focus free base, not the corner view.
+            // Release the orbit/follow BEFORE the theater zoom (ToTheater calls Exit first) so the
+            // 1:1 morph starts from the pre-focus free base, not the orbiting corner view.
+            // StopOrbit(false) also covers a still-running smooth return (no-op otherwise).
             if (app != null && app.locomotion != null)
             {
+                app.locomotion.StopOrbit(false);
                 app.locomotion.ClearFollowTarget(false);
                 app.locomotion.SetWorldFloorY(null);   // never leak the sand-table floor into another mode
             }
@@ -505,7 +551,19 @@ namespace GhostLap
                 ghost.TimeScale = 1f;
                 ghost.gameObject.SetActive(false);
             }
-            if (app != null && app.hud != null) app.hud.HideCornerCard();
+            if (app != null && app.hud != null)
+            {
+                app.hud.HideCornerCard();
+                app.hud.SetCornerCardMode(false, false);
+            }
+        }
+
+        // Never unsubscribed in Exit: Overview re-enters later and Init's idempotent binding must
+        // stay armed. The locomotion component outlives this mode, so drop the handler here.
+        void OnDestroy()
+        {
+            if (app != null && app.locomotion != null)
+                app.locomotion.OnOrbitInterruptedByUser -= HandleOrbitInterrupted;
         }
 
         /// <summary>The player skipped the opening cinematic mid-flight: undo the camera
@@ -524,39 +582,18 @@ namespace GhostLap
             app.hud.ShowCornerCard(b.corner, false);
             // the "enter theater" button's persistent listener (AppController.ToTheater) is wired by the scene builder
 
-            // Point-select focus is an Overview-only affordance: Intro/Theater/Guide never set
-            // a follow target (the opening cinematic owns the camera until Overview starts).
-            if (app.State == AppState.Overview) BeginFocus(b);
-        }
-
-        /// <summary>Glide the head to 0.85 m horizontally from the corner (keeping the side the
-        /// player is already on) and 0.45 m above it, so the look-down angle stays comfortable.</summary>
-        void BeginFocus(Beacon b)
-        {
-            if (app == null || app.locomotion == null || app.cameraHead == null) return;
-
-            Vector3 corner = b.transform.position;   // live sand-table world anchor
-            Vector3 head = app.cameraHead.position;
-
-            // Horizontal corner → head direction = stay on the player's current side.
-            Vector3 flat = head - corner;
-            flat.y = 0f;
-            if (flat.sqrMagnitude < 1e-6f)
-            {
-                // Directly above the corner: fall back to the reverse of the head's gaze.
-                flat = -app.cameraHead.forward;
-                flat.y = 0f;
-            }
-            if (flat.sqrMagnitude < 1e-6f)
-            {
-                // Looking straight down: derive a stable side from the head yaw.
-                flat = Quaternion.Euler(0f, app.cameraHead.eulerAngles.y, 0f) * Vector3.forward;
-            }
-            flat.Normalize();
-
-            _focusOffset = flat * FocusHorizontalDistance + Vector3.up * FocusEyeHeight;
             _focusBeacon = b;
-            app.locomotion.SetFollowWorldTarget(corner, _focusOffset, FocusSmoothTime);
+            // Point-select focus is an Overview-only affordance: Intro/Theater/Guide never start
+            // an orbit (the opening cinematic owns the camera until Overview starts).
+            if (app.State == AppState.Overview)
+            {
+                var loco = app.locomotion;
+                if (loco != null) loco.StartOrbitAroundWorldPoint(b.transform.position);
+                // StartOrbit is synchronous: if it refused (not ready / bad anchor) IsOrbiting
+                // stays false and the card still opens in the free-roaming state.
+                app.hud.SetCornerCardMode(b.corner != null && b.corner.theater,
+                                          loco != null && loco.IsOrbiting);
+            }
         }
 
         void EnterTheater() => app.ToTheater();

@@ -70,9 +70,9 @@ MonoBehaviour:
     nameZh: "\u6587\u534E\u4E1C\u65B9\u6E7E"
     nameEn: Mandarin Oriental Bend
     namePt: Curva do Hotel Mandarim
-    blurbZh: "\u4E3B\u76F4\u8DEF\u672B\u7AEF\u7684\u9AD8\u901F\u53F3\u5F2F\uFF0C\u5168\u573A\u6700\u5BBD\u5904\u7EA613.8\u7C73\uFF1B1990\u5E74\u65F6\u540D\u4E3A\u6E38\u8247\u4F1A\u5F2F\u3002"
-    blurbEn: A fast right at the end of the main straight, the circuit's widest point;
-      in 1990 it was named Yacht Club Bend.
+    blurbZh: "\u4E3B\u76F4\u8DEF\u672B\u7AEF\u7684\u9AD8\u901F\u53F3\u5F2F\uFF0C\u5168\u573A\u6700\u5BBD\u5904\u63A5\u8FD1\u5341\u56DB\u7C73\u3002\u516D\u6321\u8F7B\u5E26\u65B9\u5411\uFF0C\u51FA\u5F2F\u5373\u63A5\u8461\u4EAC\u5F2F\u7684\u91CD\u5239\u533A\u3002"
+    blurbEn: "A fast right at the end of the main straight \u2014 the widest point
+      of the lap, taken in sixth with a light touch."
     theater: 0
     beaconForwardMeters: 0
   - id: corner_02
@@ -110,9 +110,9 @@ MonoBehaviour:
     nameZh: "\u5CAD\u5357\u5F2F"
     nameEn: Lingnan Bend
     namePt: 
-    blurbZh: "\u4EE5\u5CAD\u5357\u4E2D\u5B66\u547D\u540D\u7684\u534A\u5706\u5F2F\uFF0C\u5C71\u4E18\u8DEF\u6BB5\u4E0A\u7684\u4E00\u9053\u957F\u5F27\u3002"
-    blurbEn: A semicircular bend named after Lingnan College, a long arc in the hillside
-      section.
+    blurbZh: "\u5C71\u4E18\u8DEF\u6BB5\u7684\u957F\u534A\u5706\u5F2F\uFF0C\u4E09\u6321\u3001\u56DB\u6321\u4E4B\u95F4\u4E00\u76F4\u538B\u7740\u65B9\u5411\u3002\u62A4\u680F\u8D34\u7740\u5916\u4FA7\uFF0C\u6CA1\u6709\u4E00\u6BB5\u76F4\u8DEF\u3002"
+    blurbEn: "A long hillside semicircle, third to fourth, steering loaded all the
+      way \u2014 barriers tight on the outside."
     theater: 0
     beaconForwardMeters: 0
   - id: corner_06
@@ -147,9 +147,9 @@ MonoBehaviour:
     nameZh: "\u53D1\u5939\u5F2F"
     nameEn: Hairpin
     namePt: 
-    blurbZh: "\u5168\u573A\u6700\u7A84\u6700\u6162\u5904\uFF1A\u4EC57\u7C73\u5BBD\u7684\u4E00\u6321\u53D1\u5939\u5F2F\uFF0C\u4E5F\u662F\u8457\u540D\u7684\u5192\u9669\u665A\u5239\u8D85\u8F66\u70B9\u3002"
-    blurbEn: 'The narrowest and slowest point: a 7-metre first-gear hairpin, and
-      a famous spot for late-braking gambles.'
+    blurbZh: "\u5168\u573A\u6700\u7A84\u5904\u4EC5\u4E03\u7C73\uFF0C\u4E00\u6321\u901A\u8FC7\u7684\u4E00\u767E\u516B\u5341\u5EA6\u53D1\u5939\u5F2F\u3002\u665A\u5239\u80FD\u62A2\u4F4D\u7F6E\uFF0C\u4E5F\u6700\u5BB9\u6613\u6A2A\u5728\u5F2F\u5FC3\u3002"
+    blurbEn: "Seven metres wide, first gear, a full 180-degree hairpin \u2014 late
+      braking can win a place, or cost it."
     theater: 0
     beaconForwardMeters: 0
   - id: corner_10
@@ -157,9 +157,9 @@ MonoBehaviour:
     nameZh: "\u6D77\u89D2\u6E38\u9B42\u5F2F"
     nameEn: Dona Maria Bend
     namePt: Curva Dona Maria
-    blurbZh: "\u4E0B\u5C71\u9014\u4E2D\u7684\u4E0B\u5761\u53F3\u5F2F\uFF0C\u8D34\u7740\u6D77\u89D2\u5212\u5411\u6C34\u5858\u65B9\u5411\u3002"
-    blurbEn: A downhill right on the descent, sweeping around the cape toward the
-      reservoir.
+    blurbZh: "\u4E0B\u5C71\u9014\u4E2D\u7684\u4E0B\u5761\u53F3\u5F2F\uFF0C\u56DB\u6321\u8FDB\u3001\u4E09\u6321\u51FA\uFF0C\u5F2F\u5FC3\u8D8A\u8D70\u8D8A\u7D27\u3002\u5239\u8F66\u8981\u65E9\uFF0C\u51FA\u5F2F\u5916\u5C31\u662F\u6D77\u4E0E\u4F4E\u680F\u3002"
+    blurbEn: "A downhill right on the descent, fourth to third, tightening all the
+      way \u2014 sea and low barriers just outside."
     theater: 0
     beaconForwardMeters: 45
   - id: corner_11
@@ -167,8 +167,9 @@ MonoBehaviour:
     nameZh: "\u6F01\u7FC1\u5F2F"
     nameEn: Fisherman's Bend
     namePt: 
-    blurbZh: "\u6CBF\u6C34\u5858\u8FB9\u7F18\u5212\u51FA\u4E00\u9053\u5F27\u7EBF\uFF0C\u51C6\u5907\u8FCE\u63A5\u6700\u540E\u4E24\u4E2A\u5F2F\u3002"
-    blurbEn: An arc along the reservoir edge before the final two bends.
+    blurbZh: "\u6CBF\u6C34\u5858\u8FB9\u7F18\u5212\u51FA\u7684\u957F\u5F27\uFF0C\u4E94\u6321\u8FDB\u3001\u56DB\u6321\u51FA\uFF0C\u8F66\u8EAB\u5411\u5916\u6F02\u3002\u62A4\u680F\u5C31\u5728\u6C34\u8FB9\uFF0C\u51FA\u5F2F\u540E\u522B\u6025\u7740\u7ED9\u6CB9\u3002"
+    blurbEn: "A long arc along the reservoir edge, fifth to fourth, the car drifting
+      wide \u2014 barriers right at the water."
     theater: 0
     beaconForwardMeters: 0
   - id: corner_12
@@ -176,9 +177,9 @@ MonoBehaviour:
     nameZh: "\u6C34\u5858\u5317\u89D2\u5F2F"
     nameEn: Reservoir North Corner
     namePt: 
-    blurbZh: "\u6C34\u5858\u5317\u7AEF\u7684\u53F3\u624B\u5F2F\uFF0C\u51FA\u5F2F\u540E\u76F4\u63A5\u63A5\u56DE\u4E3B\u76F4\u8DEF\u51B2\u7EBF\u3002"
-    blurbEn: The right-hander at the reservoir's north tip, feeding straight onto
-      the main straight.
+    blurbZh: "\u6C34\u5858\u5317\u7AEF\u7684\u53F3\u624B\u5F2F\uFF0C\u4E5D\u5341\u5EA6\u51FA\u5934\uFF0C\u4E8C\u6321\u51FA\u5F2F\u5373\u63A5\u4E3B\u76F4\u8DEF\u3002\u8FD9\u91CC\u6162\u534A\u62CD\uFF0C\u6574\u6761\u76F4\u9053\u90FD\u8981\u8FD8\u56DE\u6765\u3002"
+    blurbEn: "The right-hander at the reservoir's north tip, just past 90 degrees
+      \u2014 second gear onto the main straight."
     theater: 0
     beaconForwardMeters: 0
   lisboaBeats:
