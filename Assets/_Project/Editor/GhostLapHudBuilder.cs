@@ -38,9 +38,26 @@ namespace GhostLap.EditorTools
             hud.lapTime = Text(overview.transform, "LapTime", font, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-260, 120), new Vector2(260, 260), 72, white, "00:00.00");
             hud.hintZh = Text(overview.transform, "HintZh", font, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-700, 320), new Vector2(700, 380), 36, cyan, "");
             hud.hintEn = Text(overview.transform, "HintEn", font, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-700, 390), new Vector2(700, 440), 26, dim, "");
-            TextBacking(canvasGo.transform, "SubBacking", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-780, 470), new Vector2(780, 630));
-            hud.subtitleZh = Text(canvasGo.transform, "SubZh", font, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-760, 480), new Vector2(760, 560), 48, white, "");
-            hud.subtitleEn = Text(canvasGo.transform, "SubEn", font, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-760, 560), new Vector2(760, 620), 30, dim, "");
+            // Subtitle strip: ZH (primary) stacked above EN (secondary) inside one auto-sized
+            // backing so the two lines can never overlap; bottom edge stays fixed at y=470.
+            var subBacking = TextBacking(canvasGo.transform, "SubBacking", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-1280, 470), new Vector2(1280, 630));
+            var subRect = (RectTransform)subBacking.transform;
+            subRect.pivot = new Vector2(0.5f, 0f);
+            subRect.sizeDelta = new Vector2(2560, 160);
+            subRect.anchoredPosition = new Vector2(0f, 470f);
+            var subLayout = subBacking.AddComponent<VerticalLayoutGroup>();
+            subLayout.childAlignment = TextAnchor.UpperCenter;
+            subLayout.padding = new RectOffset(64, 64, 26, 26);
+            subLayout.spacing = 14f;
+            subLayout.childControlWidth = true;
+            subLayout.childControlHeight = true;
+            subLayout.childForceExpandWidth = true;
+            subLayout.childForceExpandHeight = false;
+            var subFitter = subBacking.AddComponent<ContentSizeFitter>();
+            subFitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+            subFitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            hud.subtitleZh = SubtitleText(subBacking.transform, "SubZh", font, 74f, Color.white, FontStyle.Bold);
+            hud.subtitleEn = SubtitleText(subBacking.transform, "SubEn", font, 48f, new Color(0.84f, 0.91f, 0.96f, 1f), FontStyle.Normal);
 
             // corner card
             var card = Panel(canvasGo.transform, "CornerCard");
@@ -152,6 +169,21 @@ namespace GhostLap.EditorTools
             t.text = initial;
             t.raycastTarget = false;
             t.supportRichText = true;
+            return t;
+        }
+
+        /// <summary>Child label for the subtitle strip; the backing's VerticalLayoutGroup drives its final rect.</summary>
+        static Text SubtitleText(Transform parent, string name, Font font, float size, Color color, FontStyle style)
+        {
+            var t = Text(parent, name, font, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -100f), new Vector2(0f, 0f), size, color, "");
+            var rt = (RectTransform)t.transform;
+            rt.pivot = new Vector2(0.5f, 1f);
+            rt.offsetMin = new Vector2(0f, -100f);   // placeholder height until the layout group sizes it
+            rt.offsetMax = new Vector2(0f, 0f);
+            t.alignment = TextAnchor.UpperCenter;
+            t.horizontalOverflow = HorizontalWrapMode.Wrap;
+            t.verticalOverflow = VerticalWrapMode.Overflow;
+            t.fontStyle = style;
             return t;
         }
 

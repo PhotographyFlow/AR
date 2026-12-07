@@ -47,8 +47,16 @@ namespace GhostLap
         {
             ApplyHudPlane();
             ApplyOverlayShader();
-            CacheSubtitleColors();
             BuildRuntimeDecorations();
+            // The theater timeline/buttons were serialized around the canvas CENTER (y≈940–1030),
+            // which is inside the new subtitle band. Move that row to the true bottom safe area
+            // (y≈40–130) so the subtitle sits above it. TheaterMode itself is untouched.
+            ApplyTheaterControlAnchors();
+            // Runtime migration of the old serialized subtitle strip happens AFTER the decorative
+            // edge rules exist (they must be told to ignore the new layout group) and BEFORE the
+            // colors are cached, so the fade logic uses the new white / light-cyan palette.
+            EnsureSubtitleLayout();
+            CacheSubtitleColors();
             ApplyTextLegibility();
             // A loaded/cloned HUD must never show the Overview speed/lap cluster, not even
             // for the first frame before Start or a mode transition runs.
@@ -70,6 +78,23 @@ namespace GhostLap
         bool _subtitleColorsCached;
         float _subtitleAlpha = 1f;
         Coroutine _subtitleFade;
+
+        // --- subtitle strip: Chinese primary on top, English secondary below ---
+        // The old scene serialized two fixed-height texts with EN above ZH (wrapped EN covered
+        // ZH; wrapped ZH pierced the bottom cyan rule). At runtime we reparent both labels into
+        // one bottom-pivoted backing with a VerticalLayoutGroup + ContentSizeFitter, so the box
+        // grows UPWARD from a fixed bottom edge and the 8-unit cyan rules hug its real edges.
+        RectTransform _subtitleBackingRect;
+        bool _subtitleLayoutReady;
+        bool _introCardShifted;
+        float _subtitleBaseY = SubtitleBaseYDefault;
+
+        const float SubtitleWidth = 2560f;            // 3200 canvas, 320 each side; 64 padding inside
+        const float SubtitleBaseYDefault = 470f;      // above ControlHint (top 72) and theater rows (top 130)
+        const float SubtitleBaseYTheater = 500f;      // theater timeline/buttons sit at y≈40..130
+        const int SubtitleZhFontSize = 74;            // primary: white, bold, strong outline
+        const int SubtitleEnFontSize = 48;            // secondary: light cyan-grey
+        const float IntroCardShiftY = 200f;           // lifts BigTitle/BigSub/Tag above a 5-line subtitle
 
         CanvasGroup _cornerGroup;
         Coroutine _cornerFade;
@@ -262,6 +287,13 @@ namespace GhostLap
             img.color = color;
             img.raycastTarget = false;
             if (_overlayMat != null) img.material = _overlayMat;
+
+            // The subtitle backing gets a VerticalLayoutGroup at runtime; a decorative rule that
+            // participates in layout would be squashed to its 0 preferred height and inset by the
+            // 64-unit text padding. Ignore layout so it always sits exactly on the host edge.
+            var le = go.GetComponent<LayoutElement>();
+            if (le == null) le = go.AddComponent<LayoutElement>();
+            le.ignoreLayout = true;
         }
 
         /// <summary>Top-right "SLOW-MO 0.3×" chip inside the theater panel. Hidden by default.</summary>
@@ -348,8 +380,8 @@ namespace GhostLap
             var go = new GameObject("Btn_Follow", typeof(RectTransform), typeof(Image), typeof(BoxCollider));
             go.transform.SetParent(host, false);
             var rt = (RectTransform)go.transform;
-            rt.anchorMin = new Vector2(0.5f, 0.5f);
-            rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.anchorMin = new Vector2(0.5f, 0f);
+            rt.anchorMax = new Vector2(0.5f, 0f);
             rt.pivot = new Vector2(0.5f, 0.5f);
             rt.anchoredPosition = new Vector2(-5f, 85f);
             rt.sizeDelta = new Vector2(220f, 90f);
@@ -748,6 +780,218 @@ namespace GhostLap
             transform.localScale = Vector3.one * (builtScale * k);
         }
 
+        /// <summary>
+        /// One-time runtime migration of the subtitle strip (play mode only; edit-time calls must
+        /// never add components or move scene rects). The old scene has SubZh/SubEn as HUDCanvas
+        /// siblings with fixed heights, EN above ZH. This reparents them into the backing in
+        /// ZH→EN order, installs a VerticalLayoutGroup + ContentSizeFitter, and fixes the bottom
+        /// edge at y=470 (500 in theater). The box height is then derived from the text; it grows
+        /// upward, so it can never cover ControlHint (top 72) or the theater rows (top 130).
+        /// Idempotent: safe on repeated Awake/Init and on scenes already built by the new builder.
+        /// </summary>
+        void EnsureSubtitleLayout()
+        {
+            if (_subtitleLayoutReady || !Application.isPlaying) return;
+
+            var backing = transform.Find("SubBacking_Backing") as RectTransform;
+            if (backing == null) return;
+
+            _subtitleBackingRect = backing;
+            backing.anchorMin = new Vector2(0.5f, 0f);
+            backing.anchorMax = new Vector2(0.5f, 0f);
+            backing.pivot = new Vector2(0.5f, 0f);        // bottom stays fixed while height grows
+            backing.sizeDelta = new Vector2(SubtitleWidth, 160f);
+            backing.anchoredPosition = new Vector2(0f, _subtitleBaseY);
+
+            var vlg = backing.GetComponent<VerticalLayoutGroup>();
+            if (vlg == null) vlg = backing.gameObject.AddComponent<VerticalLayoutGroup>();
+            vlg.childAlignment = TextAnchor.UpperCenter;
+            vlg.padding = new RectOffset(64, 64, 26, 26);
+            vlg.spacing = 14f;
+            vlg.childControlWidth = true;
+            vlg.childControlHeight = true;
+            vlg.childForceExpandWidth = true;
+            vlg.childForceExpandHeight = false;
+
+            var fitter = backing.GetComponent<ContentSizeFitter>();
+            if (fitter == null) fitter = backing.gameObject.AddComponent<ContentSizeFitter>();
+            fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            ConfigureSubtitleText(subtitleZh, true);
+            ConfigureSubtitleText(subtitleEn, false);
+
+            // Re-parent in reading order: ZH is the upper/primary child, EN the lower/secondary.
+            if (subtitleZh != null)
+            {
+                subtitleZh.transform.SetParent(backing, false);
+                subtitleZh.transform.SetAsFirstSibling();
+            }
+            if (subtitleEn != null)
+            {
+                subtitleEn.transform.SetParent(backing, false);
+                subtitleEn.transform.SetAsLastSibling();
+            }
+
+            // The 8-unit cyan rules are decorative children of the backing. The layout group must
+            // not touch them or the box border would no longer sit on the real text-box edge.
+            foreach (var n in new[] { "HudEdgeTop", "HudEdgeBottom" })
+            {
+                var t = backing.Find(n);
+                if (t == null) continue;
+                var le = t.GetComponent<LayoutElement>();
+                if (le == null) le = t.gameObject.AddComponent<LayoutElement>();
+                le.ignoreLayout = true;
+            }
+
+            ShiftIntroCardAboveSubtitle();
+            _subtitleLayoutReady = true;
+
+            if (HasSubtitleText())
+            {
+                RebuildSubtitleLayout();
+            }
+            else
+            {
+                // No initial line: park the strip hidden instead of showing an empty dark band
+                // (the backing is active in the serialized scene).
+                HideSubtitleBacking();
+            }
+        }
+
+        /// <summary>
+        /// The scene builder anchored the theater timeline/Replay/Slow-mo/Back row to the panel
+        /// CENTER (serialized y≈940–1030 in canvas units), so the old subtitle band at 470–630 was
+        /// clear but the new 500–1105 box sits on top of that row. Re-anchor the row to the bottom
+        /// safe area (y≈40–130): above the ControlHint's vertical band (top 72) but left of its
+        /// x-range (ControlHint ends at x=936; the leftmost Replay row starts at x≈980). This is a
+        /// HUD-only change — TheaterMode keeps full ownership of when those controls are shown.
+        /// </summary>
+        void ApplyTheaterControlAnchors()
+        {
+            if (!Application.isPlaying || theaterPanel == null) return;
+
+            var t = theaterPanel.transform;
+            MoveToBottom(t.Find("Btn_Replay") as RectTransform, -500f, 85f, new Vector2(240f, 90f));
+            MoveToBottom(t.Find("Btn_Slowmo") as RectTransform, -250f, 85f, new Vector2(240f, 90f));
+            MoveToBottom(t.Find("Btn_Back") as RectTransform, 240f, 85f, new Vector2(240f, 90f));
+            MoveToBottom(t.Find("Btn_Follow") as RectTransform, -5f, 85f, new Vector2(220f, 90f));
+            MoveToBottom(t.Find("TimelineFill") as RectTransform, 500f, 60f, new Vector2(600f, 16f),
+                         new Vector2(0f, 0.5f));
+            MoveToBottom(t.Find("TimelineLabel") as RectTransform, 560f, 95f, new Vector2(280f, 70f));
+        }
+
+        static void MoveToBottom(RectTransform rt, float x, float y, Vector2 size, Vector2? pivot = null)
+        {
+            if (rt == null) return;
+            rt.anchorMin = new Vector2(0.5f, 0f);
+            rt.anchorMax = new Vector2(0.5f, 0f);
+            rt.pivot = pivot ?? new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = new Vector2(x, y);
+            rt.sizeDelta = size;
+        }
+
+        /// <summary>Font/size/color/wrap contract for one subtitle label. Chinese is the primary
+        /// white bold line (74 px, stronger outline); English is the secondary light-cyan line
+        /// (48 px). Both wrap and overflow vertically; the backing's layout group supplies height.</summary>
+        void ConfigureSubtitleText(Text t, bool zh)
+        {
+            if (t == null) return;
+
+            var rt = t.rectTransform;
+            rt.anchorMin = new Vector2(0f, 1f);
+            rt.anchorMax = new Vector2(1f, 1f);
+            rt.pivot = new Vector2(0.5f, 1f);
+
+            t.fontSize = zh ? SubtitleZhFontSize : SubtitleEnFontSize;
+            t.color = zh ? Color.white : new Color(0.84f, 0.91f, 0.96f, 1f);
+            t.fontStyle = zh ? FontStyle.Bold : FontStyle.Normal;
+            t.alignment = TextAnchor.UpperCenter;
+            t.horizontalOverflow = HorizontalWrapMode.Wrap;
+            t.verticalOverflow = VerticalWrapMode.Overflow;
+            t.raycastTarget = false;
+
+            if (!zh) return;
+
+            // AddTextLegibility is idempotent; call it here so the Chinese outline is strengthened
+            // before the later ApplyTextLegibility pass sees the existing components.
+            AddTextLegibility(t);
+            var outline = t.GetComponent<Outline>();
+            if (outline != null)
+            {
+                outline.effectColor = new Color(0.02f, 0.025f, 0.03f, 0.95f);
+                outline.effectDistance = new Vector2(2.5f, -2.5f);
+            }
+            foreach (var s in t.GetComponents<Shadow>())
+            {
+                if (s is Outline) continue;
+                s.effectColor = new Color(0f, 0f, 0f, 0.6f);
+                s.effectDistance = new Vector2(1.5f, -1.5f);
+                break;
+            }
+        }
+
+        /// <summary>The intro's branding block (BigTitle/BigSub/Tag) sits at y 760..1120 in the
+        /// canvas. The longest intro subtitle needs a box up to ~876, so lift the block 200 units
+        /// once at runtime; the Tag bottom becomes 1030 and keeps ~150 units of clear space above
+        /// the subtitle. Runtime-only so the serialized scene is not dirtied.</summary>
+        void ShiftIntroCardAboveSubtitle()
+        {
+            if (_introCardShifted || introPanel == null) return;
+            _introCardShifted = true;
+
+            foreach (var n in new[] { "BigTitle", "BigSub", "Tag" })
+            {
+                var t = introPanel.transform.Find(n) as RectTransform;
+                if (t != null) t.anchoredPosition += new Vector2(0f, IntroCardShiftY);
+            }
+        }
+
+        /// <summary>Move the strip's fixed bottom edge for the current mode. Theater raises it by
+        /// 30 units; Intro/Overview/Guide stay at 470. The height is owned by the layout group, so
+        /// this only moves the bottom and never shrinks/grows the box downward.</summary>
+        void SetSubtitleBaseY(float y)
+        {
+            _subtitleBaseY = y;
+            if (!Application.isPlaying || _subtitleBackingRect == null) return;
+
+            Vector2 p = _subtitleBackingRect.anchoredPosition;
+            if (Mathf.Abs(p.y - y) < 0.01f) return;
+            _subtitleBackingRect.anchoredPosition = new Vector2(p.x, y);
+            RebuildSubtitleLayout();
+        }
+
+        /// <summary>Force the layout group/fitter to resolve the backing height immediately after
+        /// a text/mode change (otherwise the first screenshot/rendered frame can use last frame's
+        /// height). Not per-frame: only called from SetSubtitle / ShowMode / Awake.</summary>
+        void RebuildSubtitleLayout()
+        {
+            if (_subtitleBackingRect == null) return;
+            if (!_subtitleBackingRect.gameObject.activeInHierarchy) return;
+            LayoutRebuilder.ForceRebuildLayoutImmediate(_subtitleBackingRect);
+        }
+
+        void SetSubtitleTextActive(bool zhActive, bool enActive)
+        {
+            if (subtitleZh != null && subtitleZh.gameObject.activeSelf != zhActive)
+                subtitleZh.gameObject.SetActive(zhActive);
+            if (subtitleEn != null && subtitleEn.gameObject.activeSelf != enActive)
+                subtitleEn.gameObject.SetActive(enActive);
+        }
+
+        void ShowSubtitleBacking()
+        {
+            if (_subtitleBackingRect != null && !_subtitleBackingRect.gameObject.activeSelf)
+                _subtitleBackingRect.gameObject.SetActive(true);
+        }
+
+        void HideSubtitleBacking()
+        {
+            SetSubtitleTextActive(false, false);
+            if (_subtitleBackingRect != null && _subtitleBackingRect.gameObject.activeSelf)
+                _subtitleBackingRect.gameObject.SetActive(false);
+        }
+
         public void ShowMode(int mode)   // 0 intro, 1 overview, 2 theater, 3 guide
         {
             if (introPanel) introPanel.SetActive(mode == 0);
@@ -761,6 +1005,9 @@ namespace GhostLap
             // Guide (3) panels don't contain those nodes, so hiding it for every mode is the
             // single switch that guarantees no transition can re-show it.
             SetTelemetryVisible(false);
+            // The theater's timeline/Slow-Mo/Follow rows occupy y≈40..130; lift the subtitle's
+            // fixed bottom 30 units in theater. Everything else stays at the 470 comfort line.
+            SetSubtitleBaseY(mode == 2 ? SubtitleBaseYTheater : SubtitleBaseYDefault);
         }
 
         public void SetSubtitle(string zh, string en)
@@ -784,23 +1031,39 @@ namespace GhostLap
 
             if (empty)
             {
-                if (same && _subtitleAlpha <= 0.001f) return;   // already blank
+                if (same && _subtitleAlpha <= 0.001f)   // already blank
+                {
+                    HideSubtitleBacking();   // park the strip even if a caller re-clears it
+                    return;
+                }
                 StopSubtitleFade();
                 if (same)   // nothing visible to fade, just clear
                 {
                     ApplySubtitleText("", "");
                     _subtitleAlpha = 1f;
                     SetSubtitleAlpha(1f);
+                    HideSubtitleBacking();
                     return;
                 }
                 _subtitleFade = StartCoroutine(FadeSubtitle(0f, 0.12f, true));
                 return;
             }
 
-            if (same && _subtitleAlpha >= 0.999f) return;   // unchanged and fully shown
+            // Activate the strip BEFORE the fade; deactivate an empty language so it never leaves
+            // a blank line/gap inside the auto-sized box.
+            ShowSubtitleBacking();
+            SetSubtitleTextActive(zh.Length > 0, en.Length > 0);
+
+            if (same && _subtitleAlpha >= 0.999f)   // unchanged and fully shown
+            {
+                RebuildSubtitleLayout();
+                return;
+            }
+
             StopSubtitleFade();
             if (!hadText) _subtitleAlpha = 0f;   // fresh line starts invisible and fades in
             ApplySubtitleText(zh, en);
+            RebuildSubtitleLayout();             // height for THIS text before the first fade frame
             _subtitleFade = StartCoroutine(FadeSubtitle(1f, 0.15f, false));
         }
 
@@ -869,7 +1132,11 @@ namespace GhostLap
             }
             _subtitleAlpha = target;
             SetSubtitleAlpha(target);
-            if (clearAtEnd) ApplySubtitleText("", "");
+            if (clearAtEnd)
+            {
+                ApplySubtitleText("", "");
+                HideSubtitleBacking();   // deactivate the texts + the auto-sized strip together
+            }
             _subtitleFade = null;
         }
 
