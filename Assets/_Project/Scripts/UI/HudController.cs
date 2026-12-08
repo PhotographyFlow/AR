@@ -43,6 +43,9 @@ namespace GhostLap
         [Tooltip("场景构建时 HUD 的原始 Y 偏移")]
         public float hudBuiltY = -0.26f;
 
+        [Header("Debug")]
+        [SerializeField] bool showInputDebug = true;
+
         void Awake()
         {
             ApplyHudPlane();
@@ -68,6 +71,39 @@ namespace GhostLap
             // ShowMode can run before this Start (AppController.Start -> EnterIntro), so the
             // clean state is enforced twice; repeated calls are a no-op after the first.
             SetTelemetryVisible(false);
+            EnsureAllButtonColliders();
+            if (Application.isPlaying) EnsureInputDebugStrip();
+        }
+
+        void Update()
+        {
+            if (!Application.isPlaying) return;
+            if (_inputDebugText == null) return;
+            if (_inputDebugText.gameObject.activeSelf != showInputDebug)
+                _inputDebugText.gameObject.SetActive(showInputDebug);
+            if (!showInputDebug) return;
+
+            var app = AppController.I;
+            string ptr = "-";
+            string btn = "-";
+            if (app != null && app.input is RokidInput ri)
+            {
+                ptr = ri.DebugPoseSource;
+                btn = ri.DebugLastButton;
+            }
+            else if (app != null && app.input is EditorInput ei)
+            {
+                ptr = ei.DebugPoseSource;
+                btn = ei.DebugLastButton;
+            }
+            string hit = (app != null && app.raySelector != null) ? app.raySelector.DebugHitName : "NONE";
+
+            string line = $"PTR:{ptr} | HIT:{hit} | BTN:{btn}";
+            if (line != _lastDebugLine)
+            {
+                _lastDebugLine = line;
+                _inputDebugText.text = line;
+            }
         }
 
         Material _overlayMat;
@@ -102,6 +138,8 @@ namespace GhostLap
         GameObject _slowMoBadge;
         bool _slowMoOn;
         Text _controlHint;
+        Text _inputDebugText;
+        string _lastDebugLine;
 
         // --- elevation pad (runtime-created; the caller owns CameraLocomotion) ---
         // Two right-edge buttons, bottom-right of the canvas: clear of the subtitle box (bottom
@@ -286,6 +324,38 @@ namespace GhostLap
             _controlHint = t;
         }
 
+        /// <summary>Top-left single-line input diagnostic strip (play mode only, toggleable via
+        /// showInputDebug) displaying live pointer pose source, ray hit target, and last button.</summary>
+        void EnsureInputDebugStrip()
+        {
+            if (!Application.isPlaying || _inputDebugText != null) return;
+
+            var go = new GameObject("InputDebugStrip", typeof(RectTransform), typeof(Text));
+            go.transform.SetParent(transform, false);
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = new Vector2(0f, 1f);
+            rt.anchorMax = new Vector2(0f, 1f);
+            rt.pivot = new Vector2(0f, 1f);
+            rt.anchoredPosition = new Vector2(56f, -36f);
+            rt.sizeDelta = new Vector2(1500f, 46f);
+
+            var t = go.GetComponent<Text>();
+            t.font = FindHudFont();
+            t.fontSize = 26;
+            t.fontStyle = FontStyle.Bold;
+            t.alignment = TextAnchor.MiddleLeft;
+            t.color = new Color(0.75f, 0.96f, 1f, 0.92f);
+            t.raycastTarget = false;
+            t.supportRichText = false;
+            t.horizontalOverflow = HorizontalWrapMode.Overflow;
+            t.verticalOverflow = VerticalWrapMode.Overflow;
+            if (_overlayMat != null) t.material = _overlayMat;
+            AddTextLegibility(t);
+
+            go.SetActive(showInputDebug);
+            _inputDebugText = t;
+        }
+
         /// <summary>▲/▼ elevation pad on the canvas's bottom-right edge. Runtime-only (same rule
         /// as Btn_Follow / the corner rows: no scene objects from edit-time calls). Both buttons
         /// sit below the subtitle box and left of the corner card, and above the theater bottom
@@ -308,6 +378,7 @@ namespace GhostLap
             _elevationDownButton.onClick.AddListener(OnElevationStepDownClicked);
             _elevationDownButton.onHold.AddListener(OnElevationHoldDownStarted);
             _elevationDownButton.onHoldEnd.AddListener(OnElevationHoldDownEnded);
+            EnsureAllButtonColliders();
         }
 
         /// <summary>One elevation button: dark idle / cyan-tinged hover Image (+ 6-unit accent
@@ -584,6 +655,7 @@ namespace GhostLap
             }
 
             ApplyFollowVisual();   // picks up a state stored before this button existed
+            EnsureAllButtonColliders();
         }
 
         void OnFollowClicked()
@@ -712,6 +784,28 @@ namespace GhostLap
             // Runtime listeners only; no persistent listeners are added or modified.
             _cornerFreeRoamButton.onClick.AddListener(OnCornerFreeRoamClicked);
             _cornerBackButton.onClick.AddListener(OnCornerBackClicked);
+            EnsureAllButtonColliders();
+        }
+
+        /// <summary>Verify and repair every HUD ButtonTarget's BoxCollider so thin-plane raycasts
+        /// and non-center pivots (e.g. Btn_ElevateUp/Down with pivot.x = 1) stay aligned.</summary>
+        public void EnsureAllButtonColliders()
+        {
+            foreach (var bt in GetComponentsInChildren<ButtonTarget>(true))
+            {
+                if (bt == null) continue;
+                var col = bt.GetComponent<BoxCollider>();
+                if (col == null) col = bt.gameObject.AddComponent<BoxCollider>();
+                col.enabled = true;
+                col.isTrigger = true;
+                if (bt.TryGetComponent<RectTransform>(out var rt))
+                {
+                    float w = rt.rect.width > 1f ? rt.rect.width : rt.sizeDelta.x;
+                    float h = rt.rect.height > 1f ? rt.rect.height : rt.sizeDelta.y;
+                    col.size = new Vector3(Mathf.Max(w, 20f), Mathf.Max(h, 20f), Mathf.Max(col.size.z, 30f));
+                    col.center = new Vector3(rt.rect.center.x, rt.rect.center.y, 0f);
+                }
+            }
         }
 
         /// <summary>One corner-card row, built exactly like EnsureFollowButton's Btn_Follow: an

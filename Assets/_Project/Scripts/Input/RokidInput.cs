@@ -29,11 +29,12 @@ namespace GhostLap
         const float TouchTurnGain = 6.0f;          // screen-fraction -> turn rate
         const float TouchMoveGain = 6.0f;          // screen-fraction -> walk rate
         const float TouchDecayPerSecond = 8f;      // rate -> 0 after the finger stops
-        const float TouchTapMaxSeconds = 0.35f;
+        const float TouchTapMaxSeconds = 0.30f;
         const float TouchDragPixels = 12f;
         const float SelectDebounceSeconds = 0.18f; // a select tap must not jerk the camera
         const float SwipePulseSeconds = 0.18f;
         const float XrSearchInterval = 0.5f;
+        const float SceneRaySearchInterval = 1.0f;
 
         // Virtual grip when the remote reports rotation only (3DoF): right/lower/front of the eye.
         static readonly Vector3 VirtualGripLocal = new Vector3(0.18f, -0.20f, 0.12f);
@@ -49,6 +50,23 @@ namespace GhostLap
         // ---- native phone/Station2 pose ----
         readonly float[] _poseData = new float[4];
         bool _phoneTrackerOpened;
+
+        // ---- scene ray fallback ----
+        Transform _sceneRayTransform;
+        float _nextSceneRaySearch;
+
+        // ---- diagnostics ----
+        string _lastButtonName = "-";
+        float _lastButtonTime = -10f;
+
+        public string DebugPoseSource { get; private set; } = "Init";
+        public string DebugLastButton => (_lastButtonTime > 0f && Time.unscaledTime - _lastButtonTime <= 1.0f) ? _lastButtonName : "-";
+
+        void RecordButton(string name)
+        {
+            _lastButtonName = name;
+            _lastButtonTime = Time.unscaledTime;
+        }
 
         // ---- pointer state ----
         Quaternion _pointerYawOffset = Quaternion.identity;
@@ -73,11 +91,6 @@ namespace GhostLap
         float _swipeTurn;
         float _swipeUntil;
 
-#if ENABLE_INPUT_SYSTEM
-        UnityEngine.InputSystem.InputDevice _inputDevice;
-        float _nextInputSearch;
-#endif
-
         public RokidInput()
         {
             // Phone / Station2 3DoF IMU. Guarded by Utils.IsAndroidPlatform inside the SDK; on
@@ -98,16 +111,23 @@ namespace GhostLap
             {
                 if (_selectPressedFrame == Time.frameCount) return true;   // second consumer this frame
                 TickTouch();
-                bool tapped = _selectTapFrame == Time.frameCount;
 
-                bool nativeTap = Safe(() => RKNativeInput.Instance.GetStation2EventTrigger(RKStation2KeyEvent.KEY_LIGHT_SINGLE_TAP));
-                bool keyDown = Safe(() => RKNativeInput.Instance.GetKeyDown(RKKeyEvent.KEY_OK)
-                                        || RKNativeInput.Instance.GetKeyDown(RKKeyEvent.KEY_MOUSE_FIRST));
-                bool xrDown = XrSelectPressed();
-                bool gamepadDown = GamepadSouthPressed();
+                string matched = null;
+                if (_selectTapFrame == Time.frameCount) matched = "TouchTap";
+                else if (Safe(() => RKNativeInput.Instance.GetStation2EventTrigger(RKStation2KeyEvent.KEY_LIGHT_SINGLE_TAP))) matched = "RK_Tap";
+                else if (Safe(() => RKNativeInput.Instance.GetKeyDown(RKKeyEvent.KEY_OK))) matched = "RK_OK";
+                else if (Safe(() => RKNativeInput.Instance.GetKeyDown(RKKeyEvent.KEY_SELECT))) matched = "RK_Select";
+                else if (Safe(() => RKNativeInput.Instance.GetKeyDown(RKKeyEvent.KEY_MOUSE_FIRST))) matched = "RK_Mouse";
+                else if (XrSelectPressed()) matched = "XR_Select";
+                else if (GamepadSouthPressed()) matched = "GamepadSouth";
+                else if (KeyboardEnterPressed()) matched = "KB_Enter";
+                else if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)) matched = "Return";
+                else if (Input.GetKeyDown(KeyCode.JoystickButton0)) matched = "Joystick0";
+                else if (!Application.isEditor && Input.GetMouseButtonDown(0)) matched = "Mouse0";
 
-                if (tapped || nativeTap || keyDown || xrDown || gamepadDown)
+                if (matched != null)
                 {
+                    RecordButton(matched);
                     _selectPressedFrame = Time.frameCount;
                     _selectDebounceUntil = Time.unscaledTime + SelectDebounceSeconds;
                     return true;
@@ -123,24 +143,53 @@ namespace GhostLap
                 TickTouch();
                 bool touchHeld = _touchActive && !_touchDragged;
                 bool keyHeld = Safe(() => RKNativeInput.Instance.GetKey(RKKeyEvent.KEY_OK)
+                                        || RKNativeInput.Instance.GetKey(RKKeyEvent.KEY_SELECT)
                                         || RKNativeInput.Instance.GetKey(RKKeyEvent.KEY_MOUSE_FIRST));
-                return touchHeld || keyHeld || XrSelectHeld() || GamepadSouthHeld();
+                bool legacyHeld = Input.GetKey(KeyCode.Return)
+                                  || Input.GetKey(KeyCode.KeypadEnter)
+                                  || Input.GetKey(KeyCode.JoystickButton0)
+                                  || (!Application.isEditor && Input.GetMouseButton(0));
+                return touchHeld || keyHeld || XrSelectHeld() || GamepadSouthHeld() || KeyboardEnterHeld() || legacyHeld;
             }
         }
 
-        public bool BackPressed => Safe(() => RKNativeInput.Instance.GetKeyDown(RKKeyEvent.KEY_BACK)
-                                            || RKNativeInput.Instance.GetKeyDown(RKKeyEvent.KEY_B))
-                                   || Input.GetKeyDown(KeyCode.Escape)
-                                   || XrButtonPressed("Menu", "menuButton")
-                                   || GamepadBack();
+        public bool BackPressed
+        {
+            get
+            {
+                bool hit = Safe(() => RKNativeInput.Instance.GetKeyDown(RKKeyEvent.KEY_BACK)
+                                     || RKNativeInput.Instance.GetKeyDown(RKKeyEvent.KEY_B))
+                           || Input.GetKeyDown(KeyCode.Escape)
+                           || XrButtonPressed("Menu", "menuButton")
+                           || GamepadBack();
+                if (hit) RecordButton("Back");
+                return hit;
+            }
+        }
 
-        public bool ConfirmPressed => Safe(() => RKNativeInput.Instance.GetKeyDown(RKKeyEvent.KEY_A)
-                                              || RKNativeInput.Instance.GetKeyDown(RKKeyEvent.KEY_X))
-                                     || XrButtonPressed("X", "xButton")
-                                     || GamepadConfirm();
+        public bool ConfirmPressed
+        {
+            get
+            {
+                bool hit = Safe(() => RKNativeInput.Instance.GetKeyDown(RKKeyEvent.KEY_A)
+                                     || RKNativeInput.Instance.GetKeyDown(RKKeyEvent.KEY_X))
+                           || XrButtonPressed("X", "xButton")
+                           || GamepadConfirm();
+                if (hit) RecordButton("Confirm");
+                return hit;
+            }
+        }
 
-        public bool RecenterPressed => Safe(() => RKNativeInput.Instance.GetKeyDown(RKKeyEvent.KEY_Y)
-                                                 || RKNativeInput.Instance.GetKeyDown(RKKeyEvent.KEY_RESET_RAY));
+        public bool RecenterPressed
+        {
+            get
+            {
+                bool hit = Safe(() => RKNativeInput.Instance.GetKeyDown(RKKeyEvent.KEY_Y)
+                                     || RKNativeInput.Instance.GetKeyDown(RKKeyEvent.KEY_RESET_RAY));
+                if (hit) RecordButton("Recenter");
+                return hit;
+            }
+        }
 
         // ------------------------------------------------------------------ pointer
 
@@ -149,7 +198,12 @@ namespace GhostLap
             get
             {
                 var head = _head != null ? _head : (Camera.main != null ? Camera.main.transform : null);
-                if (head == null) { _hasPointer = false; return new Ray(Vector3.zero, Vector3.forward); }
+                if (head == null)
+                {
+                    _hasPointer = false;
+                    DebugPoseSource = "GazeFallback";
+                    return new Ray(Vector3.zero, Vector3.forward);
+                }
 
                 // A Recenter edge also recalibrates the laser zero in the input layer, so a
                 // recenter can never leave the beam pointing at the old head forward.
@@ -161,33 +215,37 @@ namespace GhostLap
                 }
                 if (!recenter) _recenterSeen = false;
 
-                bool hasXr = TryReadXrPose(out Quaternion xrRot, out Vector3 xrPos, out bool hasPosition);
-                Quaternion nativeRot = Quaternion.identity;
-                bool hasNative = !hasXr && TryReadNativePose(out nativeRot);
-
-                if (hasXr || hasNative)
+                if (TryReadNativePose(out Quaternion nativeRot))
                 {
-                    Quaternion deviceRot = hasXr ? xrRot : nativeRot;
-                    Quaternion world = _pointerYawOffset * ComposeRig(deviceRot);
-
-                    Vector3 origin = head.TransformPoint(VirtualGripLocal);
-                    if (hasXr && hasPosition)
-                    {
-                        Vector3 p = _locoRoot != null ? _locoRoot.TransformPoint(xrPos) : xrPos;
-                        if (IsFinite(p)) origin = p;
-                    }
-
-                    Vector3 dir = world * Vector3.forward;
-                    if (dir.sqrMagnitude < 1e-6f) dir = head.forward;
-                    var ray = new Ray(origin, dir.normalized);
-
+                    var ray = BuildRigRay(head, nativeRot, false, Vector3.zero);
                     _lastControllerRay = ray;
                     _lastControllerTime = Time.unscaledTime;
                     _hasPointer = true;
+                    DebugPoseSource = "UXR-3DoF";
                     return ray;
                 }
 
+                if (TryReadXrPose(out Quaternion xrRot, out Vector3 xrPos, out bool hasPosition))
+                {
+                    var ray = BuildRigRay(head, xrRot, hasPosition, xrPos);
+                    _lastControllerRay = ray;
+                    _lastControllerTime = Time.unscaledTime;
+                    _hasPointer = true;
+                    DebugPoseSource = "OpenXR-Hand";
+                    return ray;
+                }
+
+                if (TryReadSceneRayTransform(out Ray sceneRay))
+                {
+                    _lastControllerRay = sceneRay;
+                    _lastControllerTime = Time.unscaledTime;
+                    _hasPointer = true;
+                    DebugPoseSource = "SceneRay";
+                    return sceneRay;
+                }
+
                 _hasPointer = false;
+                DebugPoseSource = "GazeFallback";
                 Ray headRay = new Ray(head.position, head.forward);
 
                 // Smoothly blend the last controller ray into the head gaze instead of snapping.
@@ -204,6 +262,21 @@ namespace GhostLap
                 }
                 return headRay;
             }
+        }
+
+        Ray BuildRigRay(Transform head, Quaternion deviceRot, bool hasPosition, Vector3 xrPos)
+        {
+            Quaternion world = _pointerYawOffset * ComposeRig(deviceRot);
+            Vector3 origin = head.TransformPoint(VirtualGripLocal);
+            if (hasPosition)
+            {
+                Vector3 p = _locoRoot != null ? _locoRoot.TransformPoint(xrPos) : xrPos;
+                if (IsFinite(p)) origin = p;
+            }
+
+            Vector3 dir = world * Vector3.forward;
+            if (dir.sqrMagnitude < 1e-6f) dir = head.forward;
+            return new Ray(origin, dir.normalized);
         }
 
         public bool HasControllerPointer => _hasPointer;
@@ -232,12 +305,12 @@ namespace GhostLap
             var head = _head != null ? _head : (Camera.main != null ? Camera.main.transform : null);
             if (head == null) return;
 
-            bool hasXr = TryReadXrPose(out Quaternion xrRot, out _, out _);
-            Quaternion nativeRot = Quaternion.identity;
-            bool hasNative = !hasXr && TryReadNativePose(out nativeRot);
-            if (!hasXr && !hasNative) return;
+            bool hasNative = TryReadNativePose(out Quaternion nativeRot);
+            Quaternion xrRot = Quaternion.identity;
+            bool hasXr = !hasNative && TryReadXrPose(out xrRot, out _, out _);
+            if (!hasNative && !hasXr) return;
 
-            Quaternion deviceRot = hasXr ? xrRot : nativeRot;
+            Quaternion deviceRot = hasNative ? nativeRot : xrRot;
             float worldYaw = ComposeRig(deviceRot).eulerAngles.y;
             float delta = Mathf.DeltaAngle(worldYaw, head.eulerAngles.y);
             if (!float.IsNaN(delta) && !float.IsInfinity(delta))
@@ -371,44 +444,34 @@ namespace GhostLap
             _touchFrame = Time.frameCount;
 
             Vector2 delta = Vector2.zero;
-            int count = 0;
+            bool gotTouch = false;
             try
             {
-                if (RKTouchInput.Instance != null)
+                if (RKTouchInput.Instance != null && RKTouchInput.Instance.GetInsideTouchCount() > 0)
                 {
-                    count = RKTouchInput.Instance.GetInsideTouchCount();
-                    if (count > 0)
-                    {
-                        Touch t = RKTouchInput.Instance.GetInsideTouch(0);
-                        delta = RKTouchInput.Instance.GetInsideTouchDeltaPosition(0);
-
-                        if (t.phase == UnityEngine.TouchPhase.Began)
-                        {
-                            _touchActive = true;
-                            _touchDragged = false;
-                            _touchStartTime = Time.unscaledTime;
-                            _touchStartPos = t.position;
-                        }
-                        else if ((t.phase == UnityEngine.TouchPhase.Moved || t.phase == UnityEngine.TouchPhase.Stationary) && _touchActive)
-                        {
-                            if ((t.position - _touchStartPos).sqrMagnitude > TouchDragPixels * TouchDragPixels)
-                                _touchDragged = true;
-                        }
-                        else if (t.phase == UnityEngine.TouchPhase.Ended || t.phase == UnityEngine.TouchPhase.Canceled)
-                        {
-                            EndTouch();
-                        }
-                    }
-                    else if (_touchActive)
-                    {
-                        EndTouch();   // the SDK removed the Ended touch before this frame
-                    }
+                    Touch t = RKTouchInput.Instance.GetInsideTouch(0);
+                    delta = RKTouchInput.Instance.GetInsideTouchDeltaPosition(0);
+                    ProcessTouchSample(t);
+                    gotTouch = true;
                 }
             }
             catch
             {
-                if (_touchActive) EndTouch();
+                gotTouch = false;
                 delta = Vector2.zero;
+            }
+
+            if (!gotTouch && !Application.isEditor && Input.touchCount > 0)
+            {
+                Touch t = Input.GetTouch(0);
+                delta = t.deltaPosition;
+                ProcessTouchSample(t);
+                gotTouch = true;
+            }
+
+            if (!gotTouch && _touchActive)
+            {
+                EndTouch();   // the SDK removed the Ended touch before this frame
             }
 
             // Continuous drag -> movement/turn rates. Horizontal = turn, vertical = walk.
@@ -438,6 +501,26 @@ namespace GhostLap
                 _swipeMove = swipeForward ? 1f : (swipeBack ? -1f : 0f);
                 _swipeTurn = swipeRight ? 1f : (swipeLeft ? -1f : 0f);
                 _swipeUntil = Time.unscaledTime + SwipePulseSeconds;
+            }
+        }
+
+        void ProcessTouchSample(Touch t)
+        {
+            if (t.phase == UnityEngine.TouchPhase.Began)
+            {
+                _touchActive = true;
+                _touchDragged = false;
+                _touchStartTime = Time.unscaledTime;
+                _touchStartPos = t.position;
+            }
+            else if ((t.phase == UnityEngine.TouchPhase.Moved || t.phase == UnityEngine.TouchPhase.Stationary) && _touchActive)
+            {
+                if ((t.position - _touchStartPos).sqrMagnitude > TouchDragPixels * TouchDragPixels)
+                    _touchDragged = true;
+            }
+            else if (t.phase == UnityEngine.TouchPhase.Ended || t.phase == UnityEngine.TouchPhase.Canceled)
+            {
+                EndTouch();
             }
         }
 
@@ -477,12 +560,22 @@ namespace GhostLap
 
             EnsureXrDevice();
             if (!_xrDevice.isValid) return false;
-            if (!_xrDevice.TryGetFeatureValue(UnityEngine.XR.CommonUsages.deviceRotation, out rotation)) return false;
-            if (!IsFinite(rotation)) return false;
+            if (!_xrDevice.TryGetFeatureValue(UnityEngine.XR.CommonUsages.deviceRotation, out rotation) || !IsFinite(rotation))
+            {
+                _xrDevice = default;
+                return false;
+            }
 
             if (_xrDevice.TryGetFeatureValue(UnityEngine.XR.CommonUsages.devicePosition, out position))
                 hasPosition = IsFinite(position) && position.sqrMagnitude > 0.0025f && position.sqrMagnitude < 9f;
             return true;
+        }
+
+        static bool HasValidXrRotation(UnityEngine.XR.InputDevice d)
+        {
+            return d.isValid &&
+                   d.TryGetFeatureValue(UnityEngine.XR.CommonUsages.deviceRotation, out Quaternion r) &&
+                   IsFinite(r);
         }
 
         void EnsureXrDevice()
@@ -497,17 +590,113 @@ namespace GhostLap
                 UnityEngine.XR.InputDevices.GetDevicesWithCharacteristics(
                     UnityEngine.XR.InputDeviceCharacteristics.HeldInHand |
                     UnityEngine.XR.InputDeviceCharacteristics.Controller, devices);
+
+                UnityEngine.XR.InputDevice fallback = default;
                 foreach (var d in devices)
                 {
-                    if (d.isValid && d.name != null &&
+                    if (!HasValidXrRotation(d)) continue;
+                    if (d.name != null &&
                         d.name.IndexOf("Rokid", StringComparison.OrdinalIgnoreCase) >= 0)
                     {
                         _xrDevice = d;
                         return;
                     }
+                    if (!fallback.isValid) fallback = d;
+                }
+                if (fallback.isValid)
+                {
+                    _xrDevice = fallback;
+                    return;
+                }
+
+                var right = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(UnityEngine.XR.XRNode.RightHand);
+                if (HasValidXrRotation(right)) { _xrDevice = right; return; }
+
+                var left = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(UnityEngine.XR.XRNode.LeftHand);
+                if (HasValidXrRotation(left)) { _xrDevice = left; return; }
+            }
+            catch { }
+        }
+
+        bool TryReadSceneRayTransform(out Ray sceneRay)
+        {
+            sceneRay = default;
+            if (_sceneRayTransform == null || !_sceneRayTransform.gameObject.activeInHierarchy)
+            {
+                if (Time.unscaledTime >= _nextSceneRaySearch)
+                {
+                    _nextSceneRaySearch = Time.unscaledTime + SceneRaySearchInterval;
+                    _sceneRayTransform = FindSceneRayTransform();
+                }
+            }
+
+            if (_sceneRayTransform == null || !_sceneRayTransform.gameObject.activeInHierarchy)
+                return false;
+
+            Vector3 pos = _sceneRayTransform.position;
+            Vector3 fwd = _sceneRayTransform.forward;
+            if (!IsFinite(pos) || !IsFinite(fwd) || fwd.sqrMagnitude < 1e-6f)
+                return false;
+
+            sceneRay = new Ray(pos, fwd.normalized);
+            return true;
+        }
+
+        static Transform FindSceneRayTransform()
+        {
+            try
+            {
+                var go = GameObject.Find("ThreeDofRayInteractor");
+                if (go != null && !IsOwnRayObject(go.transform)) return go.transform;
+
+                go = GameObject.Find("RokidController");
+                if (go != null && !IsOwnRayObject(go.transform)) return go.transform;
+
+                var behaviours = UnityEngine.Object.FindObjectsOfType<MonoBehaviour>();
+                foreach (var mb in behaviours)
+                {
+                    if (mb == null || !mb.isActiveAndEnabled || !mb.gameObject.activeInHierarchy) continue;
+                    if (IsOwnRayObject(mb.transform)) continue;
+
+                    string typeName = mb.GetType().Name;
+                    if (typeName == "XRRayInteractor" || typeName == "ThreeDofEventInput" || typeName == "ThreeDofRayInteractor")
+                        return mb.transform;
+
+                    if (typeName == "RKCameraRig")
+                    {
+                        var child = FindRigPointerChild(mb.transform);
+                        if (child != null) return child;
+                    }
                 }
             }
             catch { }
+            return null;
+        }
+
+        static Transform FindRigPointerChild(Transform root)
+        {
+            for (int i = 0; i < root.childCount; i++)
+            {
+                var c = root.GetChild(i);
+                if (!c.gameObject.activeInHierarchy || IsOwnRayObject(c)) continue;
+                string n = c.name;
+                if (n == "ThreeDofRayInteractor" || n == "RokidController" || n == "RayInteractor" || n == "Pointer" || n == "Ray")
+                    return c;
+
+                var nested = FindRigPointerChild(c);
+                if (nested != null) return nested;
+            }
+            return null;
+        }
+
+        static bool IsOwnRayObject(Transform t)
+        {
+            for (var cur = t; cur != null; cur = cur.parent)
+            {
+                if (cur.name == "RaySelector" || cur.name == "LaserBeam") return true;
+                if (cur.GetComponent("RaySelector") != null) return true;
+            }
+            return false;
         }
 
         /// <summary>Phone/Station2 native 3DoF orientation. The SDK applies the OpenXR handedness
@@ -611,64 +800,92 @@ namespace GhostLap
         // device, the UXR StationProDevice (legacy-key backed) and a standard bluetooth Gamepad.
 
 #if ENABLE_INPUT_SYSTEM
-        void EnsureInputDevice()
+        static readonly string[] XrSelectButtonNames =
         {
-            if (_inputDevice != null && _inputDevice.added) return;
-            if (Time.unscaledTime < _nextInputSearch) return;
-            _nextInputSearch = Time.unscaledTime + XrSearchInterval;
+            "TriggerButton", "triggerButton", "triggerPressed",
+            "Select", "selectButton",
+            "PrimaryButton", "primaryButton"
+        };
 
-            foreach (var d in InputSystem.devices)
+        static bool IsRokidOrXrController(UnityEngine.InputSystem.InputDevice d)
+        {
+            if (d == null || !d.added) return false;
+            if (d is UnityEngine.InputSystem.XR.XRController) return true;
+            string n = d.name ?? "";
+            string dn = d.displayName ?? "";
+            return n.IndexOf("Rokid", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   dn.IndexOf("Rokid", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        static bool XrButtonCheck(string nameA, string nameB, bool checkHeld)
+        {
+            var devices = InputSystem.devices;
+            for (int i = 0; i < devices.Count; i++)
             {
-                if (d == null) continue;
-                string n = d.name ?? "";
-                string dn = d.displayName ?? "";
-                if (n.IndexOf("Rokid", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    dn.IndexOf("Rokid", StringComparison.OrdinalIgnoreCase) >= 0)
+                var d = devices[i];
+                if (!IsRokidOrXrController(d)) continue;
+                var b = d.TryGetChildControl<ButtonControl>(nameA);
+                if (b == null && !string.IsNullOrEmpty(nameB))
+                    b = d.TryGetChildControl<ButtonControl>(nameB);
+                if (b != null && (checkHeld ? b.isPressed : b.wasPressedThisFrame))
+                    return true;
+            }
+            return false;
+        }
+
+        static bool XrButtonHeld(string nameA, string nameB) => XrButtonCheck(nameA, nameB, true);
+
+        static bool XrButtonPressed(string nameA, string nameB) => XrButtonCheck(nameA, nameB, false);
+
+        static bool AnyXrSelectButton(bool checkHeld)
+        {
+            var devices = InputSystem.devices;
+            for (int i = 0; i < devices.Count; i++)
+            {
+                var d = devices[i];
+                if (!IsRokidOrXrController(d)) continue;
+                for (int j = 0; j < XrSelectButtonNames.Length; j++)
                 {
-                    _inputDevice = d;
-                    return;
+                    var b = d.TryGetChildControl<ButtonControl>(XrSelectButtonNames[j]);
+                    if (b == null) continue;
+                    if (checkHeld ? b.isPressed : b.wasPressedThisFrame)
+                        return true;
                 }
             }
+            return false;
         }
 
-        ButtonControl FindButton(string nameA, string nameB)
+        static bool XrSelectHeld() => AnyXrSelectButton(true);
+
+        static bool XrSelectPressed() => AnyXrSelectButton(false);
+
+        static Vector2 XrStick()
         {
-            EnsureInputDevice();
-            if (_inputDevice == null) return null;
-            var b = _inputDevice.TryGetChildControl<ButtonControl>(nameA);
-            if (b == null && !string.IsNullOrEmpty(nameB))
-                b = _inputDevice.TryGetChildControl<ButtonControl>(nameB);
-            return b;
+            var devices = InputSystem.devices;
+            for (int i = 0; i < devices.Count; i++)
+            {
+                var d = devices[i];
+                if (!IsRokidOrXrController(d)) continue;
+                var stick = d.TryGetChildControl<Vector2Control>("Primary2DAxis");
+                if (stick != null)
+                {
+                    Vector2 val = stick.ReadValue();
+                    if (val.sqrMagnitude > 0.0001f) return val;
+                }
+            }
+            return Vector2.zero;
         }
 
-        bool XrButtonHeld(string nameA, string nameB)
+        static bool KeyboardEnterPressed()
         {
-            var b = FindButton(nameA, nameB);
-            return b != null && b.isPressed;
+            var kb = Keyboard.current;
+            return kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame);
         }
 
-        bool XrButtonPressed(string nameA, string nameB)
+        static bool KeyboardEnterHeld()
         {
-            var b = FindButton(nameA, nameB);
-            return b != null && b.wasPressedThisFrame;
-        }
-
-        bool XrSelectHeld()
-        {
-            return XrButtonHeld("Select", "selectButton") || XrButtonHeld("TriggerButton", "triggerButton");
-        }
-
-        bool XrSelectPressed()
-        {
-            return XrButtonPressed("Select", "selectButton") || XrButtonPressed("TriggerButton", "triggerButton");
-        }
-
-        Vector2 XrStick()
-        {
-            EnsureInputDevice();
-            if (_inputDevice == null) return Vector2.zero;
-            var stick = _inputDevice.TryGetChildControl<Vector2Control>("Primary2DAxis");
-            return stick != null ? stick.ReadValue() : Vector2.zero;
+            var kb = Keyboard.current;
+            return kb != null && (kb.enterKey.isPressed || kb.numpadEnterKey.isPressed);
         }
 
         static Vector2 GamepadLeftStick()
@@ -707,11 +924,13 @@ namespace GhostLap
             return gp != null && gp.buttonNorth.wasPressedThisFrame;
         }
 #else
-        bool XrButtonHeld(string nameA, string nameB) => false;
-        bool XrButtonPressed(string nameA, string nameB) => false;
-        bool XrSelectHeld() => false;
-        bool XrSelectPressed() => false;
-        Vector2 XrStick() => Vector2.zero;
+        static bool KeyboardEnterPressed() => false;
+        static bool KeyboardEnterHeld() => false;
+        static bool XrButtonHeld(string nameA, string nameB) => false;
+        static bool XrButtonPressed(string nameA, string nameB) => false;
+        static bool XrSelectHeld() => false;
+        static bool XrSelectPressed() => false;
+        static Vector2 XrStick() => Vector2.zero;
         static Vector2 GamepadLeftStick() => Vector2.zero;
         static Vector2 GamepadRightStick() => Vector2.zero;
         static bool GamepadSouthPressed() => false;

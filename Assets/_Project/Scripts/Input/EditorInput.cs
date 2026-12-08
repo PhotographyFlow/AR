@@ -10,16 +10,58 @@ namespace GhostLap
     {
         readonly Camera cam;
         Vector2 drag;
+        string _lastButtonName = "-";
+        float _lastButtonTime = -10f;
 
         public EditorInput(Camera cam) { this.cam = cam; }
 
+        public string DebugPoseSource => "Editor-Mouse";
+        public string DebugLastButton
+        {
+            get
+            {
+                UpdateDebugButton();
+                return (_lastButtonTime > 0f && Time.unscaledTime - _lastButtonTime <= 1.0f) ? _lastButtonName : "-";
+            }
+        }
+
+        void RecordButton(string name)
+        {
+            _lastButtonName = name;
+            _lastButtonTime = Time.unscaledTime;
+        }
+
+        void UpdateDebugButton()
+        {
+            if (Input.GetMouseButtonDown(0)) RecordButton("LMB");
+            else if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)) RecordButton("Enter");
+            else if (Input.GetMouseButtonDown(2)) RecordButton("MMB");
+        }
+
         Camera ActiveCam => cam != null ? cam : Camera.main;
 
-        public bool SelectPressed => Input.GetMouseButtonDown(0);
-        /// <summary>Mouse-down held state for the HUD press-and-hold elevation buttons.</summary>
-        public bool SelectHeld => Input.GetMouseButton(0);
+        public bool SelectPressed
+        {
+            get
+            {
+                if (Input.GetMouseButtonDown(0)) { RecordButton("LMB"); return true; }
+                if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)) { RecordButton("Enter"); return true; }
+                return false;
+            }
+        }
+        /// <summary>Mouse-down or Enter held state for the HUD press-and-hold elevation buttons.</summary>
+        public bool SelectHeld => Input.GetMouseButton(0)
+                               || Input.GetKey(KeyCode.Return)
+                               || Input.GetKey(KeyCode.KeypadEnter);
         public bool BackPressed => Input.GetKeyDown(KeyCode.B) || Input.GetKeyDown(KeyCode.Q) || Input.GetKeyDown(KeyCode.Escape);
-        public bool ConfirmPressed => Input.GetMouseButtonDown(2);
+        public bool ConfirmPressed
+        {
+            get
+            {
+                if (Input.GetMouseButtonDown(2)) { RecordButton("MMB"); return true; }
+                return false;
+            }
+        }
         public bool RecenterPressed => Input.GetKeyDown(KeyCode.R);
 
         /// <summary>PC preview: the mouse is the laser pointer. It can point directly at beacons and

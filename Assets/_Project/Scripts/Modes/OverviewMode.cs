@@ -360,7 +360,7 @@ namespace GhostLap
         {
             if (_focusBeacon == null || app == null || app.input == null) return;
             if (app.State != AppState.Overview) return;
-            if (!app.input.SelectPressed) return;
+            if (!(app.input.SelectPressed || app.input.ConfirmPressed)) return;
             if (app.raySelector == null || app.raySelector.Current != null) return;
 
             _focusBeacon = null;

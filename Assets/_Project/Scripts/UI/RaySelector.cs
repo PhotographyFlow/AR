@@ -18,26 +18,32 @@ namespace GhostLap
         /// <summary>Held-press time before onHold fires.</summary>
         const float HoldSeconds = 0.28f;
 
-        // Laser: slightly wider at the pointer, thinner at the hit end, additive NeonRibbon.
-        const float LaserStartWidth = 0.004f;
-        const float LaserEndWidth = 0.0025f;
+        // Laser: slightly wider at the pointer, thinner at the hit end, SPI-compatible UiOverlay.
+        const float LaserStartWidth = 0.006f;
+        const float LaserEndWidth = 0.003f;
         const float DefaultBeamLength = 2.5f;
 
-        // Hover ring laid on the hit surface.
+        // Double-ring reticle laid on the hit surface or at the beam tip.
         const int RingSegments = 32;
-        const float RingWidth = 0.0015f;
-        const float RingRadius = 0.014f;
+        const float RingWidth = 0.0025f;
+        const float RingRadius = 0.018f;
         const float RingNormalOffset = 0.005f;
 
-        static readonly Color IdleColor = new Color(0.25f, 0.95f, 1f, 1f);    // cyan
-        static readonly Color HoverColor = new Color(1f, 0.72f, 0.35f, 1f);   // amber
+        const int DotSegments = 16;
+        const float DotWidth = 0.0035f;
+        const float DotRadius = 0.0055f;
+
+        static readonly Color IdleColor = new Color(0.20f, 0.95f, 1.0f, 0.90f);    // bright cyan
+        static readonly Color HoverColor = new Color(1.0f, 0.78f, 0.25f, 1.0f);    // warm amber
         static readonly int ColorProp = Shader.PropertyToID("_Color");
 
         readonly HashSet<ButtonTarget> hovered = new HashSet<ButtonTarget>();
         public ButtonTarget Current { get; private set; }
+        public string DebugHitName { get; private set; } = "NONE";
 
         LineRenderer laser;
         LineRenderer ring;
+        LineRenderer dot;
         Material lineMat;
         bool amberTint;
 
@@ -59,6 +65,7 @@ namespace GhostLap
             {
                 ClearHover();
                 Current = null;
+                DebugHitName = "NONE";
                 SetVisualsVisible(false);
                 CancelPress();
                 wasHeld = false;
@@ -71,10 +78,67 @@ namespace GhostLap
             Ray ray = input.PointerRay;
             if (IsDegenerate(ray)) ray = input.GetRay();   // legacy/head-forward fallback only
 
-            RaycastHit hit;
-            bool didHit = Physics.Raycast(ray, out hit, maxDistance, rayMask, QueryTriggerInteraction.Collide);
-            // Nearest hit wins: the 0.9 m HUD canvas naturally covers a ~1.5 m beacon behind it.
-            ButtonTarget target = didHit ? hit.collider.GetComponentInParent<ButtonTarget>() : null;
+            RaycastHit[] hits = Physics.RaycastAll(ray, maxDistance, ~0, QueryTriggerInteraction.Collide);
+            ButtonTarget bestHudTarget = null;
+            RaycastHit bestHudHit = default;
+            float bestHudDist = float.MaxValue;
+
+            Beacon bestBeacon = null;
+            ButtonTarget bestBeaconTarget = null;
+            RaycastHit bestBeaconHit = default;
+            float bestBeaconDist = float.MaxValue;
+
+            for (int i = 0; i < hits.Length; i++)
+            {
+                RaycastHit h = hits[i];
+                if (h.collider == null) continue;
+
+                var beacon = h.collider.GetComponentInParent<Beacon>();
+                if (beacon == null)
+                {
+                    var hud = h.collider.GetComponentInParent<ButtonTarget>();
+                    if (hud != null && h.distance < bestHudDist)
+                    {
+                        bestHudDist = h.distance;
+                        bestHudTarget = hud;
+                        bestHudHit = h;
+                    }
+                }
+                else
+                {
+                    var bt = beacon.target != null ? beacon.target : h.collider.GetComponentInParent<ButtonTarget>();
+                    if (bt != null && h.distance < bestBeaconDist)
+                    {
+                        bestBeaconDist = h.distance;
+                        bestBeacon = beacon;
+                        bestBeaconTarget = bt;
+                        bestBeaconHit = h;
+                    }
+                }
+            }
+
+            ButtonTarget target = null;
+            RaycastHit hit = default;
+            if (bestHudTarget != null)
+            {
+                target = bestHudTarget;
+                hit = bestHudHit;
+                DebugHitName = target.gameObject.name;
+            }
+            else if (bestBeaconTarget != null)
+            {
+                target = bestBeaconTarget;
+                hit = bestBeaconHit;
+                DebugHitName = !object.ReferenceEquals(bestBeacon.corner, null) && !string.IsNullOrEmpty(bestBeacon.corner.id)
+                    ? bestBeacon.corner.id
+                    : "Beacon:" + bestBeacon.name;
+            }
+            else
+            {
+                DebugHitName = "NONE";
+            }
+
+            bool didHit = target != null;
 
             // hover bookkeeping
             foreach (var b in hovered)
@@ -87,12 +151,12 @@ namespace GhostLap
             }
             Current = target;
 
-            bool showCursor = input.HasControllerPointer;
             SetTint(target != null);
-            UpdateBeam(ray, didHit, hit, showCursor);
-            UpdateRing(ray, didHit, hit, showCursor);
+            UpdateBeam(ray, didHit, hit);
+            UpdateReticle(ray, didHit, hit);
 
-            UpdatePress(target, input.SelectHeld, input.SelectPressed);
+            bool pressed = input.SelectPressed || input.ConfirmPressed;
+            UpdatePress(target, input.SelectHeld, pressed);
         }
 
         void OnDestroy()
@@ -108,36 +172,39 @@ namespace GhostLap
         {
             if (laser != null) return;
 
-            var shader = Shader.Find("GhostLap/NeonRibbon");
+            var shader = Shader.Find("GhostLap/UiOverlay");
             if (shader == null)
             {
-                Debug.LogWarning("[RaySelector] GhostLap/NeonRibbon shader not found; laser/ring disabled.");
+                Debug.LogWarning("[RaySelector] GhostLap/UiOverlay shader not found; falling back to Sprites/Default.");
+                shader = Shader.Find("Sprites/Default");
+            }
+            if (shader == null)
+            {
+                Debug.LogWarning("[RaySelector] Sprites/Default shader not found; laser/reticle disabled.");
                 return;
             }
 
             lineMat = new Material(shader) { hideFlags = HideFlags.DontSave };
+            lineMat.SetTexture("_MainTex", Texture2D.whiteTexture);
             lineMat.SetColor(ColorProp, IdleColor);
-            lineMat.SetFloat("_Intensity", 2.4f);
-            lineMat.SetFloat("_Softness", 0.6f);
-            lineMat.SetFloat("_Fade", 0.9f);
+            lineMat.renderQueue = 4001;
             amberTint = false;
 
-            var laserGo = new GameObject("LaserBeam");
-            laserGo.hideFlags = HideFlags.DontSave;
-            laserGo.transform.SetParent(transform, false);
-            laser = laserGo.AddComponent<LineRenderer>();
-            ConfigureLine(laser, LaserStartWidth, LaserEndWidth, false);
-            laser.positionCount = 2;
+            laser = CreateLineRenderer("LaserBeam", LaserStartWidth, LaserEndWidth, 2, false);
+            ring = CreateLineRenderer("HoverRing", RingWidth, RingWidth, RingSegments, true);
+            dot = CreateLineRenderer("HoverDot", DotWidth, DotWidth, DotSegments, true);
+        }
 
-            var ringGo = new GameObject("HoverRing");
-            ringGo.hideFlags = HideFlags.DontSave;
-            ringGo.transform.SetParent(transform, false);
-            ring = ringGo.AddComponent<LineRenderer>();
-            ConfigureLine(ring, RingWidth, RingWidth, true);
-            ring.positionCount = RingSegments;
-
-            laser.enabled = false;
-            ring.enabled = false;
+        LineRenderer CreateLineRenderer(string goName, float startWidth, float endWidth, int positionCount, bool loop)
+        {
+            var go = new GameObject(goName);
+            go.hideFlags = HideFlags.DontSave;
+            go.transform.SetParent(transform, false);
+            var lr = go.AddComponent<LineRenderer>();
+            ConfigureLine(lr, startWidth, endWidth, loop);
+            lr.positionCount = positionCount;
+            lr.enabled = false;
+            return lr;
         }
 
         void ConfigureLine(LineRenderer lr, float startWidth, float endWidth, bool loop)
@@ -151,7 +218,7 @@ namespace GhostLap
             lr.startWidth = startWidth;
             lr.endWidth = endWidth;
             lr.widthMultiplier = 1f;
-            lr.startColor = Color.white;                // the shader owns the tint
+            lr.startColor = Color.white;                // UiOverlay multiplies v.color * _Color
             lr.endColor = Color.white;
             lr.loop = loop;
             lr.generateLightingData = false;
@@ -170,51 +237,69 @@ namespace GhostLap
         {
             if (laser != null) laser.enabled = visible;
             if (ring != null) ring.enabled = visible;
+            if (dot != null) dot.enabled = visible;
         }
 
-        void UpdateBeam(Ray ray, bool didHit, RaycastHit hit, bool show)
+        void UpdateBeam(Ray ray, bool didHit, RaycastHit hit)
         {
             if (laser == null) return;
-            if (!show)
-            {
-                laser.enabled = false;
-                return;
-            }
 
+            Vector3 start = input.HasControllerPointer
+                ? ray.origin
+                : (Camera.main != null
+                    ? Camera.main.transform.TransformPoint(new Vector3(0.18f, -0.20f, 0.12f))
+                    : ray.origin);
             Vector3 end = didHit ? hit.point : ray.origin + ray.direction * DefaultBeamLength;
-            laser.SetPosition(0, ray.origin);
+            laser.SetPosition(0, start);
             laser.SetPosition(1, end);
             laser.enabled = true;
         }
 
-        void UpdateRing(Ray ray, bool didHit, RaycastHit hit, bool show)
+        void UpdateReticle(Ray ray, bool didHit, RaycastHit hit)
         {
-            if (ring == null) return;
-            if (!show || !didHit)
-            {
-                ring.enabled = false;
-                return;
-            }
+            if (ring == null && dot == null) return;
 
-            Vector3 n = hit.normal;
-            if (n.sqrMagnitude < 1e-6f || float.IsNaN(n.x) || float.IsNaN(n.y) || float.IsNaN(n.z))
-                n = Vector3.up;
-            n.Normalize();
-            if (Vector3.Dot(n, ray.direction) > 0f) n = -n;   // offset toward the ray source
-            Vector3 center = hit.point + n * RingNormalOffset;
+            Vector3 n;
+            Vector3 center;
+            if (didHit)
+            {
+                n = hit.normal;
+                if (n.sqrMagnitude < 1e-6f || !IsFinite(n)) n = -ray.direction;
+                n.Normalize();
+                if (Vector3.Dot(n, ray.direction) > 0f) n = -n;   // offset toward the ray source
+                center = hit.point + n * RingNormalOffset;
+            }
+            else
+            {
+                n = (-ray.direction).normalized;
+                center = ray.origin + ray.direction * DefaultBeamLength;
+            }
 
             Vector3 tangent = Vector3.Cross(n, Vector3.up);
             if (tangent.sqrMagnitude < 1e-4f) tangent = Vector3.Cross(n, Vector3.right);
             tangent.Normalize();
             Vector3 bitangent = Vector3.Cross(n, tangent);
 
-            for (int i = 0; i < RingSegments; i++)
+            if (ring != null)
             {
-                float a = Mathf.PI * 2f * i / RingSegments;
-                Vector3 p = center + (tangent * Mathf.Cos(a) + bitangent * Mathf.Sin(a)) * RingRadius;
-                ring.SetPosition(i, p);
+                DrawCircle(ring, RingSegments, RingRadius, center, tangent, bitangent);
+                ring.enabled = true;
             }
-            ring.enabled = true;
+            if (dot != null)
+            {
+                DrawCircle(dot, DotSegments, DotRadius, center, tangent, bitangent);
+                dot.enabled = true;
+            }
+        }
+
+        static void DrawCircle(LineRenderer lr, int segments, float radius, Vector3 center, Vector3 tangent, Vector3 bitangent)
+        {
+            for (int i = 0; i < segments; i++)
+            {
+                float a = Mathf.PI * 2f * i / segments;
+                Vector3 p = center + (tangent * Mathf.Cos(a) + bitangent * Mathf.Sin(a)) * radius;
+                lr.SetPosition(i, p);
+            }
         }
 
         // ------------------------------------------------------- press / tap / hold

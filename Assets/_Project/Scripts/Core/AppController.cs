@@ -77,7 +77,7 @@ namespace GhostLap
             }
 
             if (raySelector == null) raySelector = GetComponentInChildren<RaySelector>();
-            raySelector.input = input;
+            if (raySelector != null) raySelector.input = input;
             if (hud == null) hud = GetComponentInChildren<HudController>();
             if (narration != null)
             {
