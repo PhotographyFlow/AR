@@ -311,11 +311,19 @@ namespace GhostLap
         /// the head to the pre-orbit global base (返回全貌); false keeps the current pose for a
         /// caller that re-places the world right after it (Recenter). With no focus this still
         /// hides the card, so every Enter/Exit path can call it blindly.</summary>
+        void SetBeaconsVisible(bool visible)
+        {
+            if (beacons == null) return;
+            foreach (var b in beacons)
+                if (b != null) b.SetVisible(visible);
+        }
+
         public void DismissCorner(bool smoothReturn = true)
         {
             _focusBeacon = null;
             if (app == null) return;
             if (app.locomotion != null) app.locomotion.StopOrbit(smoothReturn ? false : true);
+            if (app.State == AppState.Overview) SetBeaconsVisible(true);
             if (app.hud != null)
             {
                 app.hud.HideCornerCard();
@@ -364,6 +372,7 @@ namespace GhostLap
             if (app.raySelector == null || app.raySelector.Current != null) return;
 
             _focusBeacon = null;
+            SetBeaconsVisible(true);
             if (app.locomotion != null) app.locomotion.StopOrbit(true);
             if (app.hud != null)
             {
@@ -463,7 +472,7 @@ namespace GhostLap
             // (PlaceInFront already refreshed it; the anchored intro pose did not go through it).
             RefreshWorldFloor();
             ApplyBeaconHeights();   // same deterministic tiers as Init; heights never drift between enters
-            if (beacons != null) foreach (var b in beacons) if (b != null) b.SetVisible(true);
+            SetBeaconsVisible(true);
             if (dioramaRoot != null)
                 foreach (var n in new[] { "NeonCenterline", "NeonEdgeLeft", "NeonEdgeRight" })
                 {
@@ -503,7 +512,7 @@ namespace GhostLap
                 app.locomotion.ClearFollowTarget(false);
                 app.locomotion.SetWorldFloorY(null);   // never leak the sand-table floor into another mode
             }
-            if (beacons != null) foreach (var b in beacons) if (b != null) b.SetVisible(false);
+            SetBeaconsVisible(false);
             // Stay car-free on the way out: ToTheater's TheaterMode.Enter re-activates both roots
             // explicitly, and Guide/other paths must not inherit a visible ghost.
             if (trail != null) trail.enabled = false;
@@ -552,6 +561,7 @@ namespace GhostLap
             // an orbit (the opening cinematic owns the camera until Overview starts).
             if (app.State == AppState.Overview)
             {
+                SetBeaconsVisible(false);
                 var loco = app.locomotion;
                 if (loco != null) loco.StartOrbitAroundWorldPoint(b.transform.position);
                 // StartOrbit is synchronous: if it refused (not ready / bad anchor) IsOrbiting
@@ -656,15 +666,16 @@ namespace GhostLap
             }
 
 
-            // light the corners one by one while narration runs
-            float step = Mathf.Max(0.6f, app.narration.TotalIntroLength() / Mathf.Max(1, beacons.Length));
-            float next = 1.5f;
+            // light the active corners one by one (skip null/removed slots so deleted corners add no delay)
+            const float step = 0.28f;
+            float next = 0.25f;
             float timer = 0f;
             for (int i = 0; i < beacons.Length; i++)
             {
+                if (beacons[i] == null) continue;
                 while (timer < next) { timer += Time.deltaTime; yield return null; }
+                beacons[i].SetVisible(true);
                 next += step;
-                if (beacons[i] != null) beacons[i].SetVisible(true);
             }
         }
     }

@@ -167,22 +167,22 @@ namespace GhostLap
         }
 
         [Header("Zoom-in (tabletop → 1:1) / follow framing")]
-        [Tooltip("跟随相机到后车的水平距离（米）；到双车中点还要加 gap×0.55——Beat A/B 建议 10.0")]
-        public float theaterAnchorDistance = 10.0f;
-        [Tooltip("跟随相机高于双车中点的米数（Rokid 垂直半 FOV≈12.9°，建议 1.75 → 俯角≈9.7°）")]
-        public float theaterAnchorDrop = 1.75f;
+        [Tooltip("跟随相机到后车的水平距离（米）；到双车中点还要加 gap×0.55——Beat A/B 建议 7.5")]
+        public float theaterAnchorDistance = 7.5f;
+        [Tooltip("跟随相机高于双车中点的米数（3.0 m 俯视双车与弯道走线更清晰）")]
+        public float theaterAnchorDrop = 3.0f;
         [Tooltip("沙盘放大到 1:1 的时长（秒）")]
         public float zoomSeconds = 3.6f;
 
         [Header("Follow-car (1:1 theater)")]
         [Tooltip("默认开启：镜头每帧跟随两车加权中点（只平移，不接管旋转）")]
         public bool followCar = true;
-        [Tooltip("相机向赛道外侧偏移（米），避免贴护栏/穿模")]
-        public float followLateral = 2.0f;
+        [Tooltip("相机向赛道外侧偏移（米），避免贴护栏/穿模并拉开双车视角")]
+        public float followLateral = 2.6f;
         [Tooltip("撞击后 Beat C/D 的跟随距离（米）——看清碰撞/火花/CarB 停驻")]
-        public float postCrashDistance = 9.5f;
-        [Tooltip("撞击后 Beat C/D 的跟随高度（米）——俯角≈9.1°")]
-        public float postCrashHeight = 1.55f;
+        public float postCrashDistance = 8.5f;
+        [Tooltip("撞击后 Beat C/D 的跟随高度（米）")]
+        public float postCrashHeight = 2.6f;
         [Tooltip("跟随平滑时间（秒）")]
         public float followSmoothTime = 0.25f;
 
@@ -225,18 +225,23 @@ namespace GhostLap
         {
             // All-or-nothing on the exact legacy snapshot: a scene that was deliberately tuned
             // (or already updated to the new values) is never partially overwritten.
-            bool legacy = Mathf.Approximately(theaterAnchorDistance, 10.5f)
-                       && Mathf.Approximately(theaterAnchorDrop, 3.2f)
-                       && Mathf.Approximately(followLateral, 2.5f)
-                       && Mathf.Approximately(postCrashDistance, 8.0f)
-                       && Mathf.Approximately(postCrashHeight, 2.5f);
+            bool legacy = (Mathf.Approximately(theaterAnchorDistance, 10.5f)
+                        && Mathf.Approximately(theaterAnchorDrop, 3.2f)
+                        && Mathf.Approximately(followLateral, 2.5f)
+                        && Mathf.Approximately(postCrashDistance, 8.0f)
+                        && Mathf.Approximately(postCrashHeight, 2.5f))
+                       || (Mathf.Approximately(theaterAnchorDistance, 10.0f)
+                        && Mathf.Approximately(theaterAnchorDrop, 1.75f)
+                        && Mathf.Approximately(followLateral, 2.0f)
+                        && Mathf.Approximately(postCrashDistance, 9.5f)
+                        && Mathf.Approximately(postCrashHeight, 1.55f));
             if (!legacy) return;
 
-            theaterAnchorDistance = 10.0f;
-            theaterAnchorDrop = 1.75f;
-            followLateral = 2.0f;
-            postCrashDistance = 9.5f;
-            postCrashHeight = 1.55f;
+            theaterAnchorDistance = 7.5f;
+            theaterAnchorDrop = 3.0f;
+            followLateral = 2.6f;
+            postCrashDistance = 8.5f;
+            postCrashHeight = 2.6f;
         }
 
         // =====================================================================================
@@ -978,6 +983,7 @@ namespace GhostLap
                     loco.SetAutoAimTarget(null);
                     ClassicCameraPose(out Vector3 world, out Vector3 look);
                     loco.SetClassicCamera(true, world, look, true);
+                    AimPreviewPitchToward(look, 1f);
                 }
                 else
                 {
@@ -1032,6 +1038,7 @@ namespace GhostLap
             {
                 ClassicCameraPose(out Vector3 world, out Vector3 look);
                 app.locomotion.SetClassicCamera(true, world, look, false);
+                AimPreviewPitchToward(look, 1f - Mathf.Exp(-6f * Time.unscaledDeltaTime));
             }
         }
 
@@ -1519,6 +1526,30 @@ namespace GhostLap
             float height = Mathf.Lerp(theaterAnchorDrop, postCrashHeight, blend);
             loco.SetFollowWorldTarget(target, FollowOffset(tangent, s, distance, height), followSmoothTime);
             loco.SetAutoAimTarget(target, followSmoothTime);
+            AimPreviewPitchToward(target, 1f - Mathf.Exp(-6f * Time.unscaledDeltaTime));
+        }
+
+        /// <summary>Editor-only preview pitch aiming: tilts EditorHeadRotator toward the 1:1
+        /// theater subject (with a -3.5 deg upward framing bias so cars sit in the clear upper-middle
+        /// viewport above the subtitle box). No-op on device or while holding LeftAlt.</summary>
+        void AimPreviewPitchToward(Vector3 worldTarget, float lerpFactor = 1f)
+        {
+#if UNITY_EDITOR
+            if (app == null || app.cameraHead == null) return;
+            if (Input.GetKey(KeyCode.LeftAlt)) return;
+            var hr = app.cameraHead.GetComponent<EditorHeadRotator>();
+            if (hr == null) return;
+
+            Vector3 delta = worldTarget - app.cameraHead.position;
+            float horiz = new Vector2(delta.x, delta.z).magnitude;
+            if (horiz < 0.05f) return;
+
+            float desiredPitch = Mathf.Clamp(Mathf.Atan2(-delta.y, horiz) * Mathf.Rad2Deg - 3.5f, -30f, 45f);
+            float pitch = lerpFactor >= 0.999f
+                ? desiredPitch
+                : Mathf.LerpAngle(hr.PreviewPitch, desiredPitch, Mathf.Clamp01(lerpFactor));
+            hr.SetPreviewLook(pitch);
+#endif
         }
 
         /// <summary>Master-time → contact blend for the camera (live and scrub), now a pure
@@ -1554,6 +1585,15 @@ namespace GhostLap
             Vector3 offset1 = FollowOffset(tangent1, anchorS, StageChaseDistance, theaterAnchorDrop);
             Vector3 anchorWorld1 = head - offset1;
 
+#if UNITY_EDITOR
+            var hr = app.cameraHead != null ? app.cameraHead.GetComponent<EditorHeadRotator>() : null;
+            float startPitch = hr != null && hr.HasPreviewPose
+                ? hr.PreviewPitch
+                : (app.cameraHead != null ? app.cameraHead.localEulerAngles.x : 0f);
+            if (startPitch > 180f) startPitch -= 360f;
+            float endPitch = Mathf.Clamp(Mathf.Atan2(theaterAnchorDrop, StageChaseDistance) * Mathf.Rad2Deg - 3.5f, -30f, 45f);
+#endif
+
             for (float t = 0f; t < dur; t += Time.deltaTime)
             {
                 float k = Mathf.SmoothStep(0f, 1f, t / dur);
@@ -1563,11 +1603,19 @@ namespace GhostLap
                 dioramaRoot.localScale = Vector3.one * s;
                 dioramaRoot.rotation = rot;
                 dioramaRoot.position = anchor - rot * (s * anchorLocal);
+#if UNITY_EDITOR
+                if (hr != null && !Input.GetKey(KeyCode.LeftAlt))
+                    hr.SetPreviewLook(Mathf.LerpAngle(startPitch, endPitch, k));
+#endif
                 yield return null;
             }
             dioramaRoot.localScale = Vector3.one;
             dioramaRoot.rotation = rot1;
             dioramaRoot.position = anchorWorld1 - rot1 * anchorLocal;
+#if UNITY_EDITOR
+            if (hr != null && !Input.GetKey(KeyCode.LeftAlt))
+                hr.SetPreviewLook(endPitch);
+#endif
         }
 
         /// <summary>Recenter while inside the theater: keep 1:1 scale and put the two-car
@@ -1587,6 +1635,7 @@ namespace GhostLap
             dioramaRoot.localScale = Vector3.one;
             dioramaRoot.rotation = R;
             dioramaRoot.position = anchorWorld - R * anchorLocal;
+            AimPreviewPitchToward(anchorWorld, 1f);
         }
     }
 }

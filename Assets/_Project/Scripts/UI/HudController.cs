@@ -53,8 +53,9 @@ namespace GhostLap
             BuildRuntimeDecorations();
             // The theater timeline/buttons were serialized around the canvas CENTER (y≈940–1030),
             // which is inside the new subtitle band. Move that row to the true bottom safe area
-            // (y≈40–130) so the subtitle sits above it. TheaterMode itself is untouched.
+            // (y≈55–185) so the subtitle sits above it. TheaterMode itself is untouched.
             ApplyTheaterControlAnchors();
+            EnhanceInteractiveButtons();
             // Runtime migration of the old serialized subtitle strip happens AFTER the decorative
             // edge rules exist (they must be told to ignore the new layout group) and BEFORE the
             // colors are cached, so the fade logic uses the new white / light-cyan palette.
@@ -64,6 +65,7 @@ namespace GhostLap
             // A loaded/cloned HUD must never show the Overview speed/lap cluster, not even
             // for the first frame before Start or a mode transition runs.
             SetTelemetryVisible(false);
+            HideTitleChip();
         }
 
         void Start()
@@ -71,6 +73,8 @@ namespace GhostLap
             // ShowMode can run before this Start (AppController.Start -> EnterIntro), so the
             // clean state is enforced twice; repeated calls are a no-op after the first.
             SetTelemetryVisible(false);
+            HideTitleChip();
+            EnhanceInteractiveButtons();
             EnsureAllButtonColliders();
             if (Application.isPlaying) EnsureInputDebugStrip();
         }
@@ -151,18 +155,18 @@ namespace GhostLap
         System.Action _elevationStepDown, _elevationHoldDownStart, _elevationHoldDownEnd;
         bool _elevationButtonsBuilt;
 
-        static readonly Color ElevationIdleBg = new Color(0.02f, 0.03f, 0.04f, 0.72f);
-        static readonly Color ElevationHoverBg = new Color(0.10f, 0.35f, 0.45f, 0.92f);
-        static readonly Color ElevationUpAccent = new Color(0.25f, 0.95f, 1f, 0.9f);      // cyan
-        static readonly Color ElevationDownAccent = new Color(1f, 0.72f, 0.35f, 0.9f);    // warm amber
-        static readonly Color ElevationLabelInk = new Color(0.82f, 0.90f, 0.96f, 1f);
+        static readonly Color ElevationIdleBg = new Color(0.04f, 0.14f, 0.20f, 0.88f);
+        static readonly Color ElevationHoverBg = new Color(0.14f, 0.48f, 0.62f, 1.0f);
+        static readonly Color ElevationUpAccent = new Color(0.25f, 0.95f, 1f, 0.95f);      // cyan
+        static readonly Color ElevationDownAccent = new Color(1f, 0.72f, 0.35f, 0.95f);    // warm amber
+        static readonly Color ElevationLabelInk = new Color(0.95f, 0.98f, 1f, 1f);
 
-        const float ElevationButtonWidth = 210f;
-        const float ElevationButtonHeight = 76f;
-        const float ElevationButtonX = -26f;        // right edge, 26 units in
-        const float ElevationUpY = 250f;
-        const float ElevationDownY = 350f;
-        const int ElevationFontSize = 28;
+        const float ElevationButtonWidth = 320f;
+        const float ElevationButtonHeight = 116f;
+        const float ElevationButtonX = 40f;         // bottom-left edge, 40 units in (clear of right CornerCard)
+        const float ElevationUpY = 330f;            // y in [272, 388]
+        const float ElevationDownY = 190f;          // y in [132, 248], clear of ControlHint (30..72)
+        const int ElevationFontSize = 44;
 
         // --- Overview telemetry visibility (Speed/Kmh/LatG/Throttle/Brake/LapTime) ---
         // Scene default is "visible"; the flag starts applied=false so the first call always
@@ -201,33 +205,35 @@ namespace GhostLap
         Vector2 _bodyZhMin, _bodyZhMax, _bodyEnMin, _bodyEnMax;
         int _bodyZhFontSize, _bodyEnFontSize;
 
-        const int FollowLabelFontSize = 34;
-        // "视角: 经典机位" (6 CJK + colon/space) does not fit the 194-unit label rect at 34.
-        // 26 keeps every camera-mode label one line inside the existing 220-wide button.
-        const int CameraModeLabelFontSize = 26;
+        const int FollowLabelFontSize = 42;
+        const int CameraModeLabelFontSize = 38;
 
-        // Corner rows live in card-local UI units. The card is 430×520 anchored right-center; the
-        // builder's Btn_EnterTheater keeps its serialized y=-520 for event corners. Event corners
-        // stack free/back below that row; text-only corners hide the enter row, re-flow the body
-        // down the card (so its longer editorial text has room) and reuse the freed band, so there
-        // is never an empty hole.
-        const float CornerButtonWidth = 400f;
-        const float CornerButtonHeight = 80f;
-        const float CornerEventFreeRoamY = -610f;
-        const float CornerEventBackY = -700f;
-        const float CornerTextFreeRoamY = -650f;
-        const float CornerTextBackY = -740f;
-        const int CornerFreeRoamFontSize = 26;   // "自由观察中 · 点此环绕" must stay on one 400-unit line
-        const int CornerBackFontSize = 32;
+        // Corner rows live in card-local UI units. At runtime CornerCard is enlarged to
+        // 740×700 at top-right (y_center=1390 -> y in [1040, 1740]); buttons sit immediately
+        // below the card (row1 at y_local=-414, row2 at y_local=-532 -> bottom y=806).
+        const float CornerCardWidth = 740f;
+        const float CornerCardHeight = 700f;
+        static readonly Vector2 CornerCardAnchoredPos = new Vector2(-400f, 490f);
+        const float CornerButtonHeight = 104f;
+        const float CornerEventEnterWidth = 740f;
+        const float CornerFreeRoamWidth = 410f;
+        const float CornerBackWidth = 310f;
+        const float CornerFreeRoamX = -165f;
+        const float CornerBackX = 215f;
+        const float CornerEventEnterY = -414f;
+        const float CornerEventRow2Y = -532f;
+        const float CornerTextRow2Y = -414f;
+        const int CornerFreeRoamFontSize = 34;   // "自由观察中 · 点此环绕" stays one line in 410-wide button
+        const int CornerBackFontSize = 40;
 
-        static readonly Color FollowOnBg = new Color(1f, 0.72f, 0.35f, 0.92f);       // warm amber
+        static readonly Color FollowOnBg = new Color(1f, 0.72f, 0.35f, 0.94f);       // warm amber
         static readonly Color FollowOnBgHover = new Color(1f, 0.87f, 0.58f, 1f);
         static readonly Color FollowOnInk = new Color(0.07f, 0.045f, 0.01f, 1f);
-        static readonly Color FollowOffBg = new Color(0.02f, 0.03f, 0.04f, 0.85f);   // dark idle
-        static readonly Color FollowOffBgHover = new Color(0.10f, 0.20f, 0.25f, 0.95f);
-        static readonly Color FollowOffInk = new Color(0.64f, 0.74f, 0.82f, 1f);
+        static readonly Color FollowOffBg = new Color(0.04f, 0.12f, 0.18f, 0.88f);   // high-contrast OST dark teal
+        static readonly Color FollowOffBgHover = new Color(0.14f, 0.36f, 0.46f, 1f);
+        static readonly Color FollowOffInk = new Color(0.92f, 0.96f, 1f, 1f);
         static readonly Color FollowOnAccent = new Color(1f, 0.96f, 0.78f, 1f);
-        static readonly Color FollowOffAccent = new Color(0.26f, 0.55f, 0.68f, 0.9f);
+        static readonly Color FollowOffAccent = new Color(0.26f, 0.85f, 0.95f, 0.95f);
 
         /// <summary>Add Outline + Shadow to every HUD label. Both effects write vertex
         /// colours, which the GhostLap/UiOverlay shader already reads, so the always-on-top
@@ -336,8 +342,8 @@ namespace GhostLap
             rt.anchorMin = new Vector2(0f, 1f);
             rt.anchorMax = new Vector2(0f, 1f);
             rt.pivot = new Vector2(0f, 1f);
-            rt.anchoredPosition = new Vector2(56f, -36f);
-            rt.sizeDelta = new Vector2(1500f, 46f);
+            rt.anchoredPosition = new Vector2(40f, -24f);
+            rt.sizeDelta = new Vector2(820f, 42f);
 
             var t = go.GetComponent<Text>();
             t.font = FindHudFont();
@@ -390,9 +396,9 @@ namespace GhostLap
             var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(BoxCollider));
             go.transform.SetParent(transform, false);
             var rt = (RectTransform)go.transform;
-            rt.anchorMin = new Vector2(1f, 0f);
-            rt.anchorMax = new Vector2(1f, 0f);
-            rt.pivot = new Vector2(1f, 0.5f);
+            rt.anchorMin = new Vector2(0f, 0f);
+            rt.anchorMax = new Vector2(0f, 0f);
+            rt.pivot = new Vector2(0f, 0.5f);
             rt.anchoredPosition = new Vector2(ElevationButtonX, y);
             rt.sizeDelta = new Vector2(ElevationButtonWidth, ElevationButtonHeight);
 
@@ -401,7 +407,7 @@ namespace GhostLap
             bg.raycastTarget = true;
             if (_overlayMat != null) bg.material = _overlayMat;
 
-            // 6-unit state stripe on the left edge (cyan = up, amber = down), like Btn_Follow.
+            // 12-unit state stripe on the left edge (cyan = up, amber = down), like Btn_Follow.
             var accentGo = new GameObject("Accent", typeof(RectTransform), typeof(Image));
             accentGo.transform.SetParent(go.transform, false);
             var art = (RectTransform)accentGo.transform;
@@ -409,7 +415,7 @@ namespace GhostLap
             art.anchorMax = new Vector2(0f, 1f);
             art.pivot = new Vector2(0f, 0.5f);
             art.anchoredPosition = Vector2.zero;
-            art.sizeDelta = new Vector2(6f, 0f);
+            art.sizeDelta = new Vector2(12f, 0f);
             var accent = accentGo.GetComponent<Image>();
             accent.color = accentColor;
             accent.raycastTarget = false;
@@ -420,8 +426,8 @@ namespace GhostLap
             var lrt = (RectTransform)labelGo.transform;
             lrt.anchorMin = Vector2.zero;
             lrt.anchorMax = Vector2.one;
-            lrt.offsetMin = new Vector2(16f, 6f);   // clear the accent stripe
-            lrt.offsetMax = new Vector2(-8f, -6f);
+            lrt.offsetMin = new Vector2(22f, 8f);   // clear the accent stripe
+            lrt.offsetMax = new Vector2(-10f, -8f);
             var label = labelGo.GetComponent<Text>();
             label.font = FindHudFont();
             label.fontSize = ElevationFontSize;
@@ -595,14 +601,14 @@ namespace GhostLap
             rt.anchorMin = new Vector2(0.5f, 0f);
             rt.anchorMax = new Vector2(0.5f, 0f);
             rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.anchoredPosition = new Vector2(-5f, 85f);
-            rt.sizeDelta = new Vector2(220f, 90f);
+            rt.anchoredPosition = new Vector2(170f, 150f);
+            rt.sizeDelta = new Vector2(330f, 130f);
 
             _followBg = go.GetComponent<Image>();
             _followBg.raycastTarget = true;
             if (_overlayMat != null) _followBg.material = _overlayMat;
 
-            // 8-unit state stripe on the left edge; decorative only.
+            // 12-unit state stripe on the left edge; decorative only.
             var accentGo = new GameObject("Accent", typeof(RectTransform), typeof(Image));
             accentGo.transform.SetParent(go.transform, false);
             var art = (RectTransform)accentGo.transform;
@@ -610,7 +616,7 @@ namespace GhostLap
             art.anchorMax = new Vector2(0f, 1f);
             art.pivot = new Vector2(0f, 0.5f);
             art.anchoredPosition = Vector2.zero;
-            art.sizeDelta = new Vector2(8f, 0f);
+            art.sizeDelta = new Vector2(12f, 0f);
             _followAccent = accentGo.GetComponent<Image>();
             _followAccent.raycastTarget = false;
             if (_overlayMat != null) _followAccent.material = _overlayMat;
@@ -620,11 +626,11 @@ namespace GhostLap
             var lrt = (RectTransform)labelGo.transform;
             lrt.anchorMin = Vector2.zero;
             lrt.anchorMax = Vector2.one;
-            lrt.offsetMin = new Vector2(18f, 8f);   // clear the accent stripe
-            lrt.offsetMax = new Vector2(-8f, -8f);
+            lrt.offsetMin = new Vector2(22f, 8f);   // clear the accent stripe
+            lrt.offsetMax = new Vector2(-10f, -8f);
             _followLabel = labelGo.GetComponent<Text>();
             _followLabel.font = FindHudFont();
-            _followLabel.fontSize = 34;
+            _followLabel.fontSize = FollowLabelFontSize;
             _followLabel.fontStyle = FontStyle.Bold;
             _followLabel.alignment = TextAnchor.MiddleCenter;
             _followLabel.supportRichText = false;
@@ -820,13 +826,13 @@ namespace GhostLap
             rt.anchorMin = new Vector2(0.5f, 0.5f);
             rt.anchorMax = new Vector2(0.5f, 0.5f);
             rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.sizeDelta = new Vector2(CornerButtonWidth, CornerButtonHeight);
+            rt.sizeDelta = new Vector2(CornerFreeRoamWidth, CornerButtonHeight);
 
             bg = go.GetComponent<Image>();
             bg.raycastTarget = true;
             if (_overlayMat != null) bg.material = _overlayMat;
 
-            // 8-unit state stripe on the left edge; decorative only (mirrors Btn_Follow).
+            // 12-unit state stripe on the left edge; decorative only (mirrors Btn_Follow).
             var accentGo = new GameObject("Accent", typeof(RectTransform), typeof(Image));
             accentGo.transform.SetParent(go.transform, false);
             var art = (RectTransform)accentGo.transform;
@@ -834,7 +840,7 @@ namespace GhostLap
             art.anchorMax = new Vector2(0f, 1f);
             art.pivot = new Vector2(0f, 0.5f);
             art.anchoredPosition = Vector2.zero;
-            art.sizeDelta = new Vector2(8f, 0f);
+            art.sizeDelta = new Vector2(12f, 0f);
             accent = accentGo.GetComponent<Image>();
             accent.raycastTarget = false;
             if (_overlayMat != null) accent.material = _overlayMat;
@@ -844,8 +850,8 @@ namespace GhostLap
             var lrt = (RectTransform)labelGo.transform;
             lrt.anchorMin = Vector2.zero;
             lrt.anchorMax = Vector2.one;
-            lrt.offsetMin = new Vector2(18f, 8f);   // clear the accent stripe
-            lrt.offsetMax = new Vector2(-8f, -8f);
+            lrt.offsetMin = new Vector2(22f, 8f);   // clear the accent stripe
+            lrt.offsetMax = new Vector2(-10f, -8f);
             label = labelGo.GetComponent<Text>();
             label.font = FindHudFont();
             label.fontSize = fontSize;
@@ -862,7 +868,7 @@ namespace GhostLap
             // Local-space size, same conversion/pattern as the builder's HUD buttons: 400×80 UI
             // units ≈ 53×11 mm at eye distance, the 30-unit depth ≈ 4 mm.
             var col = go.GetComponent<BoxCollider>();
-            col.size = new Vector3(CornerButtonWidth, CornerButtonHeight, 30f);
+            col.size = new Vector3(CornerFreeRoamWidth, CornerButtonHeight, 30f);
             col.isTrigger = true;
 
             var btn = go.AddComponent<ButtonTarget>();
@@ -875,32 +881,68 @@ namespace GhostLap
         /// <summary>Apply the stored corner-card mode: event-row visibility, the two runtime row
         /// positions, the free-roam highlight and the body layout. Null rows are skipped, so this
         /// is safe before the buttons exist (ShowCornerCard calls it after the text).</summary>
+        void EnsureCornerCardPanelLayout()
+        {
+            if (!Application.isPlaying || cornerCardPanel == null) return;
+            var cardRt = cornerCardPanel.GetComponent<RectTransform>();
+            if (cardRt != null)
+            {
+                cardRt.sizeDelta = new Vector2(CornerCardWidth, CornerCardHeight);
+                cardRt.anchoredPosition = CornerCardAnchoredPos;
+            }
+            if (cornerCardPanel.GetComponent<Image>() == null)
+            {
+                var bg = cornerCardPanel.AddComponent<Image>();
+                bg.color = new Color(0.02f, 0.03f, 0.05f, 0.78f);
+                bg.raycastTarget = false;
+                if (_overlayMat != null) bg.material = _overlayMat;
+            }
+        }
+
         void ApplyCornerCardMode()
         {
-            if (Application.isPlaying) EnsureCornerButtons();
+            if (Application.isPlaying)
+            {
+                EnsureCornerButtons();
+                EnsureCornerCardPanelLayout();
+            }
 
             // Theater entry is driven by data.theater, never by an index: only Lisboa has it.
-            // The button keeps its serialized rect; only its visibility changes.
-            if (enterTheaterBtnGo != null) enterTheaterBtnGo.SetActive(_cornerHasEvent);
+            if (enterTheaterBtnGo != null)
+            {
+                enterTheaterBtnGo.SetActive(_cornerHasEvent);
+                if (Application.isPlaying)
+                {
+                    var ert = enterTheaterBtnGo.GetComponent<RectTransform>();
+                    if (ert != null)
+                    {
+                        ert.sizeDelta = new Vector2(CornerEventEnterWidth, CornerButtonHeight);
+                        ert.anchoredPosition = new Vector2(0f, CornerEventEnterY);
+                    }
+                }
+            }
 
-            LayoutCornerButton(_cornerFreeRoamButton,
-                               _cornerHasEvent ? CornerEventFreeRoamY : CornerTextFreeRoamY);
-            LayoutCornerButton(_cornerBackButton,
-                               _cornerHasEvent ? CornerEventBackY : CornerTextBackY);
+            float row2Y = _cornerHasEvent ? CornerEventRow2Y : CornerTextRow2Y;
+            LayoutCornerButton(_cornerFreeRoamButton, CornerFreeRoamX, row2Y, CornerFreeRoamWidth);
+            LayoutCornerButton(_cornerBackButton, CornerBackX, row2Y, CornerBackWidth);
 
             ApplyCornerFreeRoamVisual();
 
             // Editor-time calls preview the card only; rewriting scene rects would dirty the
             // scene, so the body layout runs in play mode only.
-            if (Application.isPlaying) ApplyCornerCardBodyLayout(_cornerHasEvent);
+            if (Application.isPlaying)
+            {
+                ApplyCornerCardBodyLayout(_cornerHasEvent);
+                EnsureAllButtonColliders();
+            }
         }
 
-        static void LayoutCornerButton(ButtonTarget button, float y)
+        static void LayoutCornerButton(ButtonTarget button, float x, float y, float width)
         {
             if (button == null) return;
             var rt = (RectTransform)button.transform;
-            rt.sizeDelta = new Vector2(CornerButtonWidth, CornerButtonHeight);
-            rt.anchoredPosition = new Vector2(0f, y);
+            rt.sizeDelta = new Vector2(width, CornerButtonHeight);
+            rt.anchoredPosition = new Vector2(x, y);
         }
 
         /// <summary>Free-roam row: orbiting = dim "自由移动观察" (tap to return to free walk);
@@ -947,6 +989,38 @@ namespace GhostLap
         /// never leave its re-flow on Lisboa. Play-mode only: edit-time rect writes dirty the scene.</summary>
         void ApplyCornerCardBodyLayout(bool hasEvent)
         {
+            if (cardNameZh != null)
+            {
+                var r = cardNameZh.rectTransform;
+                r.anchorMin = new Vector2(0f, 1f);
+                r.anchorMax = new Vector2(1f, 1f);
+                r.offsetMin = new Vector2(28f, -108f);
+                r.offsetMax = new Vector2(-28f, -18f);
+                cardNameZh.fontSize = 68;
+                cardNameZh.fontStyle = FontStyle.Bold;
+                cardNameZh.horizontalOverflow = HorizontalWrapMode.Wrap;
+            }
+            if (cardNameEn != null)
+            {
+                var r = cardNameEn.rectTransform;
+                r.anchorMin = new Vector2(0f, 1f);
+                r.anchorMax = new Vector2(1f, 1f);
+                r.offsetMin = new Vector2(28f, -164f);
+                r.offsetMax = new Vector2(-28f, -110f);
+                cardNameEn.fontSize = 38;
+                cardNameEn.horizontalOverflow = HorizontalWrapMode.Wrap;
+            }
+            if (cardNamePt != null)
+            {
+                var r = cardNamePt.rectTransform;
+                r.anchorMin = new Vector2(0f, 1f);
+                r.anchorMax = new Vector2(1f, 1f);
+                r.offsetMin = new Vector2(28f, -208f);
+                r.offsetMax = new Vector2(-28f, -166f);
+                cardNamePt.fontSize = 30;
+                cardNamePt.horizontalOverflow = HorizontalWrapMode.Wrap;
+            }
+
             var zh = cardBlurbZh != null ? cardBlurbZh.rectTransform : null;
             var en = cardBlurbEn != null ? cardBlurbEn.rectTransform : null;
             if (zh == null && en == null) return;
@@ -970,15 +1044,23 @@ namespace GhostLap
 
             if (zh != null)
             {
-                zh.offsetMin = hasEvent ? _bodyZhMin : new Vector2(30f, -475f);
-                zh.offsetMax = hasEvent ? _bodyZhMax : new Vector2(-30f, -275f);
-                cardBlurbZh.fontSize = hasEvent ? _bodyZhFontSize : 32;
+                zh.anchorMin = new Vector2(0f, 1f);
+                zh.anchorMax = new Vector2(1f, 1f);
+                zh.offsetMin = new Vector2(28f, -488f);
+                zh.offsetMax = new Vector2(-28f, -218f);
+                cardBlurbZh.fontSize = 44;
+                cardBlurbZh.alignment = TextAnchor.UpperLeft;
+                cardBlurbZh.horizontalOverflow = HorizontalWrapMode.Wrap;
             }
             if (en != null)
             {
-                en.offsetMin = hasEvent ? _bodyEnMin : new Vector2(30f, -605f);
-                en.offsetMax = hasEvent ? _bodyEnMax : new Vector2(-30f, -485f);
-                cardBlurbEn.fontSize = hasEvent ? _bodyEnFontSize : 26;
+                en.anchorMin = new Vector2(0f, 1f);
+                en.anchorMax = new Vector2(1f, 1f);
+                en.offsetMin = new Vector2(28f, -688f);
+                en.offsetMax = new Vector2(-28f, -496f);
+                cardBlurbEn.fontSize = 32;
+                cardBlurbEn.alignment = TextAnchor.UpperLeft;
+                cardBlurbEn.horizontalOverflow = HorizontalWrapMode.Wrap;
             }
         }
 
@@ -1107,13 +1189,89 @@ namespace GhostLap
             if (!Application.isPlaying || theaterPanel == null) return;
 
             var t = theaterPanel.transform;
-            MoveToBottom(t.Find("Btn_Replay") as RectTransform, -500f, 85f, new Vector2(240f, 90f));
-            MoveToBottom(t.Find("Btn_Slowmo") as RectTransform, -250f, 85f, new Vector2(240f, 90f));
-            MoveToBottom(t.Find("Btn_Back") as RectTransform, 240f, 85f, new Vector2(240f, 90f));
-            MoveToBottom(t.Find("Btn_Follow") as RectTransform, -5f, 85f, new Vector2(220f, 90f));
-            MoveToBottom(t.Find("TimelineFill") as RectTransform, 500f, 60f, new Vector2(600f, 16f),
+            MoveToBottom(t.Find("Btn_Replay") as RectTransform, -520f, 150f, new Vector2(310f, 130f));
+            MoveToBottom(t.Find("Btn_Slowmo") as RectTransform, -180f, 150f, new Vector2(330f, 130f));
+            MoveToBottom(t.Find("Btn_Follow") as RectTransform, 170f, 150f, new Vector2(330f, 130f));
+            MoveToBottom(t.Find("Btn_Back") as RectTransform, 505f, 150f, new Vector2(300f, 130f));
+            MoveToBottom(t.Find("TimelineFill") as RectTransform, 690f, 120f, new Vector2(520f, 22f),
                          new Vector2(0f, 0.5f));
-            MoveToBottom(t.Find("TimelineLabel") as RectTransform, 560f, 95f, new Vector2(280f, 70f));
+            MoveToBottom(t.Find("TimelineLabel") as RectTransform, 830f, 178f, new Vector2(280f, 70f));
+        }
+
+        /// <summary>Enlarge and boost contrast of the builder-serialized buttons at runtime so
+        /// every interactive control stays clearly legible on optical see-through glasses.</summary>
+        void EnhanceInteractiveButtons()
+        {
+            if (!Application.isPlaying) return;
+
+            Color stdIdle = new Color(0.05f, 0.24f, 0.34f, 0.90f);
+            Color stdHover = new Color(0.20f, 0.68f, 0.82f, 1.0f);
+            Color enterIdle = new Color(0.12f, 0.46f, 0.60f, 0.94f);
+
+            EnsureCornerCardPanelLayout();
+
+            if (enterTheaterBtn != null)
+            {
+                var ert = enterTheaterBtn.GetComponent<RectTransform>();
+                if (ert != null)
+                {
+                    ert.sizeDelta = new Vector2(CornerEventEnterWidth, CornerButtonHeight);
+                    ert.anchoredPosition = new Vector2(0f, CornerEventEnterY);
+                }
+                StyleSerializedButton(enterTheaterBtn, enterIdle, stdHover, 44, new Color(1f, 0.78f, 0.25f, 1f));
+            }
+
+            StyleSerializedButton(replayBtn, stdIdle, stdHover, 42, ElevationUpAccent);
+            StyleSerializedButton(slowmoBtn, stdIdle, stdHover, 42, ElevationUpAccent);
+            StyleSerializedButton(theaterBackBtn, stdIdle, stdHover, 42, ElevationUpAccent);
+
+            if (arrivedBtn != null)
+            {
+                MoveToBottom(arrivedBtn.GetComponent<RectTransform>(), -260f, 150f, new Vector2(460f, 126f));
+                StyleSerializedButton(arrivedBtn, stdIdle, stdHover, 44, ElevationUpAccent);
+            }
+            if (guideBackBtn != null)
+            {
+                MoveToBottom(guideBackBtn.GetComponent<RectTransform>(), 190f, 150f, new Vector2(340f, 126f));
+                StyleSerializedButton(guideBackBtn, stdIdle, stdHover, 44, ElevationUpAccent);
+            }
+
+            EnsureAllButtonColliders();
+        }
+
+        void StyleSerializedButton(ButtonTarget btn, Color idle, Color hover, int fontSize, Color accentColor)
+        {
+            if (btn == null) return;
+            btn.idleColor = idle;
+            btn.hoverColor = hover;
+            if (btn.highlightUI != null && !btn.hovered) btn.highlightUI.color = idle;
+
+            var label = btn.GetComponentInChildren<Text>(true);
+            if (label != null)
+            {
+                label.fontStyle = FontStyle.Bold;
+                label.fontSize = fontSize;
+                label.color = Color.white;
+                label.horizontalOverflow = HorizontalWrapMode.Overflow;
+                label.verticalOverflow = VerticalWrapMode.Overflow;
+                AddTextLegibility(label);
+            }
+
+            if (btn.transform.Find("Accent") == null)
+            {
+                var accentGo = new GameObject("Accent", typeof(RectTransform), typeof(Image));
+                accentGo.transform.SetParent(btn.transform, false);
+                var art = (RectTransform)accentGo.transform;
+                art.anchorMin = new Vector2(0f, 0f);
+                art.anchorMax = new Vector2(0f, 1f);
+                art.pivot = new Vector2(0f, 0.5f);
+                art.anchoredPosition = Vector2.zero;
+                art.sizeDelta = new Vector2(10f, 0f);
+                var accent = accentGo.GetComponent<Image>();
+                accent.color = accentColor;
+                accent.raycastTarget = false;
+                if (_overlayMat != null) accent.material = _overlayMat;
+            }
         }
 
         static void MoveToBottom(RectTransform rt, float x, float y, Vector2 size, Vector2? pivot = null)
@@ -1227,12 +1385,19 @@ namespace GhostLap
                 _subtitleBackingRect.gameObject.SetActive(false);
         }
 
+        void HideTitleChip()
+        {
+            if (titleChip != null && titleChip.gameObject.activeSelf)
+                titleChip.gameObject.SetActive(false);
+        }
+
         public void ShowMode(int mode)   // 0 intro, 1 overview, 2 theater, 3 guide
         {
             if (introPanel) introPanel.SetActive(mode == 0);
             if (overviewPanel) overviewPanel.SetActive(mode == 1);
             if (theaterPanel) theaterPanel.SetActive(mode == 2);
             if (guidePanel) guidePanel.SetActive(mode == 3);
+            HideTitleChip();
             HideCornerCard();
             if (aftermathPanel) aftermathPanel.SetActive(false);
             SetSlowMoActive(false);   // every mode starts at 1×; don't leak the chip across theater entries
