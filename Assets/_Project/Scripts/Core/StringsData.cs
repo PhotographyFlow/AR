@@ -11,7 +11,7 @@ namespace GhostLap
         [Serializable] public class Cue { public string id; public string zh; public string en; public AudioClip vo; public float voLen; }
         // beaconForwardMeters: optional nudge along the racing direction for the Overview beacon
         // anchor (e.g. a corner whose curvature-detection index sits before the visible bend).
-        [Serializable] public class Corner { public string id; public int order; public string nameZh; public string nameEn; public string namePt; public string blurbZh; public string blurbEn; public bool theater; public float beaconForwardMeters; }
+        [Serializable] public class Corner { public string id; public int order; public string nameZh; public string nameEn; public string namePt; public string blurbZh; public string blurbEn; public bool theater; public float beaconForwardMeters; public AudioClip vo; }
         [Serializable] public class Beat { public string id; public string zh; public string en; public AudioClip vo; public float voLen; }
         [Serializable] public class Aftermath { public string titleZh; public string titleEn; public string[] linesZh; public string[] linesEn; }
         [Serializable] public class Station { public string id; public string nameZh; public string nameEn; public string descZh; public string descEn; }

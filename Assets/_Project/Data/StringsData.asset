@@ -67,26 +67,28 @@ MonoBehaviour:
   corners:
   - id: corner_01
     order: 1
-    nameZh: "\u6587\u534E\u4E1C\u65B9\u6E7E"
+    nameZh: "\u6587\u534E\u4E1C\u65B9\u5F2F"
     nameEn: Mandarin Oriental Bend
     namePt: Curva do Hotel Mandarim
-    blurbZh: "\u4E3B\u76F4\u8DEF\u672B\u7AEF\u7684\u9AD8\u901F\u53F3\u5F2F\uFF0C\u5168\u573A\u6700\u5BBD\u5904\u63A5\u8FD1\u5341\u56DB\u7C73\u3002\u516D\u6321\u8F7B\u5E26\u65B9\u5411\uFF0C\u51FA\u5F2F\u5373\u63A5\u8461\u4EAC\u5F2F\u7684\u91CD\u5239\u533A\u3002"
-    blurbEn: "A fast right at the end of the main straight \u2014 the widest point
-      of the lap, taken in sixth with a light touch."
+    blurbZh: "\u4E3B\u76F4\u9053\u672B\u7684\u9AD8\u901F\u53F3\u5F2F\uFF0C\u5168\u573A\u6700\u5BBD\u8FD1\u5341\u56DB\u7C73\u3002\u8F66\u624B\u516D\u6321\u7EA6240km/h\u8F7B\u5E26\u65B9\u5411\u8D34\u5899\u63A0\u8FC7\uFF0C\u770B\u4F3C\u5BBD\u655E\u5B9E\u5219\u5B9A\u8C03\u5168\u5708\u2014\u2014\u6536\u6CB9\u65E9\u534A\u62CD\u4FBF\u4F1A\u4E22\u6389\u8461\u4EAC\u5F2F\u524D\u6240\u6709\u5C3E\u901F\u3002"
+    blurbEn: A 240 km/h sixth-gear right at the straight's end and the widest spot
+      at 14 m. Lifting a fraction early costs every metre of slipstream before Lisboa.
     theater: 0
     beaconForwardMeters: 0
+    vo: {fileID: 8300000, guid: 687f526bfcd4d2e4e962a9005d8feae4, type: 3}
   - id: corner_02
     order: 2
     nameZh: "\u8461\u4EAC\u5F2F"
     nameEn: Lisboa Bend
     namePt: Curva do Hotel Lisboa
-    blurbZh: "\u91CD\u5239\u8D85\u8F66\u4E3B\u6218\u573A\uFF1A1993\u5E74\u7531\u949D\u89D2\u6539\u4E3A\u9510\u89D2\uFF1B1990\u5E74\u8212\u9A6C\u8D6B\u4E0E\u54C8\u57FA\u5B81\u5728\u6B64\u76F8\u649E\uFF0C2018\u5E74Sophia
-      Fl\xF6rsch\u5728\u6B64\u4EE5276km/h\u98DE\u8DC3\u62A4\u680F\u3002"
-    blurbEn: "The great braking duel: reshaped from obtuse to sharp in 1993; Schumacher
-      and H\xE4kkinen collided here in 1990, and in 2018 Sophia Fl\xF6rsch flew over
-      the barrier at 276 km/h."
+    blurbZh: "\u4E1C\u671B\u6D0B\u91CD\u5239\u8D85\u8F66\u54BD\u5589\uFF0C1993\u5E74\u7531\u949D\u89D2\u6539\u4E3A\u9510\u89D2\u30021990\u5E74\u8212\u9A6C\u8D6B\u4E0E\u54C8\u57FA\u5B81\u5728\u6B64\u76F8\u649E\u5F00\u542F\u5341\u5E74\u5BBF\u654C\u4E89\u9738\uFF0C2018\u5E74Sophia
+      Fl\xF6rsch\u66FE\u4EE5276km/h\u98DE\u8D8A\u62A4\u680F\u3002"
+    blurbEn: "Guia's fierce 90-degree braking duel, tightened in 1993. Schumacher
+      and H\xE4kkinen collided here in 1990, and Sophia Fl\xF6rsch vaulted the barrier
+      at 276 km/h in 2018."
     theater: 1
     beaconForwardMeters: 0
+    vo: {fileID: 8300000, guid: 486b0f02060382045a56d57532147f5b, type: 3}
   - id: corner_03
     order: 3
     nameZh: 
@@ -96,6 +98,7 @@ MonoBehaviour:
     blurbEn: 
     theater: 0
     beaconForwardMeters: 0
+    vo: {fileID: 0}
   - id: corner_04
     order: 4
     nameZh: 
@@ -105,16 +108,19 @@ MonoBehaviour:
     blurbEn: 
     theater: 0
     beaconForwardMeters: 0
+    vo: {fileID: 0}
   - id: corner_05
     order: 5
     nameZh: "\u5CAD\u5357\u5F2F"
     nameEn: Lingnan Bend
     namePt: 
-    blurbZh: "\u5C71\u4E18\u8DEF\u6BB5\u7684\u957F\u534A\u5706\u5F2F\uFF0C\u4E09\u6321\u3001\u56DB\u6321\u4E4B\u95F4\u4E00\u76F4\u538B\u7740\u65B9\u5411\u3002\u62A4\u680F\u8D34\u7740\u5916\u4FA7\uFF0C\u6CA1\u6709\u4E00\u6BB5\u76F4\u8DEF\u3002"
-    blurbEn: "A long hillside semicircle, third to fourth, steering loaded all the
-      way \u2014 barriers tight on the outside."
+    blurbZh: "\u5C71\u4E18\u8DEF\u6BB5\u7EF5\u957F\u534A\u5706\uFF0C\u4E09\u81F3\u56DB\u6321\u95F4\u65B9\u5411\u76D8\u5168\u7A0B\u538B\u7A33\uFF0C\u65E0\u5239\u8F66\u76F4\u8DEF\u53EF\u5598\u606F\u3002\u5916\u4FA7\u9ED1\u9EC4\u62A4\u680F\u6B65\u6B65\u903C\u8FD1\uFF0C\u4E09\u4E2A\u5F2F\u5FC3\u8FDE\u6210\u4E00\u6C14\uFF0C\u6BD4\u62FC\u7684\u662F\u80FD\u5426\u65E9\u800C\u7A33\u5730\u56DE\u6B63\u51FA\u5F2F\u3002"
+    blurbEn: "A long hillside semicircle in third and fourth with zero straights
+      to breathe. Three apexes flow as one while outer barriers close in\u2014patience
+      decides exit speed."
     theater: 0
     beaconForwardMeters: 0
+    vo: {fileID: 8300000, guid: b58e3bf9b185d0e4ba8b97283994fd61, type: 3}
   - id: corner_06
     order: 6
     nameZh: 
@@ -124,6 +130,7 @@ MonoBehaviour:
     blurbEn: 
     theater: 0
     beaconForwardMeters: 0
+    vo: {fileID: 0}
   - id: corner_07
     order: 7
     nameZh: 
@@ -133,6 +140,7 @@ MonoBehaviour:
     blurbEn: 
     theater: 0
     beaconForwardMeters: 0
+    vo: {fileID: 0}
   - id: corner_08
     order: 8
     nameZh: 
@@ -142,46 +150,54 @@ MonoBehaviour:
     blurbEn: 
     theater: 0
     beaconForwardMeters: 0
+    vo: {fileID: 0}
   - id: corner_09
     order: 9
     nameZh: "\u53D1\u5939\u5F2F"
     nameEn: Hairpin
     namePt: 
-    blurbZh: "\u5168\u573A\u6700\u7A84\u5904\u4EC5\u4E03\u7C73\uFF0C\u4E00\u6321\u901A\u8FC7\u7684\u4E00\u767E\u516B\u5341\u5EA6\u53D1\u5939\u5F2F\u3002\u665A\u5239\u80FD\u62A2\u4F4D\u7F6E\uFF0C\u4E5F\u6700\u5BB9\u6613\u6A2A\u5728\u5F2F\u5FC3\u3002"
-    blurbEn: "Seven metres wide, first gear, a full 180-degree hairpin \u2014 late
-      braking can win a place, or cost it."
+    blurbZh: "\u5168\u573A\u6700\u7A84\u5904\u4EC5\u4E03\u7C73\u3001\u4E00\u6321\u901A\u8FC7\u7684180\xB0\u53D1\u5939\u5F2F\uFF0C\u4E25\u7981\u5E76\u884C\u8D85\u8F66\u3002\u665A\u5239\u867D\u80FD\u62A2\u5360\u5148\u673A\uFF0C\u7A0D\u6709\u62B1\u6B7B\u4FBF\u4F1A\u6A2A\u5835\u5C71\u8DEF\uFF1B\u5FC5\u987B\u7B49\u8F66\u5934\u5BF9\u51C6\u4E0B\u5761\u51FA\u53E3\u518D\u5168\u6CB9\u63A8\u51FA\u3002"
+    blurbEn: Just 7 m wide, a first-gear 180-degree hairpin where overtaking is banned.
+      Locking a brake blocks the hill; throttle waits until the nose clears the exit.
     theater: 0
     beaconForwardMeters: 0
+    vo: {fileID: 8300000, guid: 74d124b408140694b938609678f8fd8c, type: 3}
   - id: corner_10
     order: 10
     nameZh: "\u6D77\u89D2\u6E38\u9B42\u5F2F"
     nameEn: Dona Maria Bend
     namePt: Curva Dona Maria
-    blurbZh: "\u4E0B\u5C71\u9014\u4E2D\u7684\u4E0B\u5761\u53F3\u5F2F\uFF0C\u56DB\u6321\u8FDB\u3001\u4E09\u6321\u51FA\uFF0C\u5F2F\u5FC3\u8D8A\u8D70\u8D8A\u7D27\u3002\u5239\u8F66\u8981\u65E9\uFF0C\u51FA\u5F2F\u5916\u5C31\u662F\u6D77\u4E0E\u4F4E\u680F\u3002"
-    blurbEn: "A downhill right on the descent, fourth to third, tightening all the
-      way \u2014 sea and low barriers just outside."
+    blurbZh: "\u4E0B\u5C71\u5761\u9661\u8F66\u5FEB\u3001\u5F2F\u5FC3\u5374\u8D8A\u8D70\u8D8A\u7D27\u7684\u4E0B\u5761\u53F3\u5F2F\u3002\u56DB\u6321\u5207\u5165\u3001\u4E09\u6321\u54AC\u7D27\u5185\u7EBF\uFF0C\u524D\u8F6E\u627F\u53D7\u5DE8\u5927\u91CD\u5FC3\uFF1B\u5F2F\u5916\u7D27\u90BB\u5927\u6D77\u4E0E\u4F4E\u680F\uFF0C\u5F00\u9614\u89C6\u91CE\u6700\u6613\u8BA9\u4EBA\u5165\u5F2F\u8D2A\u5FEB\u5931\u624B\u3002"
+    blurbEn: "A deceptive downhill right\u2014fourth to third\u2014whose apex tightens
+      rapidly under heavy front load. Sea and low barriers wait outside to punish
+      any greedy entry."
     theater: 0
     beaconForwardMeters: 45
+    vo: {fileID: 8300000, guid: 9be9112e5fefc054bac035887736e521, type: 3}
   - id: corner_11
     order: 11
-    nameZh: "\u6F01\u7FC1\u5F2F"
+    nameZh: "\u6E14\u7FC1\u5F2F"
     nameEn: Fisherman's Bend
     namePt: 
-    blurbZh: "\u6CBF\u6C34\u5858\u8FB9\u7F18\u5212\u51FA\u7684\u957F\u5F27\uFF0C\u4E94\u6321\u8FDB\u3001\u56DB\u6321\u51FA\uFF0C\u8F66\u8EAB\u5411\u5916\u6F02\u3002\u62A4\u680F\u5C31\u5728\u6C34\u8FB9\uFF0C\u51FA\u5F2F\u540E\u522B\u6025\u7740\u7ED9\u6CB9\u3002"
-    blurbEn: "A long arc along the reservoir edge, fifth to fourth, the car drifting
-      wide \u2014 barriers right at the water."
+    blurbZh: "\u8D34\u7740\u6C34\u5858\u8FB9\u7F18\u5212\u51FA\u7684\u9AD8\u901F\u957F\u5F27\uFF0C\u4E94\u6321\u5E26\u5165\u3001\u56DB\u6321\u51FA\u5F2F\uFF0C\u8F66\u8EAB\u4E00\u8DEF\u5411\u5916\u8F7B\u6F02\u3002\u6C34\u9762\u6CE2\u5149\u5C31\u5728\u9ED1\u9EC4\u62A4\u680F\u4E4B\u5916\uFF0C\u6BEB\u65E0\u7F13\u51B2\uFF0C\u51FA\u5F2F\u8FD8\u9700\u7ACB\u523B\u6536\u6CB9\u8854\u63A5\u6700\u540E\u4E00\u5F2F\u3002"
+    blurbEn: "A fast, sweeping arc hugging the reservoir\u2014fifth into fourth\u2014as
+      the car drifts wide toward barriers with zero run-off, setting up the final
+      corner."
     theater: 0
     beaconForwardMeters: 0
+    vo: {fileID: 8300000, guid: c6fa0823029ba684bad86937fb018914, type: 3}
   - id: corner_12
     order: 12
     nameZh: "\u6C34\u5858\u5317\u89D2\u5F2F"
     nameEn: Reservoir North Corner
     namePt: 
-    blurbZh: "\u6C34\u5858\u5317\u7AEF\u7684\u53F3\u624B\u5F2F\uFF0C\u4E5D\u5341\u5EA6\u51FA\u5934\uFF0C\u4E8C\u6321\u51FA\u5F2F\u5373\u63A5\u4E3B\u76F4\u8DEF\u3002\u8FD9\u91CC\u6162\u534A\u62CD\uFF0C\u6574\u6761\u76F4\u9053\u90FD\u8981\u8FD8\u56DE\u6765\u3002"
-    blurbEn: "The right-hander at the reservoir's north tip, just past 90 degrees
-      \u2014 second gear onto the main straight."
+    blurbZh: "\u6C34\u5858\u5317\u7AEF\u7565\u8D8590\xB0\u7684\u6700\u540E\u4E00\u5F2F\uFF0C\u91CD\u5239\u964D\u5165\u4E8C\u6321\u5207\u56DE\u4E3B\u76F4\u9053\u3002\u540E\u9762\u7D27\u63A5\u4E00\u516C\u91CC\u5168\u6CB9\u76F4\u8DEF\uFF0C\u8FD9\u91CC\u6162\u51FA\u534A\u62CD\u4FBF\u4F1A\u6574\u6761\u76F4\u9053\u88AB\u8FFD\u8FD1\uFF0C\u51B2\u7EBF\u4E0E\u4E0B\u4E00\u5708\u7531\u6B64\u5B9A\u80DC\u8D1F\u3002"
+    blurbEn: Just past 90 degrees in second gear, the final gateway onto the 1 km
+      main straight. Any hesitation on throttle here costs speed all the way to the
+      finish line.
     theater: 0
     beaconForwardMeters: 0
+    vo: {fileID: 8300000, guid: 43f5587da084a9e42a4386175bd59c34, type: 3}
   lisboaBeats:
   - id: b01
     zh: "1990\u5E74\u7B2C37\u5C4A\u6FB3\u95E8\u683C\u5170\u62AB\u6CBB\uFF0CF3\u4E4B\u4E89\u662F\u4E00\u573A\u4E24\u56DE\u5408\u7684\u68CB\u5C40\uFF1A\u540415\u5708\uFF0C\u6309\u7D2F\u8BA1\u65F6\u95F4\u6392\u540D\u3002\u54C8\u57FA\u5B81\uFF082\u53F7
@@ -268,7 +284,7 @@ MonoBehaviour:
     descEn: "One of only two grandstands on the circuit, facing the big braking zone
       \u2014 the closest seats to the 1990 incident."
   - id: st2
-    nameZh: "\u6587\u534E\u4E1C\u65B9\u6E7E"
+    nameZh: "\u6587\u534E\u4E1C\u65B9\u5F2F"
     nameEn: Mandarin Oriental Bend
     descZh: "\u4E3B\u76F4\u8DEF\u672B\u7AEF\u7684\u9AD8\u901F\u53F3\u5F2F\uFF0C\u5168\u573A\u6700\u5BBD\u5904\uFF1B1990\u5E74\u65F6\u540D\u4E3A\u6E38\u8247\u4F1A\u5F2F\u3002"
     descEn: "The fast right at the end of the main straight, the circuit's widest
@@ -280,7 +296,7 @@ MonoBehaviour:
     descEn: 'The narrowest point of the lap at 7 metres: a first-gear hairpin, and
       a classic spot for a risky late-braking pass.'
   - id: st4
-    nameZh: "\u6F01\u7FC1\u5F2F"
+    nameZh: "\u6E14\u7FC1\u5F2F"
     nameEn: Fisherman's Bend
     descZh: "\u522B\u540D\u6C34\u5858\u5317\u89D2\u5F2F\uFF0C\u6CBF\u6C34\u5858\u8FB9\u7F18\u7684\u5F27\u7EBF\uFF0C\u901A\u5411\u4E3B\u76F4\u8DEF\u524D\u7684\u6700\u540E\u4E24\u4E2A\u5F2F\u3002"
     descEn: An arc along the reservoir's northern tip, leading into the final pair

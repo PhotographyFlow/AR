@@ -39,12 +39,12 @@ namespace GhostLap
         [Tooltip("场景构建时 HUD 平面的原始距离（用于等比缩放，保持屏幕字号不变）")]
         public float hudBuiltDistance = 2.0f;
         [Tooltip("场景构建时 HUD 的原始缩放")]
-        public float hudBuiltScale = 0.000294f;
+        public float hudBuiltScale = 0.00011836f;
         [Tooltip("场景构建时 HUD 的原始 Y 偏移")]
-        public float hudBuiltY = -0.26f;
+        public float hudBuiltY = 0f;
 
         [Header("Debug")]
-        [SerializeField] bool showInputDebug = true;
+        [SerializeField] bool showInputDebug = false;
 
         void Awake()
         {
@@ -55,6 +55,7 @@ namespace GhostLap
             // which is inside the new subtitle band. Move that row to the true bottom safe area
             // (y≈55–185) so the subtitle sits above it. TheaterMode itself is untouched.
             ApplyTheaterControlAnchors();
+            ApplyHintAnchors();
             EnhanceInteractiveButtons();
             // Runtime migration of the old serialized subtitle strip happens AFTER the decorative
             // edge rules exist (they must be told to ignore the new layout group) and BEFORE the
@@ -70,24 +71,47 @@ namespace GhostLap
 
         void Start()
         {
+            showInputDebug = false;
             // ShowMode can run before this Start (AppController.Start -> EnterIntro), so the
             // clean state is enforced twice; repeated calls are a no-op after the first.
             SetTelemetryVisible(false);
             HideTitleChip();
             EnhanceInteractiveButtons();
             EnsureAllButtonColliders();
-            if (Application.isPlaying) EnsureInputDebugStrip();
+            if (_inputDebugRoot != null) _inputDebugRoot.SetActive(false);
         }
 
         void Update()
         {
             if (!Application.isPlaying) return;
-            if (_inputDebugText == null) return;
-            if (_inputDebugText.gameObject.activeSelf != showInputDebug)
-                _inputDebugText.gameObject.SetActive(showInputDebug);
-            if (!showInputDebug) return;
 
             var app = AppController.I;
+            var loco = app != null ? app.locomotion : null;
+            bool liveOrbiting = (app != null && app.overview != null && app.overview.HasCornerFocus)
+                ? app.overview.IsCornerOrbiting
+                : (loco != null && loco.IsOrbiting);
+            if (cornerCardPanel != null && cornerCardPanel.activeInHierarchy && _cornerFreeRoamButton != null)
+            {
+                if (_cornerOrbiting != liveOrbiting)
+                {
+                    _cornerOrbiting = liveOrbiting;
+                    ApplyCornerFreeRoamVisual();
+                }
+            }
+            if (_driverEnterButton != null)
+            {
+                bool inIntroOrOverview = (introPanel != null && introPanel.activeSelf)
+                                      || (overviewPanel != null && overviewPanel.activeSelf);
+                bool showDriverBtn = inIntroOrOverview && (cornerCardPanel == null || !cornerCardPanel.activeSelf);
+                if (_driverEnterButton.gameObject.activeSelf != showDriverBtn)
+                    _driverEnterButton.gameObject.SetActive(showDriverBtn);
+            }
+
+            if (_inputDebugText == null) return;
+            if (_inputDebugRoot != null && _inputDebugRoot.activeSelf != showInputDebug)
+                _inputDebugRoot.SetActive(showInputDebug);
+            if (!showInputDebug) return;
+
             string ptr = "-";
             string btn = "-";
             if (app != null && app.input is RokidInput ri)
@@ -101,8 +125,23 @@ namespace GhostLap
                 btn = ei.DebugLastButton;
             }
             string hit = (app != null && app.raySelector != null) ? app.raySelector.DebugHitName : "NONE";
+            string st = app != null ? app.State.ToString() : "-";
+            Vector2 ma = (app != null && app.input != null) ? app.input.MoveAxis : Vector2.zero;
+            Vector3 lp = (loco != null && loco.LocomotionRoot != null) ? loco.LocomotionRoot.position : Vector3.zero;
+            Vector3 lr = (loco != null && loco.LocomotionRoot != null) ? loco.LocomotionRoot.eulerAngles : Vector3.zero;
+            Vector3 hlp = (app != null && app.cameraHead != null) ? app.cameraHead.localPosition : Vector3.zero;
+            Vector3 hlr = (app != null && app.cameraHead != null) ? app.cameraHead.localEulerAngles : Vector3.zero;
+            Vector3 dp = (app != null && app.dioramaRoot != null) ? app.dioramaRoot.position : Vector3.zero;
+            var focusBeacon = (app != null && app.overview != null) ? app.overview.FocusBeacon : null;
+            Vector3 f = focusBeacon != null ? focusBeacon.transform.position : (loco != null ? loco.OrbitFocus : Vector3.zero);
+            int orb = liveOrbiting ? 1 : 0;
+            float dist = (app != null && app.cameraHead != null)
+                ? Vector3.Distance(app.cameraHead.position, focusBeacon != null ? f : (liveOrbiting && loco != null ? loco.OrbitFocus : dp))
+                : 0f;
 
-            string line = $"PTR:{ptr} | HIT:{hit} | BTN:{btn}";
+            string line = $"ST:{st} ORB:{orb} DIST:{dist:F2}m | MA:({ma.x:F1},{ma.y:F1}) HIT:{hit} BTN:{btn}\n"
+                        + $"LP:({lp.x:F2},{lp.y:F2},{lp.z:F2}) DP:({dp.x:F2},{dp.y:F2},{dp.z:F2}) F:({f.x:F2},{f.y:F2},{f.z:F2})\n"
+                        + $"HLR:({hlr.x:F0},{hlr.y:F0},{hlr.z:F0}) LR:({lr.y:F0}) HLP:({hlp.x:F2},{hlp.y:F2},{hlp.z:F2})";
             if (line != _lastDebugLine)
             {
                 _lastDebugLine = line;
@@ -129,12 +168,12 @@ namespace GhostLap
         bool _introCardShifted;
         float _subtitleBaseY = SubtitleBaseYDefault;
 
-        const float SubtitleWidth = 2560f;            // 3200 canvas, 320 each side; 64 padding inside
-        const float SubtitleBaseYDefault = 470f;      // above ControlHint (top 72) and theater rows (top 130)
-        const float SubtitleBaseYTheater = 500f;      // theater timeline/buttons sit at y≈40..130
-        const int SubtitleZhFontSize = 74;            // primary: white, bold, strong outline
-        const int SubtitleEnFontSize = 48;            // secondary: light cyan-grey
-        const float IntroCardShiftY = 200f;           // lifts BigTitle/BigSub/Tag above a 5-line subtitle
+        const float SubtitleWidth = 2320f;            // 3200 canvas; clear of right elevation buttons
+        const float SubtitleBaseYDefault = 112f;      // just above ControlHint top
+        const float SubtitleBaseYTheater = 268f;      // clears enlarged 144px Theater bottom row
+        const int SubtitleZhFontSize = 44;            // compact primary: white, bold, strong outline
+        const int SubtitleEnFontSize = 30;            // compact secondary: light cyan-grey
+        const float IntroCardShiftY = 160f;
 
         CanvasGroup _cornerGroup;
         Coroutine _cornerFade;
@@ -142,6 +181,7 @@ namespace GhostLap
         GameObject _slowMoBadge;
         bool _slowMoOn;
         Text _controlHint;
+        GameObject _inputDebugRoot;
         Text _inputDebugText;
         string _lastDebugLine;
 
@@ -161,12 +201,12 @@ namespace GhostLap
         static readonly Color ElevationDownAccent = new Color(1f, 0.72f, 0.35f, 0.95f);    // warm amber
         static readonly Color ElevationLabelInk = new Color(0.95f, 0.98f, 1f, 1f);
 
-        const float ElevationButtonWidth = 320f;
-        const float ElevationButtonHeight = 116f;
-        const float ElevationButtonX = 40f;         // bottom-left edge, 40 units in (clear of right CornerCard)
-        const float ElevationUpY = 330f;            // y in [272, 388]
-        const float ElevationDownY = 190f;          // y in [132, 248], clear of ControlHint (30..72)
-        const int ElevationFontSize = 44;
+        const float ElevationButtonWidth = 340f;
+        const float ElevationButtonHeight = 130f;
+        const float ElevationButtonX = -85f;        // right-anchored offset, 85px from right edge
+        const float ElevationUpY = 330f;
+        const float ElevationDownY = 175f;
+        const int ElevationFontSize = 48;
 
         // --- Overview telemetry visibility (Speed/Kmh/LatG/Throttle/Brake/LapTime) ---
         // Scene default is "visible"; the flag starts applied=false so the first call always
@@ -205,26 +245,35 @@ namespace GhostLap
         Vector2 _bodyZhMin, _bodyZhMax, _bodyEnMin, _bodyEnMax;
         int _bodyZhFontSize, _bodyEnFontSize;
 
-        const int FollowLabelFontSize = 42;
-        const int CameraModeLabelFontSize = 38;
+        const int FollowLabelFontSize = 46;
+        const int CameraModeLabelFontSize = 42;
 
-        // Corner rows live in card-local UI units. At runtime CornerCard is enlarged to
-        // 740×700 at top-right (y_center=1390 -> y in [1040, 1740]); buttons sit immediately
-        // below the card (row1 at y_local=-414, row2 at y_local=-532 -> bottom y=806).
-        const float CornerCardWidth = 740f;
-        const float CornerCardHeight = 700f;
-        static readonly Vector2 CornerCardAnchoredPos = new Vector2(-400f, 490f);
-        const float CornerButtonHeight = 104f;
-        const float CornerEventEnterWidth = 740f;
-        const float CornerFreeRoamWidth = 410f;
-        const float CornerBackWidth = 310f;
-        const float CornerFreeRoamX = -165f;
-        const float CornerBackX = 215f;
-        const float CornerEventEnterY = -414f;
-        const float CornerEventRow2Y = -532f;
-        const float CornerTextRow2Y = -414f;
-        const int CornerFreeRoamFontSize = 34;   // "自由观察中 · 点此环绕" stays one line in 410-wide button
-        const int CornerBackFontSize = 40;
+        // Corner rows live in card-local UI units. Enlarged buttons (~2× area) stay 415px above Elevation Pad.
+        const float CornerCardWidth = 840f;
+        const float CornerCardHeight = 560f;
+        static readonly Vector2 CornerCardAnchoredPos = new Vector2(-505f, 520f);
+        const float CornerButtonHeight = 148f;
+        const float CornerEventEnterWidth = 840f;
+        const float CornerFreeRoamWidth = 480f;
+        const float CornerBackWidth = 340f;
+        const float CornerFreeRoamX = -180f;
+        const float CornerBackX = 250f;
+        const float CornerEventEnterY = -370f;
+        const float CornerEventRow2Y = -536f;
+        const float CornerTextRow2Y = -370f;
+        const int CornerFreeRoamFontSize = 44;
+        const int CornerBackFontSize = 48;
+
+        // --- Driver POV HUD (Mode 4: Häkkinen full-lap speed + throttle + brake + back) ---
+        GameObject _driverPanel;
+        Text _driverSpeedText;
+        RectTransform _driverThrottleFill;
+        RectTransform _driverBrakeFill;
+        ButtonTarget _driverEnterButton;
+        ButtonTarget _driverBackButton;
+        System.Action _onEnterDriver;
+        System.Action _onExitDriver;
+        bool _driverHudBuilt;
 
         static readonly Color FollowOnBg = new Color(1f, 0.72f, 0.35f, 0.94f);       // warm amber
         static readonly Color FollowOnBgHover = new Color(1f, 0.87f, 0.58f, 1f);
@@ -278,15 +327,14 @@ namespace GhostLap
         void BuildRuntimeDecorations()
         {
             AddEdgeRules(transform.Find("SubBacking_Backing") as RectTransform,
-                         new Color(0.25f, 0.95f, 1f, 0.9f));      // cyan
+                         new Color(0.25f, 0.95f, 1f, 0.6f));      // soft cyan
             AddEdgeRules(transform.Find("CornerCard") as RectTransform,
-                         new Color(1f, 0.72f, 0.35f, 0.85f));     // warm amber
-            AddEdgeRules(transform.Find("TheaterPanel") as RectTransform,
                          new Color(1f, 0.72f, 0.35f, 0.85f));     // warm amber
             EnsureSlowMoBadge();
             EnsureFollowButton();
             EnsureControlHint();
             EnsureElevationButtons();
+            EnsureDriverHud();
         }
 
         /// <summary>Dim one-line control reminder in the bottom-left corner. It sits below the
@@ -303,12 +351,12 @@ namespace GhostLap
             rt.anchorMin = new Vector2(0f, 0f);
             rt.anchorMax = new Vector2(0f, 0f);
             rt.pivot = new Vector2(0f, 0f);
-            rt.anchoredPosition = new Vector2(56f, 30f);
-            rt.sizeDelta = new Vector2(880f, 42f);
+            rt.anchoredPosition = new Vector2(90f, 38f);
+            rt.sizeDelta = new Vector2(960f, 34f);
 
             var t = go.GetComponent<Text>();
             t.font = FindHudFont();
-            t.fontSize = 26;
+            t.fontSize = 23;
             t.fontStyle = FontStyle.Normal;
             t.alignment = TextAnchor.MiddleLeft;
             t.color = new Color(0.62f, 0.70f, 0.78f, 0.6f);   // dim cool grey — present, not loud
@@ -336,21 +384,34 @@ namespace GhostLap
         {
             if (!Application.isPlaying || _inputDebugText != null) return;
 
-            var go = new GameObject("InputDebugStrip", typeof(RectTransform), typeof(Text));
+            var go = new GameObject("InputDebugStrip", typeof(RectTransform), typeof(Image));
             go.transform.SetParent(transform, false);
             var rt = (RectTransform)go.transform;
             rt.anchorMin = new Vector2(0f, 1f);
             rt.anchorMax = new Vector2(0f, 1f);
             rt.pivot = new Vector2(0f, 1f);
-            rt.anchoredPosition = new Vector2(40f, -24f);
-            rt.sizeDelta = new Vector2(820f, 42f);
+            rt.anchoredPosition = new Vector2(90f, -65f);
+            rt.sizeDelta = new Vector2(2100f, 152f);
 
-            var t = go.GetComponent<Text>();
+            var bg = go.GetComponent<Image>();
+            bg.color = new Color(0.02f, 0.03f, 0.05f, 0.72f);
+            bg.raycastTarget = false;
+            if (_overlayMat != null) bg.material = _overlayMat;
+
+            var labelGo = new GameObject("Label", typeof(RectTransform), typeof(Text));
+            labelGo.transform.SetParent(go.transform, false);
+            var lrt = (RectTransform)labelGo.transform;
+            lrt.anchorMin = Vector2.zero;
+            lrt.anchorMax = Vector2.one;
+            lrt.offsetMin = new Vector2(16f, 10f);
+            lrt.offsetMax = new Vector2(-16f, -10f);
+
+            var t = labelGo.GetComponent<Text>();
             t.font = FindHudFont();
-            t.fontSize = 26;
+            t.fontSize = 38;
             t.fontStyle = FontStyle.Bold;
-            t.alignment = TextAnchor.MiddleLeft;
-            t.color = new Color(0.75f, 0.96f, 1f, 0.92f);
+            t.alignment = TextAnchor.UpperLeft;
+            t.color = new Color(1f, 0.95f, 0.55f, 1f);
             t.raycastTarget = false;
             t.supportRichText = false;
             t.horizontalOverflow = HorizontalWrapMode.Overflow;
@@ -359,6 +420,7 @@ namespace GhostLap
             AddTextLegibility(t);
 
             go.SetActive(showInputDebug);
+            _inputDebugRoot = go;
             _inputDebugText = t;
         }
 
@@ -396,9 +458,9 @@ namespace GhostLap
             var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(BoxCollider));
             go.transform.SetParent(transform, false);
             var rt = (RectTransform)go.transform;
-            rt.anchorMin = new Vector2(0f, 0f);
-            rt.anchorMax = new Vector2(0f, 0f);
-            rt.pivot = new Vector2(0f, 0.5f);
+            rt.anchorMin = new Vector2(1f, 0f);
+            rt.anchorMax = new Vector2(1f, 0f);
+            rt.pivot = new Vector2(1f, 0.5f);
             rt.anchoredPosition = new Vector2(ElevationButtonX, y);
             rt.sizeDelta = new Vector2(ElevationButtonWidth, ElevationButtonHeight);
 
@@ -499,7 +561,7 @@ namespace GhostLap
             rt.anchorMax = new Vector2(1f, edge);
             rt.pivot = new Vector2(0.5f, edge);
             rt.anchoredPosition = Vector2.zero;
-            rt.sizeDelta = new Vector2(0f, 8f);
+            rt.sizeDelta = new Vector2(0f, 3f);
 
             var img = go.GetComponent<Image>();
             img.color = color;
@@ -527,8 +589,8 @@ namespace GhostLap
             rt.anchorMin = new Vector2(1f, 1f);
             rt.anchorMax = new Vector2(1f, 1f);
             rt.pivot = new Vector2(1f, 1f);
-            rt.anchoredPosition = new Vector2(-48f, -40f);
-            rt.sizeDelta = new Vector2(380f, 80f);
+            rt.anchoredPosition = new Vector2(-85f, 194f);
+            rt.sizeDelta = new Vector2(290f, 60f);
 
             var backing = new GameObject("Backing", typeof(RectTransform), typeof(Image));
             backing.transform.SetParent(badge.transform, false);
@@ -551,7 +613,7 @@ namespace GhostLap
             lrt.offsetMax = new Vector2(-14f, -8f);
             var label = labelGo.GetComponent<Text>();
             label.font = FindHudFont();
-            label.fontSize = 34;
+            label.fontSize = 28;
             label.fontStyle = FontStyle.Bold;
             label.alignment = TextAnchor.MiddleCenter;
             label.color = new Color(1f, 0.72f, 0.35f, 1f);
@@ -601,8 +663,8 @@ namespace GhostLap
             rt.anchorMin = new Vector2(0.5f, 0f);
             rt.anchorMax = new Vector2(0.5f, 0f);
             rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.anchoredPosition = new Vector2(170f, 150f);
-            rt.sizeDelta = new Vector2(330f, 130f);
+            rt.anchoredPosition = new Vector2(-110f, 170f);
+            rt.sizeDelta = new Vector2(420f, 144f);
 
             _followBg = go.GetComponent<Image>();
             _followBg.raycastTarget = true;
@@ -893,7 +955,7 @@ namespace GhostLap
             if (cornerCardPanel.GetComponent<Image>() == null)
             {
                 var bg = cornerCardPanel.AddComponent<Image>();
-                bg.color = new Color(0.02f, 0.03f, 0.05f, 0.78f);
+                bg.color = new Color(0.02f, 0.03f, 0.05f, 0.68f);
                 bg.raycastTarget = false;
                 if (_overlayMat != null) bg.material = _overlayMat;
             }
@@ -945,27 +1007,26 @@ namespace GhostLap
             rt.anchoredPosition = new Vector2(x, y);
         }
 
-        /// <summary>Free-roam row: orbiting = dim "自由移动观察" (tap to return to free walk);
-        /// free roaming = amber "自由观察中 · 点此环绕" (tap to orbit again). The back row is always
-        /// dim. ButtonTarget's idle/hover colours are kept in sync so un-hovering restores the
-        /// current state colour instead of a stale one (same contract as SetFollowActive).</summary>
+        /// <summary>Free-roam row: orbiting = warm amber "环绕中 · 点此自由" (tap to switch to
+        /// free walk); free roaming = dark teal "自由中 · 点此环绕" (tap to orbit again). ButtonTarget's
+        /// idle/hover colours are kept in sync so un-hovering restores the current state colour.</summary>
         void ApplyCornerFreeRoamVisual()
         {
             if (_cornerFreeRoamButton != null)
             {
                 bool orbiting = _cornerOrbiting;
-                Color idle = orbiting ? FollowOffBg : FollowOnBg;
-                Color hover = orbiting ? FollowOffBgHover : FollowOnBgHover;
+                Color idle = orbiting ? FollowOnBg : FollowOffBg;
+                Color hover = orbiting ? FollowOnBgHover : FollowOffBgHover;
                 _cornerFreeRoamButton.idleColor = idle;
                 _cornerFreeRoamButton.hoverColor = hover;
                 if (_cornerFreeRoamBg != null)
                     _cornerFreeRoamBg.color = _cornerFreeRoamButton.hovered ? hover : idle;
                 if (_cornerFreeRoamAccent != null)
-                    _cornerFreeRoamAccent.color = orbiting ? FollowOffAccent : FollowOnAccent;
+                    _cornerFreeRoamAccent.color = orbiting ? FollowOnAccent : FollowOffAccent;
                 if (_cornerFreeRoamLabel != null)
                 {
-                    _cornerFreeRoamLabel.text = orbiting ? "自由移动观察" : "自由观察中 · 点此环绕";
-                    _cornerFreeRoamLabel.color = orbiting ? FollowOffInk : FollowOnInk;
+                    _cornerFreeRoamLabel.text = orbiting ? "环绕中 · 点此自由" : "自由中 · 点此环绕";
+                    _cornerFreeRoamLabel.color = orbiting ? FollowOnInk : FollowOffInk;
                 }
             }
 
@@ -994,9 +1055,9 @@ namespace GhostLap
                 var r = cardNameZh.rectTransform;
                 r.anchorMin = new Vector2(0f, 1f);
                 r.anchorMax = new Vector2(1f, 1f);
-                r.offsetMin = new Vector2(28f, -108f);
-                r.offsetMax = new Vector2(-28f, -18f);
-                cardNameZh.fontSize = 68;
+                r.offsetMin = new Vector2(28f, -96f);
+                r.offsetMax = new Vector2(-28f, -16f);
+                cardNameZh.fontSize = 58;
                 cardNameZh.fontStyle = FontStyle.Bold;
                 cardNameZh.horizontalOverflow = HorizontalWrapMode.Wrap;
             }
@@ -1005,9 +1066,9 @@ namespace GhostLap
                 var r = cardNameEn.rectTransform;
                 r.anchorMin = new Vector2(0f, 1f);
                 r.anchorMax = new Vector2(1f, 1f);
-                r.offsetMin = new Vector2(28f, -164f);
-                r.offsetMax = new Vector2(-28f, -110f);
-                cardNameEn.fontSize = 38;
+                r.offsetMin = new Vector2(28f, -142f);
+                r.offsetMax = new Vector2(-28f, -98f);
+                cardNameEn.fontSize = 34;
                 cardNameEn.horizontalOverflow = HorizontalWrapMode.Wrap;
             }
             if (cardNamePt != null)
@@ -1015,9 +1076,9 @@ namespace GhostLap
                 var r = cardNamePt.rectTransform;
                 r.anchorMin = new Vector2(0f, 1f);
                 r.anchorMax = new Vector2(1f, 1f);
-                r.offsetMin = new Vector2(28f, -208f);
-                r.offsetMax = new Vector2(-28f, -166f);
-                cardNamePt.fontSize = 30;
+                r.offsetMin = new Vector2(28f, -178f);
+                r.offsetMax = new Vector2(-28f, -144f);
+                cardNamePt.fontSize = 26;
                 cardNamePt.horizontalOverflow = HorizontalWrapMode.Wrap;
             }
 
@@ -1046,9 +1107,9 @@ namespace GhostLap
             {
                 zh.anchorMin = new Vector2(0f, 1f);
                 zh.anchorMax = new Vector2(1f, 1f);
-                zh.offsetMin = new Vector2(28f, -488f);
-                zh.offsetMax = new Vector2(-28f, -218f);
-                cardBlurbZh.fontSize = 44;
+                zh.offsetMin = new Vector2(28f, -394f);
+                zh.offsetMax = new Vector2(-28f, -186f);
+                cardBlurbZh.fontSize = 36;
                 cardBlurbZh.alignment = TextAnchor.UpperLeft;
                 cardBlurbZh.horizontalOverflow = HorizontalWrapMode.Wrap;
             }
@@ -1056,9 +1117,9 @@ namespace GhostLap
             {
                 en.anchorMin = new Vector2(0f, 1f);
                 en.anchorMax = new Vector2(1f, 1f);
-                en.offsetMin = new Vector2(28f, -688f);
-                en.offsetMax = new Vector2(-28f, -496f);
-                cardBlurbEn.fontSize = 32;
+                en.offsetMin = new Vector2(28f, -544f);
+                en.offsetMax = new Vector2(-28f, -400f);
+                cardBlurbEn.fontSize = 28;
                 cardBlurbEn.alignment = TextAnchor.UpperLeft;
                 cardBlurbEn.horizontalOverflow = HorizontalWrapMode.Wrap;
             }
@@ -1087,14 +1148,13 @@ namespace GhostLap
         /// keep the same on-screen size) so UI text is never occluded by the 3D city.</summary>
         public void ApplyHudPlane()
         {
-            // fall back to the builder defaults if these fields ever deserialize as 0
-            float builtDist = hudBuiltDistance > 0.01f ? hudBuiltDistance : 2.0f;
-            float builtScale = hudBuiltScale > 1e-7f ? hudBuiltScale : 0.000294f;
-            float builtY = Mathf.Abs(hudBuiltY) > 1e-4f ? hudBuiltY : -0.26f;
-            float target = hudDistance > 0.05f ? hudDistance : 0.9f;
-            float k = Mathf.Clamp(target, 0.2f, 5f) / builtDist;
-            transform.localPosition = new Vector3(0f, builtY * k, target);
-            transform.localScale = Vector3.one * (builtScale * k);
+            const float TargetVerticalFovDeg = 13.5f;
+            const float CanvasPixelHeight = 1800f;
+            float target = hudDistance > 0.05f ? Mathf.Clamp(hudDistance, 0.2f, 5f) : 0.9f;
+            float canvasWorldHeight = 2f * target * Mathf.Tan(TargetVerticalFovDeg * 0.5f * Mathf.Deg2Rad);
+            float scale = canvasWorldHeight / CanvasPixelHeight;
+            transform.localPosition = new Vector3(0f, 0f, target);
+            transform.localScale = Vector3.one * scale;
         }
 
         /// <summary>
@@ -1117,14 +1177,16 @@ namespace GhostLap
             backing.anchorMin = new Vector2(0.5f, 0f);
             backing.anchorMax = new Vector2(0.5f, 0f);
             backing.pivot = new Vector2(0.5f, 0f);        // bottom stays fixed while height grows
-            backing.sizeDelta = new Vector2(SubtitleWidth, 160f);
+            backing.sizeDelta = new Vector2(SubtitleWidth, 120f);
             backing.anchoredPosition = new Vector2(0f, _subtitleBaseY);
+            var backingImg = backing.GetComponent<Image>();
+            if (backingImg != null) backingImg.color = new Color(0.02f, 0.03f, 0.05f, 0.38f);
 
             var vlg = backing.GetComponent<VerticalLayoutGroup>();
             if (vlg == null) vlg = backing.gameObject.AddComponent<VerticalLayoutGroup>();
             vlg.childAlignment = TextAnchor.UpperCenter;
-            vlg.padding = new RectOffset(64, 64, 26, 26);
-            vlg.spacing = 14f;
+            vlg.padding = new RectOffset(36, 36, 12, 12);
+            vlg.spacing = 6f;
             vlg.childControlWidth = true;
             vlg.childControlHeight = true;
             vlg.childForceExpandWidth = true;
@@ -1184,18 +1246,84 @@ namespace GhostLap
         /// x-range (ControlHint ends at x=936; the leftmost Replay row starts at x≈980). This is a
         /// HUD-only change — TheaterMode keeps full ownership of when those controls are shown.
         /// </summary>
+        void ApplyHintAnchors()
+        {
+            if (!Application.isPlaying) return;
+            if (hintZh != null)
+            {
+                var rt = hintZh.rectTransform;
+                rt.anchorMin = new Vector2(0.5f, 0f);
+                rt.anchorMax = new Vector2(0.5f, 0f);
+                rt.offsetMin = new Vector2(-700f, 140f);
+                rt.offsetMax = new Vector2(700f, 190f);
+            }
+            if (hintEn != null)
+            {
+                var rt = hintEn.rectTransform;
+                rt.anchorMin = new Vector2(0.5f, 0f);
+                rt.anchorMax = new Vector2(0.5f, 0f);
+                rt.offsetMin = new Vector2(-700f, 195f);
+                rt.offsetMax = new Vector2(700f, 235f);
+            }
+        }
+
+        void SetHintVisible(bool visible)
+        {
+            if (hintZh != null && hintZh.gameObject.activeSelf != visible)
+                hintZh.gameObject.SetActive(visible);
+            if (hintEn != null && hintEn.gameObject.activeSelf != visible)
+                hintEn.gameObject.SetActive(visible);
+        }
+
         void ApplyTheaterControlAnchors()
         {
             if (!Application.isPlaying || theaterPanel == null) return;
 
             var t = theaterPanel.transform;
-            MoveToBottom(t.Find("Btn_Replay") as RectTransform, -520f, 150f, new Vector2(310f, 130f));
-            MoveToBottom(t.Find("Btn_Slowmo") as RectTransform, -180f, 150f, new Vector2(330f, 130f));
-            MoveToBottom(t.Find("Btn_Follow") as RectTransform, 170f, 150f, new Vector2(330f, 130f));
-            MoveToBottom(t.Find("Btn_Back") as RectTransform, 505f, 150f, new Vector2(300f, 130f));
-            MoveToBottom(t.Find("TimelineFill") as RectTransform, 690f, 120f, new Vector2(520f, 22f),
+            var topBacking = (t.Find("TheaterTopBacking_Backing") ?? t.Find("TheaterTopBacking")) as RectTransform;
+            if (topBacking != null)
+            {
+                topBacking.anchorMin = new Vector2(0.5f, 1f);
+                topBacking.anchorMax = new Vector2(0.5f, 1f);
+                topBacking.offsetMin = new Vector2(-860f, 80f);
+                topBacking.offsetMax = new Vector2(860f, 200f);
+                var topImg = topBacking.GetComponent<Image>();
+                if (topImg != null) topImg.color = new Color(0.02f, 0.03f, 0.05f, 0.38f);
+            }
+            var beatRt = beatTitle != null ? beatTitle.rectTransform : t.Find("BeatTitle") as RectTransform;
+            if (beatRt != null)
+            {
+                beatRt.anchorMin = new Vector2(0.5f, 1f);
+                beatRt.anchorMax = new Vector2(0.5f, 1f);
+                beatRt.offsetMin = new Vector2(-840f, 142f);
+                beatRt.offsetMax = new Vector2(840f, 194f);
+                if (beatTitle != null)
+                {
+                    beatTitle.fontSize = 42;
+                    beatTitle.alignment = TextAnchor.MiddleCenter;
+                }
+            }
+            var chipsRt = factChips != null ? factChips.rectTransform : t.Find("FactChips") as RectTransform;
+            if (chipsRt != null)
+            {
+                chipsRt.anchorMin = new Vector2(0.5f, 1f);
+                chipsRt.anchorMax = new Vector2(0.5f, 1f);
+                chipsRt.offsetMin = new Vector2(-840f, 84f);
+                chipsRt.offsetMax = new Vector2(840f, 140f);
+                if (factChips != null)
+                {
+                    factChips.fontSize = 21;
+                    factChips.alignment = TextAnchor.UpperCenter;
+                }
+            }
+
+            MoveToBottom(t.Find("Btn_Replay") as RectTransform, -900f, 170f, new Vector2(340f, 144f));
+            MoveToBottom(t.Find("Btn_Slowmo") as RectTransform, -525f, 170f, new Vector2(370f, 144f));
+            MoveToBottom(t.Find("Btn_Follow") as RectTransform, -110f, 170f, new Vector2(420f, 144f));
+            MoveToBottom(t.Find("Btn_Back") as RectTransform, 290f, 170f, new Vector2(340f, 144f));
+            MoveToBottom(t.Find("TimelineFill") as RectTransform, 500f, 148f, new Vector2(480f, 20f),
                          new Vector2(0f, 0.5f));
-            MoveToBottom(t.Find("TimelineLabel") as RectTransform, 830f, 178f, new Vector2(280f, 70f));
+            MoveToBottom(t.Find("TimelineLabel") as RectTransform, 740f, 200f, new Vector2(260f, 56f));
         }
 
         /// <summary>Enlarge and boost contrast of the builder-serialized buttons at runtime so
@@ -1218,22 +1346,22 @@ namespace GhostLap
                     ert.sizeDelta = new Vector2(CornerEventEnterWidth, CornerButtonHeight);
                     ert.anchoredPosition = new Vector2(0f, CornerEventEnterY);
                 }
-                StyleSerializedButton(enterTheaterBtn, enterIdle, stdHover, 44, new Color(1f, 0.78f, 0.25f, 1f));
+                StyleSerializedButton(enterTheaterBtn, enterIdle, stdHover, 54, new Color(1f, 0.78f, 0.25f, 1f));
             }
 
-            StyleSerializedButton(replayBtn, stdIdle, stdHover, 42, ElevationUpAccent);
-            StyleSerializedButton(slowmoBtn, stdIdle, stdHover, 42, ElevationUpAccent);
-            StyleSerializedButton(theaterBackBtn, stdIdle, stdHover, 42, ElevationUpAccent);
+            StyleSerializedButton(replayBtn, stdIdle, stdHover, 46, ElevationUpAccent);
+            StyleSerializedButton(slowmoBtn, stdIdle, stdHover, 46, ElevationUpAccent);
+            StyleSerializedButton(theaterBackBtn, stdIdle, stdHover, 46, ElevationUpAccent);
 
             if (arrivedBtn != null)
             {
-                MoveToBottom(arrivedBtn.GetComponent<RectTransform>(), -260f, 150f, new Vector2(460f, 126f));
-                StyleSerializedButton(arrivedBtn, stdIdle, stdHover, 44, ElevationUpAccent);
+                MoveToBottom(arrivedBtn.GetComponent<RectTransform>(), -340f, 190f, new Vector2(620f, 156f));
+                StyleSerializedButton(arrivedBtn, stdIdle, stdHover, 54, ElevationUpAccent);
             }
             if (guideBackBtn != null)
             {
-                MoveToBottom(guideBackBtn.GetComponent<RectTransform>(), 190f, 150f, new Vector2(340f, 126f));
-                StyleSerializedButton(guideBackBtn, stdIdle, stdHover, 44, ElevationUpAccent);
+                MoveToBottom(guideBackBtn.GetComponent<RectTransform>(), 240f, 190f, new Vector2(460f, 156f));
+                StyleSerializedButton(guideBackBtn, stdIdle, stdHover, 54, ElevationUpAccent);
             }
 
             EnsureAllButtonColliders();
@@ -1324,19 +1452,31 @@ namespace GhostLap
             }
         }
 
-        /// <summary>The intro's branding block (BigTitle/BigSub/Tag) sits at y 760..1120 in the
-        /// canvas. The longest intro subtitle needs a box up to ~876, so lift the block 200 units
-        /// once at runtime; the Tag bottom becomes 1030 and keeps ~150 units of clear space above
-        /// the subtitle. Runtime-only so the serialized scene is not dirtied.</summary>
+        /// <summary>Re-anchor the intro branding block (BigTitle/BigSub/Tag) into a sleek top
+        /// banner so the entire center diorama and beacons stay unobstructed.</summary>
         void ShiftIntroCardAboveSubtitle()
         {
             if (_introCardShifted || introPanel == null) return;
             _introCardShifted = true;
 
-            foreach (var n in new[] { "BigTitle", "BigSub", "Tag" })
+            LayoutIntroBannerText("BigTitle", new Vector2(-900f, 130f), new Vector2(900f, 200f), 62);
+            LayoutIntroBannerText("BigSub", new Vector2(-900f, 88f), new Vector2(900f, 128f), 30);
+            LayoutIntroBannerText("Tag", new Vector2(-900f, 52f), new Vector2(900f, 86f), 22);
+        }
+
+        void LayoutIntroBannerText(string childName, Vector2 oMin, Vector2 oMax, int fontSize)
+        {
+            var rt = introPanel.transform.Find(childName) as RectTransform;
+            if (rt == null) return;
+            rt.anchorMin = new Vector2(0.5f, 1f);
+            rt.anchorMax = new Vector2(0.5f, 1f);
+            rt.offsetMin = oMin;
+            rt.offsetMax = oMax;
+            var t = rt.GetComponent<Text>();
+            if (t != null)
             {
-                var t = introPanel.transform.Find(n) as RectTransform;
-                if (t != null) t.anchoredPosition += new Vector2(0f, IntroCardShiftY);
+                t.fontSize = fontSize;
+                t.alignment = TextAnchor.MiddleCenter;
             }
         }
 
@@ -1374,6 +1514,7 @@ namespace GhostLap
 
         void ShowSubtitleBacking()
         {
+            SetHintVisible(false);
             if (_subtitleBackingRect != null && !_subtitleBackingRect.gameObject.activeSelf)
                 _subtitleBackingRect.gameObject.SetActive(true);
         }
@@ -1383,6 +1524,7 @@ namespace GhostLap
             SetSubtitleTextActive(false, false);
             if (_subtitleBackingRect != null && _subtitleBackingRect.gameObject.activeSelf)
                 _subtitleBackingRect.gameObject.SetActive(false);
+            SetHintVisible(true);
         }
 
         void HideTitleChip()
@@ -1391,12 +1533,236 @@ namespace GhostLap
                 titleChip.gameObject.SetActive(false);
         }
 
-        public void ShowMode(int mode)   // 0 intro, 1 overview, 2 theater, 3 guide
+        public void BindDriverModeActions(System.Action onEnterDriver, System.Action onExitDriver)
+        {
+            _onEnterDriver = onEnterDriver;
+            _onExitDriver = onExitDriver;
+            if (!Application.isPlaying) return;
+            EnsureDriverHud();
+        }
+
+        void OnEnterDriverClicked() { _onEnterDriver?.Invoke(); }
+        void OnExitDriverClicked() { _onExitDriver?.Invoke(); }
+
+        void EnsureDriverHud()
+        {
+            if (_driverHudBuilt || !Application.isPlaying) return;
+            _driverHudBuilt = true;
+
+            _driverEnterButton = CreateTopRightHudButton(
+                transform, "Btn_DriverView", "车手视角 · 全圈体验",
+                new Vector2(-90f, 190f), new Vector2(540f, 136f), 44,
+                new Color(0.10f, 0.36f, 0.50f, 0.92f), new Color(0.22f, 0.72f, 0.88f, 1f),
+                new Color(1f, 0.76f, 0.28f, 1f));
+            _driverEnterButton.onClick.AddListener(OnEnterDriverClicked);
+
+            var panelGo = new GameObject("DriverPanel", typeof(RectTransform));
+            panelGo.transform.SetParent(transform, false);
+            var prt = (RectTransform)panelGo.transform;
+            prt.anchorMin = Vector2.zero;
+            prt.anchorMax = Vector2.one;
+            prt.offsetMin = Vector2.zero;
+            prt.offsetMax = Vector2.zero;
+            _driverPanel = panelGo;
+
+            // Top-center subtle driver badge
+            var badge = new GameObject("DriverBadge", typeof(RectTransform), typeof(Image));
+            badge.transform.SetParent(panelGo.transform, false);
+            var brt = (RectTransform)badge.transform;
+            brt.anchorMin = new Vector2(0.5f, 1f);
+            brt.anchorMax = new Vector2(0.5f, 1f);
+            brt.pivot = new Vector2(0.5f, 1f);
+            brt.anchoredPosition = new Vector2(0f, 194f);
+            brt.sizeDelta = new Vector2(760f, 70f);
+            var bimg = badge.GetComponent<Image>();
+            bimg.color = new Color(0.02f, 0.03f, 0.05f, 0.62f);
+            bimg.raycastTarget = false;
+            if (_overlayMat != null) bimg.material = _overlayMat;
+
+            var badgeLabel = CreateOverlayText(badge.transform, "Label", "哈基宁 #2 · 车手全圈视角", 36,
+                                               FontStyle.Bold, TextAnchor.MiddleCenter, new Color(0.85f, 0.96f, 1f, 1f));
+            var blrt = badgeLabel.rectTransform;
+            blrt.anchorMin = Vector2.zero; blrt.anchorMax = Vector2.one;
+            blrt.offsetMin = Vector2.zero; blrt.offsetMax = Vector2.zero;
+
+            // Top-right back button (enlarged 420×148)
+            _driverBackButton = CreateTopRightHudButton(
+                panelGo.transform, "Btn_DriverBack", "返回全貌",
+                new Vector2(-90f, 190f), new Vector2(420f, 148f), 48,
+                new Color(0.05f, 0.24f, 0.34f, 0.92f), new Color(0.20f, 0.68f, 0.82f, 1f),
+                ElevationUpAccent);
+            _driverBackButton.onClick.AddListener(OnExitDriverClicked);
+
+            // Bottom-center Speed + Throttle + Brake telemetry cluster (no trail/lap/G noise)
+            var cluster = new GameObject("DriverTelemetryCluster", typeof(RectTransform), typeof(Image));
+            cluster.transform.SetParent(panelGo.transform, false);
+            var crt = (RectTransform)cluster.transform;
+            crt.anchorMin = new Vector2(0.5f, 0f);
+            crt.anchorMax = new Vector2(0.5f, 0f);
+            crt.pivot = new Vector2(0.5f, 0f);
+            crt.anchoredPosition = new Vector2(0f, 88f);
+            crt.sizeDelta = new Vector2(1060f, 236f);
+            var cimg = cluster.GetComponent<Image>();
+            cimg.color = new Color(0.02f, 0.03f, 0.05f, 0.60f);
+            cimg.raycastTarget = false;
+            if (_overlayMat != null) cimg.material = _overlayMat;
+            AddEdgeRules(crt, new Color(0.25f, 0.95f, 1f, 0.65f));
+
+            _driverSpeedText = CreateOverlayText(cluster.transform, "SpeedNum", "0", 112,
+                                                 FontStyle.Bold, TextAnchor.MiddleRight, Color.white);
+            var srt = _driverSpeedText.rectTransform;
+            srt.anchorMin = new Vector2(0.5f, 1f); srt.anchorMax = new Vector2(0.5f, 1f);
+            srt.pivot = new Vector2(0.5f, 1f);
+            srt.anchoredPosition = new Vector2(-50f, -14f);
+            srt.sizeDelta = new Vector2(360f, 120f);
+
+            var unit = CreateOverlayText(cluster.transform, "KmhUnit", "km/h", 36,
+                                         FontStyle.Bold, TextAnchor.LowerLeft, new Color(0.65f, 0.92f, 1f, 0.95f));
+            var urt = unit.rectTransform;
+            urt.anchorMin = new Vector2(0.5f, 1f); urt.anchorMax = new Vector2(0.5f, 1f);
+            urt.pivot = new Vector2(0f, 1f);
+            urt.anchoredPosition = new Vector2(145f, -54f);
+            urt.sizeDelta = new Vector2(160f, 56f);
+
+            _driverThrottleFill = CreatePedalBar(cluster.transform, "Throttle", "油门 THROTTLE",
+                                                 new Vector2(-245f, 44f), new Color(0.20f, 0.92f, 0.62f, 0.95f));
+            _driverBrakeFill = CreatePedalBar(cluster.transform, "Brake", "刹车 BRAKE",
+                                              new Vector2(245f, 44f), new Color(1f, 0.36f, 0.28f, 0.95f));
+
+            panelGo.SetActive(false);
+            EnsureAllButtonColliders();
+        }
+
+        ButtonTarget CreateTopRightHudButton(Transform parent, string name, string text,
+                                             Vector2 anchoredPos, Vector2 size, int fontSize,
+                                             Color idle, Color hover, Color accentColor)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(BoxCollider));
+            go.transform.SetParent(parent, false);
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = new Vector2(1f, 1f);
+            rt.anchorMax = new Vector2(1f, 1f);
+            rt.pivot = new Vector2(1f, 1f);
+            rt.anchoredPosition = anchoredPos;
+            rt.sizeDelta = size;
+
+            var bg = go.GetComponent<Image>();
+            bg.color = idle;
+            bg.raycastTarget = true;
+            if (_overlayMat != null) bg.material = _overlayMat;
+
+            var accentGo = new GameObject("Accent", typeof(RectTransform), typeof(Image));
+            accentGo.transform.SetParent(go.transform, false);
+            var art = (RectTransform)accentGo.transform;
+            art.anchorMin = Vector2.zero; art.anchorMax = new Vector2(0f, 1f);
+            art.pivot = new Vector2(0f, 0.5f);
+            art.anchoredPosition = Vector2.zero; art.sizeDelta = new Vector2(14f, 0f);
+            var accent = accentGo.GetComponent<Image>();
+            accent.color = accentColor;
+            accent.raycastTarget = false;
+            if (_overlayMat != null) accent.material = _overlayMat;
+
+            var label = CreateOverlayText(go.transform, "Label", text, fontSize, FontStyle.Bold,
+                                          TextAnchor.MiddleCenter, Color.white);
+            var lrt = label.rectTransform;
+            lrt.anchorMin = Vector2.zero; lrt.anchorMax = Vector2.one;
+            lrt.offsetMin = new Vector2(22f, 8f); lrt.offsetMax = new Vector2(-12f, -8f);
+
+            var col = go.GetComponent<BoxCollider>();
+            col.size = new Vector3(size.x, size.y, 30f);
+            col.isTrigger = true;
+
+            var btn = go.AddComponent<ButtonTarget>();
+            btn.highlightUI = bg;
+            btn.idleColor = idle;
+            btn.hoverColor = hover;
+            return btn;
+        }
+
+        Text CreateOverlayText(Transform parent, string name, string text, int fontSize,
+                               FontStyle style, TextAnchor align, Color color)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Text));
+            go.transform.SetParent(parent, false);
+            var t = go.GetComponent<Text>();
+            t.font = FindHudFont();
+            t.fontSize = fontSize;
+            t.fontStyle = style;
+            t.alignment = align;
+            t.color = color;
+            t.supportRichText = false;
+            t.raycastTarget = false;
+            t.horizontalOverflow = HorizontalWrapMode.Overflow;
+            t.verticalOverflow = VerticalWrapMode.Overflow;
+            t.text = text;
+            if (_overlayMat != null) t.material = _overlayMat;
+            AddTextLegibility(t);
+            return t;
+        }
+
+        RectTransform CreatePedalBar(Transform parent, string name, string caption, Vector2 pos, Color fillColor)
+        {
+            var wrap = new GameObject(name + "Wrap", typeof(RectTransform));
+            wrap.transform.SetParent(parent, false);
+            var wrt = (RectTransform)wrap.transform;
+            wrt.anchorMin = new Vector2(0.5f, 0f); wrt.anchorMax = new Vector2(0.5f, 0f);
+            wrt.pivot = new Vector2(0.5f, 0.5f);
+            wrt.anchoredPosition = pos;
+            wrt.sizeDelta = new Vector2(440f, 68f);
+
+            var cap = CreateOverlayText(wrap.transform, "Caption", caption, 26, FontStyle.Bold,
+                                        TextAnchor.UpperLeft, new Color(0.86f, 0.92f, 0.96f, 0.92f));
+            var crt = cap.rectTransform;
+            crt.anchorMin = new Vector2(0f, 1f); crt.anchorMax = new Vector2(1f, 1f);
+            crt.pivot = new Vector2(0.5f, 1f);
+            crt.anchoredPosition = Vector2.zero; crt.sizeDelta = new Vector2(0f, 34f);
+
+            var bgGo = new GameObject("Track", typeof(RectTransform), typeof(Image));
+            bgGo.transform.SetParent(wrap.transform, false);
+            var brt = (RectTransform)bgGo.transform;
+            brt.anchorMin = new Vector2(0f, 0f); brt.anchorMax = new Vector2(1f, 0f);
+            brt.pivot = new Vector2(0f, 0f);
+            brt.anchoredPosition = Vector2.zero; brt.sizeDelta = new Vector2(0f, 26f);
+            var bimg = bgGo.GetComponent<Image>();
+            bimg.color = new Color(1f, 1f, 1f, 0.14f);
+            bimg.raycastTarget = false;
+            if (_overlayMat != null) bimg.material = _overlayMat;
+
+            var fillGo = new GameObject("Fill", typeof(RectTransform), typeof(Image));
+            fillGo.transform.SetParent(bgGo.transform, false);
+            var frt = (RectTransform)fillGo.transform;
+            frt.anchorMin = Vector2.zero; frt.anchorMax = Vector2.one;
+            frt.pivot = new Vector2(0f, 0.5f);
+            frt.offsetMin = Vector2.zero; frt.offsetMax = Vector2.zero;
+            var fimg = fillGo.GetComponent<Image>();
+            fimg.color = fillColor;
+            fimg.raycastTarget = false;
+            if (_overlayMat != null) fimg.material = _overlayMat;
+            frt.localScale = new Vector3(0.001f, 1f, 1f);
+            return frt;
+        }
+
+        public void SetDriverTelemetry(float speedKmh, float throttle01, float brake01)
+        {
+            if (_driverSpeedText != null)
+                _driverSpeedText.text = Mathf.Clamp(Mathf.RoundToInt(speedKmh), 0, 400).ToString();
+            if (_driverThrottleFill != null)
+                _driverThrottleFill.localScale = new Vector3(Mathf.Max(0.001f, Mathf.Clamp01(throttle01)), 1f, 1f);
+            if (_driverBrakeFill != null)
+                _driverBrakeFill.localScale = new Vector3(Mathf.Max(0.001f, Mathf.Clamp01(brake01)), 1f, 1f);
+        }
+
+        public void ShowMode(int mode)   // 0 intro, 1 overview, 2 theater, 3 guide, 4 driver
         {
             if (introPanel) introPanel.SetActive(mode == 0);
             if (overviewPanel) overviewPanel.SetActive(mode == 1);
             if (theaterPanel) theaterPanel.SetActive(mode == 2);
             if (guidePanel) guidePanel.SetActive(mode == 3);
+            if (_driverPanel) _driverPanel.SetActive(mode == 4);
+            if (_driverEnterButton != null) _driverEnterButton.gameObject.SetActive(mode == 0 || mode == 1);
+            bool showElevation = mode != 4;
+            if (_elevationUpButton != null) _elevationUpButton.gameObject.SetActive(showElevation);
+            if (_elevationDownButton != null) _elevationDownButton.gameObject.SetActive(showElevation);
             HideTitleChip();
             HideCornerCard();
             if (aftermathPanel) aftermathPanel.SetActive(false);

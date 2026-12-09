@@ -2,6 +2,9 @@ using UnityEngine;
 #if UNITY_EDITOR
 using Rokid.UXR.Utility;
 #endif
+#if UNITY_ANDROID && !UNITY_EDITOR
+using Rokid.UXR.Module;
+#endif
 
 namespace GhostLap
 {
@@ -21,13 +24,14 @@ namespace GhostLap
         const float DefaultMaxVerticalOffset = 2.0f;
         const float PreferredNearClipPlane = 0.03f;   // close-up diorama: SDK default clips through it
 
-        const float SmoothTime = 0.18f;
+        const float SmoothTime = 0.12f;
         const float DefaultFollowSmoothTime = 0.25f;
         const float MinFollowSmoothTime = 0.05f;
         const float MaxFollowSmoothTime = 2f;
         const float AutoAimManualPauseSeconds = 2.5f;   // manual turn owns the view this long
         const float FollowMaxAcceleration = 6f;        // m/s² at tabletop scale — gentle start/stop
-        const float FollowAccelerationPerSpeed = 3f;   // 1/s — lets a fast (1:1 theater) target be tracked
+        const float FollowAccelerationPerSpeed = 12f;  // 1/s — lets a fast (1:1 theater) target be tracked tightly
+        const float MaxFollowMoveSpeed = 120f;
         const float MinForwardLengthSqr = 1e-8f;    // (1e-4)^2, per the degenerate-look contract
         const float EditorSprintMultiplier = 1.8f;
         const float EditorPrecisionMultiplier = 0.35f;   // Ctrl = fine vertical tweaks
@@ -49,7 +53,8 @@ namespace GhostLap
         const float MaxOrbitAngularSpeedDeg = 45f;
         const float MinOrbitSmoothTime = 0.05f;
         const float MaxOrbitSmoothTime = 2f;
-        const float OrbitAimSmoothTime = 0.22f;            // absolute gaze-yaw damper, s
+        const float MaxOrbitMoveSpeed = 2.4f;
+        const float OrbitHeadTurnPauseDegPerSec = 45f;
         const float OrbitReturnSmoothTime = 0.35f;         // root glide back to the global base, s
         const float OrbitReturnYawSmoothTime = 0.25f;      // heading glide back to it, s
         const float OrbitReturnPositionEpsilon = 0.002f;   // 2 mm residual: snap it away
@@ -62,6 +67,7 @@ namespace GhostLap
         Transform _rigRoot;
         Transform _locomotionRoot;
         Vector3 _baseWorldPosition;
+        Vector3 _initialRootWorldPosition;
         bool _ready;
 
         float _moveSpeed = 0.85f;
@@ -141,7 +147,13 @@ namespace GhostLap
         float _orbitSmoothTime = 0.35f;     // root position damper, s
         float _orbitAzimuthDeg;             // current orbit angle; 0 = +Z from the focus
         Vector3 _orbitPositionVelocity;     // SmoothDamp state for the root position
-        float _orbitYawVelocity;            // SmoothDampAngle state, deg/s
+        float _orbitInitialDistance;
+        float _prevHeadLocalYaw;
+        bool _hasPrevHeadLocalYaw;
+        float _smoothedHeadYawSpeed;
+        float _orbitCurrentRadius;
+        float _orbitCurrentHeight;
+        float _orbitIgnoreInputUntil;
         Vector3 _orbitBasePosition;         // root world position saved on the first start
         Quaternion _orbitBaseRotation = Quaternion.identity;   // root world rotation saved then
         Vector3 _orbitReturnPositionVelocity;   // SmoothDamp state for the return glide
@@ -158,6 +170,7 @@ namespace GhostLap
         /// <summary>The wrapper this component inserts above the tracked rig (null before Init).
         /// It is the transform the laser should ride: moving the root is what moves the head.</summary>
         public Transform LocomotionRoot => _locomotionRoot;
+        public Vector3 OrbitFocus => _orbitFocus;
 
         /// <summary>Raised exactly once when real user input (move / elevate / turn axis)
         /// interrupts an active orbit. StopOrbit, Init, ResetOffset and every mode switch never
@@ -166,6 +179,13 @@ namespace GhostLap
 
 #if UNITY_EDITOR
         bool _legacyPreviewSuppressed;
+#endif
+#if UNITY_ANDROID && !UNITY_EDITOR
+        RKCameraRig _cachedRig;
+        Component _cachedDriver;
+        System.Reflection.PropertyInfo _cachedTrackingTypeProp;
+        object _cachedRotationOnlyEnum;
+        bool _androidLocalPosAligned;
 #endif
 
         /// <summary>
@@ -220,6 +240,7 @@ namespace GhostLap
                 }
                 _ready = true;
                 ApplyOffset();
+                EnsureDeviceRotationOnlyTracking();
                 return;
             }
 
@@ -237,6 +258,13 @@ namespace GhostLap
             IsFollowing = false;
             _followVelocity = Vector3.zero;
             _followAppliedVelocity = Vector3.zero;
+#if UNITY_ANDROID && !UNITY_EDITOR
+            _cachedRig = null;
+            _cachedDriver = null;
+            _cachedTrackingTypeProp = null;
+            _cachedRotationOnlyEnum = null;
+            _androidLocalPosAligned = false;
+#endif
 
             _rigRoot = rigRoot;
 
@@ -263,6 +291,7 @@ namespace GhostLap
             }
 
             _baseWorldPosition = _locomotionRoot.position;
+            _initialRootWorldPosition = _locomotionRoot.position;
             _manualOffset = Vector3.zero;
             _velocity = Vector3.zero;
             _velocityDerivative = Vector3.zero;
@@ -275,6 +304,7 @@ namespace GhostLap
 
             _ready = true;
             ApplyOffset();
+            EnsureDeviceRotationOnlyTracking();
 
 #if UNITY_EDITOR
             SuppressLegacyPreviewController();
@@ -555,6 +585,13 @@ namespace GhostLap
             _velocityDerivative = Vector3.zero;
             _followVelocity = Vector3.zero;
             _followAppliedVelocity = Vector3.zero;
+#if UNITY_ANDROID && !UNITY_EDITOR
+            _cachedRig = null;
+            _cachedDriver = null;
+            _cachedTrackingTypeProp = null;
+            _cachedRotationOnlyEnum = null;
+            _androidLocalPosAligned = false;
+#endif
             IsFollowing = true;
         }
 
@@ -568,6 +605,13 @@ namespace GhostLap
             _locomotionRoot.position = _followTarget + _followCameraOffset - headDelta + _manualOffset;
             _followVelocity = Vector3.zero;
             _followAppliedVelocity = Vector3.zero;
+#if UNITY_ANDROID && !UNITY_EDITOR
+            _cachedRig = null;
+            _cachedDriver = null;
+            _cachedTrackingTypeProp = null;
+            _cachedRotationOnlyEnum = null;
+            _androidLocalPosAligned = false;
+#endif
         }
 
         /// <summary>
@@ -647,6 +691,13 @@ namespace GhostLap
             // so the first frame after leaving the mode cannot inherit a stale glide/velocity.
             _followVelocity = Vector3.zero;
             _followAppliedVelocity = Vector3.zero;
+#if UNITY_ANDROID && !UNITY_EDITOR
+            _cachedRig = null;
+            _cachedDriver = null;
+            _cachedTrackingTypeProp = null;
+            _cachedRotationOnlyEnum = null;
+            _androidLocalPosAligned = false;
+#endif
             _velocity = Vector3.zero;
             _velocityDerivative = Vector3.zero;
             _turnVelocity = 0f;
@@ -723,6 +774,13 @@ namespace GhostLap
             IsFollowing = false;
             _followVelocity = Vector3.zero;
             _followAppliedVelocity = Vector3.zero;
+#if UNITY_ANDROID && !UNITY_EDITOR
+            _cachedRig = null;
+            _cachedDriver = null;
+            _cachedTrackingTypeProp = null;
+            _cachedRotationOnlyEnum = null;
+            _androidLocalPosAligned = false;
+#endif
             _velocity = Vector3.zero;
             _velocityDerivative = Vector3.zero;
             _manualOffset = Vector3.zero;
@@ -743,19 +801,24 @@ namespace GhostLap
         /// StopOrbit(false) still returns to the original global view. Safe to call every frame;
         /// the first circle point is approached by the damper, never snapped.
         /// </summary>
-        public void StartOrbitAroundWorldPoint(Vector3 focusWorldPos, float radius = 0.72f,
-                                               float heightOffset = 0.36f, float angularSpeedDeg = 10f,
-                                               float smoothTime = 0.35f)
+        public void StartOrbitAroundWorldPoint(Vector3 focusWorldPos, float radius = 0.55f,
+                                               float heightOffset = 0.30f, float angularSpeedDeg = 18f,
+                                               float smoothTime = 0.28f)
         {
             if (!IsFinite(focusWorldPos)) return;
             if (!_ready || _locomotionRoot == null || _headCamera == null || _input == null) return;
+            if (Vector3.Distance(_headCamera.position, focusWorldPos) > 10.0f)
+            {
+                Debug.LogWarning($"[GhostLap] StartOrbitAroundWorldPoint ignored: focusWorldPos {focusWorldPos} is too far from head {_headCamera.position}.", this);
+                return;
+            }
 
             // NaN/Inf must fall back to the documented defaults BEFORE the clamp (Clamp(NaN)
             // is implementation-defined and would poison every later frame).
-            if (float.IsNaN(radius) || float.IsInfinity(radius)) radius = 0.72f;
-            if (float.IsNaN(heightOffset) || float.IsInfinity(heightOffset)) heightOffset = 0.36f;
-            if (float.IsNaN(angularSpeedDeg) || float.IsInfinity(angularSpeedDeg)) angularSpeedDeg = 10f;
-            if (float.IsNaN(smoothTime) || float.IsInfinity(smoothTime)) smoothTime = 0.35f;
+            if (float.IsNaN(radius) || float.IsInfinity(radius)) radius = 0.55f;
+            if (float.IsNaN(heightOffset) || float.IsInfinity(heightOffset)) heightOffset = 0.30f;
+            if (float.IsNaN(angularSpeedDeg) || float.IsInfinity(angularSpeedDeg)) angularSpeedDeg = 18f;
+            if (float.IsNaN(smoothTime) || float.IsInfinity(smoothTime)) smoothTime = 0.28f;
 
             radius = Mathf.Clamp(radius, MinOrbitRadius, MaxOrbitRadius);
             heightOffset = Mathf.Clamp(heightOffset, 0f, MaxOrbitHeightOffset);
@@ -778,6 +841,13 @@ namespace GhostLap
             IsFollowing = false;
             _followVelocity = Vector3.zero;
             _followAppliedVelocity = Vector3.zero;
+#if UNITY_ANDROID && !UNITY_EDITOR
+            _cachedRig = null;
+            _cachedDriver = null;
+            _cachedTrackingTypeProp = null;
+            _cachedRotationOnlyEnum = null;
+            _androidLocalPosAligned = false;
+#endif
             ClearAutoAim();
             ClearClassic();
             _manualOffset = Vector3.zero;
@@ -810,12 +880,18 @@ namespace GhostLap
             _orbitAngularSpeedDeg = angularSpeedDeg;
             _orbitSmoothTime = smoothTime;
             _orbitAzimuthDeg = startAzimuthDeg;
+            _orbitInitialDistance = Vector3.Distance(_headCamera.position, focusWorldPos);
+            _orbitCurrentRadius = Mathf.Clamp(flat.magnitude, MinOrbitRadius, 6.0f);
+            _orbitCurrentHeight = _headCamera.position.y - focusWorldPos.y;
+            _orbitIgnoreInputUntil = Time.unscaledTime + 0.45f;
+            _prevHeadLocalYaw = _headCamera.localEulerAngles.y;
+            _hasPrevHeadLocalYaw = true;
+            _smoothedHeadYawSpeed = 0f;
 
             // A fresh start cancels a running return and every damper: the first circle point is
-            // approached from whatever root pose exists right now, with no inherited velocity.
+            // approached monotonically from the current polar coordinates, with no velocity memory.
             _orbitReturnActive = false;
             _orbitPositionVelocity = Vector3.zero;
-            _orbitYawVelocity = 0f;
             _orbitReturnPositionVelocity = Vector3.zero;
             _orbitReturnYawVelocity = 0f;
 
@@ -844,7 +920,6 @@ namespace GhostLap
             if (!IsOrbiting && !_orbitReturnActive && !_orbitBaseValid) return;
 
             _orbitPositionVelocity = Vector3.zero;
-            _orbitYawVelocity = 0f;
             _orbitReturnPositionVelocity = Vector3.zero;
             _orbitReturnYawVelocity = 0f;
 
@@ -888,6 +963,8 @@ namespace GhostLap
                 return;
             }
 
+            EnsureDeviceRotationOnlyTracking();
+
 #if UNITY_EDITOR
             SuppressLegacyPreviewController();
 #endif
@@ -910,7 +987,6 @@ namespace GhostLap
                     _orbitReturnPositionVelocity = Vector3.zero;
                     _orbitReturnYawVelocity = 0f;
                     _orbitPositionVelocity = Vector3.zero;
-                    _orbitYawVelocity = 0f;
                     _baseWorldPosition = _locomotionRoot.position;
                     _manualOffset = Vector3.zero;
                     _velocity = Vector3.zero;
@@ -926,7 +1002,7 @@ namespace GhostLap
             }
             else if (IsOrbiting)
             {
-                if (HasUserOrbitInput())
+                if (Time.unscaledTime >= _orbitIgnoreInputUntil && HasUserOrbitInput())
                 {
                     // Park the current pose as the free base (no pop), then tell the UI exactly
                     // once. StopOrbit itself never raises the event; this is the only site.
@@ -945,6 +1021,34 @@ namespace GhostLap
             if (_classicActive)
             {
                 ApplyClassicPose(dt, false);
+                return;
+            }
+
+            Vector2 move = _input.MoveAxis;
+            if (float.IsNaN(move.x) || float.IsInfinity(move.x)) move.x = 0f;
+            if (float.IsNaN(move.y) || float.IsInfinity(move.y)) move.y = 0f;
+            move.x = Mathf.Clamp(move.x, -1f, 1f);
+            move.y = Mathf.Clamp(move.y, -1f, 1f);
+
+            float elevateAxis = _allowVertical ? _input.ElevateAxis : 0f;
+            if (float.IsNaN(elevateAxis) || float.IsInfinity(elevateAxis)) elevateAxis = 0f;
+            float elevate = _allowVertical ? Mathf.Clamp(elevateAxis + _holdElevation, -1f, 1f) : 0f;
+
+            float turn = _allowTurn ? _input.TurnAxis : 0f;
+            if (float.IsNaN(turn) || float.IsInfinity(turn)) turn = 0f;
+            turn = Mathf.Clamp(turn, -1f, 1f);
+
+            if (!IsFollowing && !_autoAimActive
+                && move.sqrMagnitude < 1e-6f
+                && Mathf.Abs(elevate) < 1e-4f
+                && Mathf.Abs(turn) < 1e-4f
+                && _velocity.sqrMagnitude < 1e-8f
+                && Mathf.Abs(_turnVelocity) < TurnSpeedEpsilon)
+            {
+                _velocity = Vector3.zero;
+                _velocityDerivative = Vector3.zero;
+                _turnVelocity = 0f;
+                _turnVelocityDerivative = 0f;
                 return;
             }
 
@@ -972,9 +1076,8 @@ namespace GhostLap
 
             Vector3 right = Vector3.Cross(Vector3.up, forward);
 
-            Vector2 move = _input.MoveAxis;
-            float strafe = Mathf.Clamp(move.x, -1f, 1f);
-            float advance = Mathf.Clamp(move.y, -1f, 1f);
+            float strafe = move.x;
+            float advance = move.y;
 
             float speed = _moveSpeed;
 #if UNITY_EDITOR
@@ -987,9 +1090,6 @@ namespace GhostLap
             {
                 // The HUD hold rides the same axis as the stick/keys, so one path owns the
                 // damper, the profile clamp and the world floor for every free/follow profile.
-                float elevateAxis = _input.ElevateAxis;
-                if (float.IsNaN(elevateAxis) || float.IsInfinity(elevateAxis)) elevateAxis = 0f;
-                float elevate = Mathf.Clamp(elevateAxis + _holdElevation, -1f, 1f);
 #if UNITY_EDITOR
                 // Vertical fine control only; the walk sprint above is unchanged. Shift wins if
                 // both modifiers are held, so the fast path is never silently throttled.
@@ -1182,71 +1282,59 @@ namespace GhostLap
             float speed = Mathf.Max(desiredVelocity.magnitude, _followAppliedVelocity.magnitude);
             float maxDeltaV = Mathf.Max(FollowMaxAcceleration, speed * FollowAccelerationPerSpeed) * dt;
             Vector3 applied = Vector3.MoveTowards(_followAppliedVelocity, desiredVelocity, maxDeltaV);
+            applied = Vector3.ClampMagnitude(applied, MaxFollowMoveSpeed);
 
             _followAppliedVelocity = applied;
             _followVelocity = applied;   // keep the damper state in sync with what was applied
-            _locomotionRoot.position = current + applied * dt;
+            Vector3 nextPos = current + applied * dt;
+            if (IsFinite(nextPos)) _locomotionRoot.position = nextPos;
         }
 
         /// <summary>
-        /// One orbit frame: advance the azimuth, place the visible HEAD on the circle and yaw-aim
-        /// it at the focus. The ROOT is damped (not the head) because head tracking owns the
-        /// head's local pose; the head delta is measured BEFORE the move, so headCamera.position
-        /// lands on the circle exactly. Rotation is yaw only, pivoting on the eyes — pitch/roll are
-        /// never written here.
+        /// One orbit frame: monotonically contract polar (radius, height) toward the target
+        /// orbit circle around _orbitFocus, then smoothly rotate azimuth when the user's head
+        /// is relatively steady. Stateless polar Lerp guarantees it can never overshoot or fly away.
         /// </summary>
         void UpdateOrbit(float dt)
         {
             if (_locomotionRoot == null || _headCamera == null) return;
-            if (dt <= 0f) return;   // paused / zero step: keep the pose, do not advance
+            if (dt <= 0f) return;
 
-            _orbitAzimuthDeg += _orbitAngularSpeedDeg * dt;
-            _orbitAzimuthDeg = Mathf.Repeat(_orbitAzimuthDeg, 360f);   // bounded: precision-safe
+            float headLocalYaw = _headCamera.localEulerAngles.y;
+            float rawHeadYawSpeed = 0f;
+            if (_hasPrevHeadLocalYaw)
+                rawHeadYawSpeed = Mathf.Abs(Mathf.DeltaAngle(_prevHeadLocalYaw, headLocalYaw)) / Mathf.Max(dt, 1e-4f);
+            _prevHeadLocalYaw = headLocalYaw;
+            _hasPrevHeadLocalYaw = true;
+            _smoothedHeadYawSpeed = Mathf.Lerp(_smoothedHeadYawSpeed, rawHeadYawSpeed, 1f - Mathf.Exp(-8f * dt));
+
+            float k = 1f - Mathf.Exp(-4.5f * dt);
+            _orbitCurrentRadius = Mathf.Lerp(_orbitCurrentRadius, _orbitRadius, k);
+            _orbitCurrentHeight = Mathf.Lerp(_orbitCurrentHeight, _orbitHeightOffset, k);
+
+            float dAz = 0f;
+            bool convergedToOrbit = Mathf.Abs(_orbitCurrentRadius - _orbitRadius) < 0.25f;
+            if (convergedToOrbit && _smoothedHeadYawSpeed < OrbitHeadTurnPauseDegPerSec && _orbitAngularSpeedDeg > 0f)
+            {
+                dAz = _orbitAngularSpeedDeg * dt;
+                _orbitAzimuthDeg = Mathf.Repeat(_orbitAzimuthDeg + dAz, 360f);
+            }
 
             float azRad = _orbitAzimuthDeg * Mathf.Deg2Rad;
-            Vector3 desiredHead = _orbitFocus
-                                  + new Vector3(Mathf.Sin(azRad) * _orbitRadius, 0f,
-                                                Mathf.Cos(azRad) * _orbitRadius)
-                                  + Vector3.up * _orbitHeightOffset;
+            Vector3 targetHead = _orbitFocus + new Vector3(
+                Mathf.Sin(azRad) * _orbitCurrentRadius,
+                _orbitCurrentHeight,
+                Mathf.Cos(azRad) * _orbitCurrentRadius);
 
-            // Same compensation as UpdateFollow / ApplyClassicPose: move the root so the HEAD
-            // (root + live tracked head delta) lands on desiredHead.
-            Vector3 headDelta = _headCamera.position - _locomotionRoot.position;
-            Vector3 rootTarget = desiredHead - headDelta;
+            if (_worldFloorY.HasValue && targetHead.y < _worldFloorY.Value)
+                targetHead.y = _worldFloorY.Value;
 
-            _locomotionRoot.position = Vector3.SmoothDamp(_locomotionRoot.position, rootTarget,
-                                                          ref _orbitPositionVelocity,
-                                                          _orbitSmoothTime, Mathf.Infinity, dt);
+            Vector3 headLocalWorldDelta = _headCamera.position - _locomotionRoot.position;
+            Vector3 nextRoot = targetHead - headLocalWorldDelta;
+            if (IsFinite(nextRoot)) _locomotionRoot.position = nextRoot;
 
-            // Yaw-only aim at the focus. The damped quantity is the ABSOLUTE horizontal gaze yaw
-            // (as in auto-aim / classic): a constant relative step would re-seed the damper every
-            // frame and oscillate while the whole rig is moving around the circle.
-            Vector3 toTarget = _orbitFocus - _headCamera.position;
-            toTarget.y = 0f;
-            if (toTarget.sqrMagnitude < MinForwardLengthSqr) return;
-
-            Vector3 forward = _headCamera.forward;
-            forward.y = 0f;
-            if (forward.sqrMagnitude < MinForwardLengthSqr)
-            {
-                // Looking straight up/down: fall back to the yaw-only heading, like the walk basis.
-                forward = Quaternion.Euler(0f, _headCamera.eulerAngles.y, 0f) * Vector3.forward;
-                forward.y = 0f;
-            }
-            if (forward.sqrMagnitude < MinForwardLengthSqr) return;
-
-            float currentYaw = Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg;
-            float aimYaw = Mathf.Atan2(toTarget.x, toTarget.z) * Mathf.Rad2Deg;
-            if (float.IsNaN(currentYaw) || float.IsInfinity(currentYaw)) return;
-            if (float.IsNaN(aimYaw) || float.IsInfinity(aimYaw)) return;
-
-            float dampedYaw = Mathf.SmoothDampAngle(currentYaw, aimYaw, ref _orbitYawVelocity,
-                                                    OrbitAimSmoothTime, Mathf.Infinity, dt);
-            float step = Mathf.DeltaAngle(currentYaw, dampedYaw);
-            if (float.IsNaN(step) || float.IsInfinity(step)) return;
-            if (Mathf.Abs(step) < MinYawStepDeg) return;
-
-            RotateYawAroundHead(step);
+            if (Mathf.Abs(dAz) >= MinYawStepDeg)
+                RotateYawAroundHead(dAz);
         }
 
         /// <summary>
@@ -1282,6 +1370,7 @@ namespace GhostLap
                 float step = Mathf.DeltaAngle(0f, dampedYawError);
                 if (Mathf.Abs(step) >= MinYawStepDeg) RotateYawAroundHead(step);
             }
+            ClampOverviewRootEnvelope();
 
             float positionErrorSqr = (_locomotionRoot.position - _orbitBasePosition).sqrMagnitude;
             float yawRemaining = Mathf.Abs(YawOfRotation(_locomotionRoot.rotation, _orbitBaseRotation));
@@ -1327,9 +1416,9 @@ namespace GhostLap
             IsOrbiting = false;
             _orbitReturnActive = false;
             _orbitPositionVelocity = Vector3.zero;
-            _orbitYawVelocity = 0f;
             _orbitReturnPositionVelocity = Vector3.zero;
             _orbitReturnYawVelocity = 0f;
+            _hasPrevHeadLocalYaw = false;
         }
 
         /// <summary>Input that means "the player wants the camera back": any walk, vertical or turn
@@ -1421,6 +1510,22 @@ namespace GhostLap
             // must not snap the rig back to the free base underneath them either.
             if (IsOrbiting || _orbitReturnActive) return;
             _locomotionRoot.position = _baseWorldPosition + _manualOffset;
+            ClampOverviewRootEnvelope();
+        }
+
+        void ClampOverviewRootEnvelope()
+        {
+            if (_locomotionRoot == null) return;
+            if (_maxRadius > 5f || IsFollowing || _classicActive) return;
+            float cap = Mathf.Max(8.0f, _maxRadius + 1.5f);
+            Vector3 delta = _locomotionRoot.position - _initialRootWorldPosition;
+            if (delta.magnitude > cap)
+            {
+                _locomotionRoot.position = _initialRootWorldPosition + delta.normalized * cap;
+                _orbitPositionVelocity = Vector3.zero;
+                _orbitReturnPositionVelocity = Vector3.zero;
+                _velocity = Vector3.zero;
+            }
         }
 
         static bool IsFinite(Vector3 v)
@@ -1458,6 +1563,47 @@ namespace GhostLap
                 Debug.Log("[GhostLap] CameraLocomotion: near clip already " + headCam.nearClipPlane.ToString("0.###")
                           + " (<= " + PreferredNearClipPlane.ToString("0.###") + ").", this);
             }
+        }
+
+        /// <summary>
+        /// Enforces 3DoF (rotation-only) head tracking on Rokid Android builds so device head pose
+        /// never injects positional drift into the rig. Runs from Init and LateUpdate until the
+        /// tracked pose driver is present and locked.
+        /// </summary>
+        void EnsureDeviceRotationOnlyTracking()
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            if (_cachedRig == null && _headCamera != null)
+                _cachedRig = _headCamera.GetComponent<RKCameraRig>();
+            if (_cachedRig == null && _rigRoot != null && _rigRoot != _headCamera)
+                _cachedRig = _rigRoot.GetComponent<RKCameraRig>();
+
+            if (_cachedRig != null && _cachedRig.headTrackingType != RKCameraRig.HeadTrackingType.RotationOnly)
+                _cachedRig.headTrackingType = RKCameraRig.HeadTrackingType.RotationOnly;
+
+            if (_cachedDriver == null && _headCamera != null)
+                _cachedDriver = _headCamera.GetComponent("RokidTrackedPoseDriver");
+            if (_cachedDriver == null && _rigRoot != null && _rigRoot != _headCamera)
+                _cachedDriver = _rigRoot.GetComponent("RokidTrackedPoseDriver");
+
+            if (_cachedDriver != null)
+            {
+                if (_cachedTrackingTypeProp == null)
+                {
+                    _cachedTrackingTypeProp = _cachedDriver.GetType().GetProperty("trackingType");
+                    if (_cachedTrackingTypeProp != null)
+                        _cachedRotationOnlyEnum = System.Enum.ToObject(_cachedTrackingTypeProp.PropertyType, 1);
+                }
+                if (_cachedTrackingTypeProp != null && _cachedTrackingTypeProp.CanWrite && _cachedRotationOnlyEnum != null)
+                    _cachedTrackingTypeProp.SetValue(_cachedDriver, _cachedRotationOnlyEnum, null);
+
+                if (_headCamera != null && (!_androidLocalPosAligned || _headCamera.localPosition.sqrMagnitude > 1e-6f))
+                {
+                    _headCamera.localPosition = Vector3.zero;
+                    _androidLocalPosAligned = true;
+                }
+            }
+#endif
         }
 
 #if UNITY_EDITOR

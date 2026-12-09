@@ -561,6 +561,13 @@ MonoBehaviour:
           m_StringArgument: 
           m_BoolArgument: 0
         m_CallState: 2
+  onHold:
+    m_PersistentCalls:
+      m_Calls: []
+  onHoldEnd:
+    m_PersistentCalls:
+      m_Calls: []
+  holdEnabled: 0
   highlight: {fileID: 0}
   highlightUI: {fileID: 291784160}
   idleColor: {r: 0.1, g: 0.5, b: 0.7, a: 0.5}
@@ -1452,6 +1459,7 @@ MonoBehaviour:
   hudBuiltDistance: 2
   hudBuiltScale: 0.000294
   hudBuiltY: -0.26
+  showInputDebug: 1
 --- !u!21 &708653288
 Material:
   serializedVersion: 8
@@ -2264,6 +2272,13 @@ MonoBehaviour:
           m_StringArgument: 
           m_BoolArgument: 0
         m_CallState: 2
+  onHold:
+    m_PersistentCalls:
+      m_Calls: []
+  onHoldEnd:
+    m_PersistentCalls:
+      m_Calls: []
+  holdEnabled: 0
   highlight: {fileID: 0}
   highlightUI: {fileID: 949842228}
   idleColor: {r: 0.1, g: 0.5, b: 0.7, a: 0.5}
@@ -3464,6 +3479,13 @@ MonoBehaviour:
           m_StringArgument: 
           m_BoolArgument: 0
         m_CallState: 2
+  onHold:
+    m_PersistentCalls:
+      m_Calls: []
+  onHoldEnd:
+    m_PersistentCalls:
+      m_Calls: []
+  holdEnabled: 0
   highlight: {fileID: 0}
   highlightUI: {fileID: 1088580894}
   idleColor: {r: 0.1, g: 0.5, b: 0.7, a: 0.5}
@@ -3828,6 +3850,13 @@ MonoBehaviour:
           m_StringArgument: 
           m_BoolArgument: 0
         m_CallState: 2
+  onHold:
+    m_PersistentCalls:
+      m_Calls: []
+  onHoldEnd:
+    m_PersistentCalls:
+      m_Calls: []
+  holdEnabled: 0
   highlight: {fileID: 0}
   highlightUI: {fileID: 1183776886}
   idleColor: {r: 0.1, g: 0.5, b: 0.7, a: 0.5}
@@ -4174,6 +4203,13 @@ MonoBehaviour:
           m_StringArgument: 
           m_BoolArgument: 0
         m_CallState: 2
+  onHold:
+    m_PersistentCalls:
+      m_Calls: []
+  onHoldEnd:
+    m_PersistentCalls:
+      m_Calls: []
+  holdEnabled: 0
   highlight: {fileID: 0}
   highlightUI: {fileID: 1282077857}
   idleColor: {r: 0.1, g: 0.5, b: 0.7, a: 0.5}
@@ -4841,7 +4877,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6045076911616643428, guid: bc7bf2e56b74d4038af31f75d0b2d024, type: 3}
       propertyPath: field of view
-      value: 50
+      value: 17.2
       objectReference: {fileID: 0}
     - target: {fileID: 6045076911616643428, guid: bc7bf2e56b74d4038af31f75d0b2d024, type: 3}
       propertyPath: far clip plane
@@ -5330,6 +5366,13 @@ MonoBehaviour:
           m_StringArgument: 
           m_BoolArgument: 0
         m_CallState: 2
+  onHold:
+    m_PersistentCalls:
+      m_Calls: []
+  onHoldEnd:
+    m_PersistentCalls:
+      m_Calls: []
+  holdEnabled: 0
   highlight: {fileID: 0}
   highlightUI: {fileID: 1713585808}
   idleColor: {r: 0.1, g: 0.5, b: 0.7, a: 0.5}
@@ -5638,7 +5681,6 @@ MonoBehaviour:
   postCrashDistance: 9.5
   postCrashHeight: 1.55
   followSmoothTime: 0.25
-  theaterTouchYawSens: 1.2
 --- !u!114 &1869724943
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -5665,9 +5707,6 @@ MonoBehaviour:
   introSettleSeconds: 3
   minViewDistance: 0.8
   maxViewDistance: 3.2
-  pullZoomRate: 2.2
-  confirmTogglesNear: 1
-  nearViewDistance: 0.95
   brightenEnvironment: 1
   environmentBoost: 1.35
   dioramaRoot: {fileID: 1936712240}

@@ -103,13 +103,18 @@ namespace GhostLap.EditorTools
                 return new StringsData.Cue { id = S(t, "id"), zh = S(t, "sub_zh"), en = S(t, "sub_en"), vo = clip, voLen = voLen };
             }).ToArray();
 
-            so.corners = root["corners"].Select(t => new StringsData.Corner
+            so.corners = root["corners"].Select(t =>
             {
-                id = S(t, "id"), order = (int?)t["order"] ?? 0,
-                nameZh = S(t, "name_zh"), nameEn = S(t, "name_en"), namePt = S(t, "name_pt"),
-                blurbZh = S(t, "blurb_zh"), blurbEn = S(t, "blurb_en"),
-                theater = (bool?)t["theater"] ?? false,
-                beaconForwardMeters = (float?)t["beacon_forward_m"] ?? 0f
+                string voId = S(t, "vo_id");
+                return new StringsData.Corner
+                {
+                    id = S(t, "id"), order = (int?)t["order"] ?? 0,
+                    nameZh = S(t, "name_zh"), nameEn = S(t, "name_en"), namePt = S(t, "name_pt"),
+                    blurbZh = S(t, "blurb_zh"), blurbEn = S(t, "blurb_en"),
+                    theater = (bool?)t["theater"] ?? false,
+                    beaconForwardMeters = (float?)t["beacon_forward_m"] ?? 0f,
+                    vo = !string.IsNullOrEmpty(voId) ? LoadClip(voId, out _) : null
+                };
             }).ToArray();
 
             var lis = root["lisboa"];

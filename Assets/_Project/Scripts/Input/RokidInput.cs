@@ -74,6 +74,10 @@ namespace GhostLap
         Ray _lastControllerRay;
         float _lastControllerTime;
         bool _recenterSeen;
+        const float CircleDoubleClickWindow = 0.40f;
+        bool _circlePrevHeld;
+        float _lastCirclePressTime = -10f;
+        int _circleTickFrame = -1;
 
         // ---- touch / tap / swipe state ----
         int _touchFrame = -1;
@@ -215,6 +219,8 @@ namespace GhostLap
                 }
                 if (!recenter) _recenterSeen = false;
 
+                TickCirclePointerReset();
+
                 if (TryReadNativePose(out Quaternion nativeRot))
                 {
                     var ray = BuildRigRay(head, nativeRot, false, Vector3.zero);
@@ -317,6 +323,42 @@ namespace GhostLap
                 _pointerYawOffset = Quaternion.Euler(0f, delta, 0f);
         }
 
+        /// <summary>Double-click circle ("O") button on Rokid remote resets the pointer ray
+        /// forward without resetting world content.</summary>
+        void TickCirclePointerReset()
+        {
+            if (_circleTickFrame == Time.frameCount) return;
+            _circleTickFrame = Time.frameCount;
+
+            if (Safe(() => RKNativeInput.Instance.GetKeyDown(RKKeyEvent.KEY_RESET_RAY)))
+            {
+                ResetPointerZero();
+                RecordButton("ResetRay");
+            }
+
+            bool circleHeld = XrButtonHeld("O", "GripButton")
+                              || Safe(() => RKNativeInput.Instance.GetKey(RKKeyEvent.KEY_HOME));
+            bool circleDown = XrButtonPressed("O", "GripButton")
+                              || Safe(() => RKNativeInput.Instance.GetKeyDown(RKKeyEvent.KEY_HOME))
+                              || (circleHeld && !_circlePrevHeld);
+            _circlePrevHeld = circleHeld;
+
+            if (circleDown)
+            {
+                float now = Time.unscaledTime;
+                if (now - _lastCirclePressTime <= CircleDoubleClickWindow)
+                {
+                    _lastCirclePressTime = -10f;
+                    ResetPointerZero();
+                    RecordButton("O2_ResetRay");
+                }
+                else
+                {
+                    _lastCirclePressTime = now;
+                }
+            }
+        }
+
         // ------------------------------------------------------------------ axes
 
         public Vector2 MoveAxis
@@ -338,15 +380,14 @@ namespace GhostLap
                 if (XrButtonHeld("Down", "downButton")) y -= 1f;
 
                 Vector2 xrStick = XrStick();
-                x += xrStick.x;
-                y += xrStick.y;
-
                 Vector2 gp = GamepadLeftStick();
                 x += gp.x;
                 y += gp.y;
 
                 if (Time.unscaledTime >= _selectDebounceUntil)
                 {
+                    x += xrStick.x;
+                    y += xrStick.y;
                     y += _touchMove;
                     if (Time.unscaledTime < _swipeUntil) y += _swipeMove;
                 }
@@ -859,6 +900,16 @@ namespace GhostLap
 
         static bool XrSelectPressed() => AnyXrSelectButton(false);
 
+        const float AxisDeadzone = 0.22f;
+
+        static Vector2 ApplyRadialDeadzone(Vector2 v, float deadzone)
+        {
+            float m = v.magnitude;
+            if (float.IsNaN(m) || float.IsInfinity(m) || m < deadzone) return Vector2.zero;
+            float t = Mathf.Clamp01((m - deadzone) / (1f - deadzone));
+            return v * (t / m);
+        }
+
         static Vector2 XrStick()
         {
             var devices = InputSystem.devices;
@@ -866,11 +917,13 @@ namespace GhostLap
             {
                 var d = devices[i];
                 if (!IsRokidOrXrController(d)) continue;
+                var touch = d.TryGetChildControl<ButtonControl>("Primary2DAxisTouch");
+                if (touch != null && !touch.isPressed) continue;
                 var stick = d.TryGetChildControl<Vector2Control>("Primary2DAxis");
                 if (stick != null)
                 {
-                    Vector2 val = stick.ReadValue();
-                    if (val.sqrMagnitude > 0.0001f) return val;
+                    Vector2 val = ApplyRadialDeadzone(stick.ReadValue(), AxisDeadzone);
+                    if (val.sqrMagnitude > 1e-6f) return val;
                 }
             }
             return Vector2.zero;
@@ -891,13 +944,13 @@ namespace GhostLap
         static Vector2 GamepadLeftStick()
         {
             var gp = Gamepad.current;
-            return gp != null ? gp.leftStick.ReadValue() : Vector2.zero;
+            return gp != null ? ApplyRadialDeadzone(gp.leftStick.ReadValue(), AxisDeadzone) : Vector2.zero;
         }
 
         static Vector2 GamepadRightStick()
         {
             var gp = Gamepad.current;
-            return gp != null ? gp.rightStick.ReadValue() : Vector2.zero;
+            return gp != null ? ApplyRadialDeadzone(gp.rightStick.ReadValue(), AxisDeadzone) : Vector2.zero;
         }
 
         static bool GamepadSouthPressed()

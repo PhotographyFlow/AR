@@ -167,24 +167,24 @@ namespace GhostLap
         }
 
         [Header("Zoom-in (tabletop → 1:1) / follow framing")]
-        [Tooltip("跟随相机到后车的水平距离（米）；到双车中点还要加 gap×0.55——Beat A/B 建议 7.5")]
-        public float theaterAnchorDistance = 7.5f;
-        [Tooltip("跟随相机高于双车中点的米数（3.0 m 俯视双车与弯道走线更清晰）")]
-        public float theaterAnchorDrop = 3.0f;
+        [Tooltip("跟随相机到后车的水平距离（米）；到双车中点还要加 gap×0.55——2.8 m 贴近双车观察")]
+        public float theaterAnchorDistance = 2.8f;
+        [Tooltip("跟随相机高于双车中点的米数（1.75 m 俯视双车与弯道走线更清晰）")]
+        public float theaterAnchorDrop = 1.75f;
         [Tooltip("沙盘放大到 1:1 的时长（秒）")]
         public float zoomSeconds = 3.6f;
 
         [Header("Follow-car (1:1 theater)")]
         [Tooltip("默认开启：镜头每帧跟随两车加权中点（只平移，不接管旋转）")]
         public bool followCar = true;
-        [Tooltip("相机向赛道外侧偏移（米），避免贴护栏/穿模并拉开双车视角")]
-        public float followLateral = 2.6f;
+        [Tooltip("相机向赛道外侧偏移（米），0 时自动按视觉路宽居中偏右、远离左侧护栏")]
+        public float followLateral = 0.0f;
         [Tooltip("撞击后 Beat C/D 的跟随距离（米）——看清碰撞/火花/CarB 停驻")]
-        public float postCrashDistance = 8.5f;
+        public float postCrashDistance = 4.2f;
         [Tooltip("撞击后 Beat C/D 的跟随高度（米）")]
-        public float postCrashHeight = 2.6f;
-        [Tooltip("跟随平滑时间（秒）")]
-        public float followSmoothTime = 0.25f;
+        public float postCrashHeight = 1.65f;
+        [Tooltip("跟随平滑时间（秒）——0.06 s 紧跟高速过弯不拖入左侧护栏")]
+        public float followSmoothTime = 0.06f;
 
         static readonly string[] BeatTitlesZh = { "两回合的棋局", "最后一圈的追逐", "葡京弯的 0.5 秒", "带伤冲线", "起点与传奇" };
         static readonly string[] BeatTitlesEn = { "The Two-Heat Gambit", "Final-Lap Chase", "Half a Second at Lisboa", "Limping Home", "Where Rivalries Begin" };
@@ -208,6 +208,8 @@ namespace GhostLap
         TheaterView view = TheaterView.Follow;
         float currentBlend;                            // last ImpactBlendAt() (camera mode switches)
         int outsideSign = -1;                          // fixed camera side away from the Lisboa apex
+        Vector3 _theaterHeadOrigin;
+        Vector3 _theaterForward = Vector3.forward;
 
         /// <summary>True while ZoomToRealScale is morphing the diorama and movement is frozen.
         /// AppController uses it to ignore a Recenter that the zoom would overwrite next frame.</summary>
@@ -234,14 +236,26 @@ namespace GhostLap
                         && Mathf.Approximately(theaterAnchorDrop, 1.75f)
                         && Mathf.Approximately(followLateral, 2.0f)
                         && Mathf.Approximately(postCrashDistance, 9.5f)
-                        && Mathf.Approximately(postCrashHeight, 1.55f));
+                        && Mathf.Approximately(postCrashHeight, 1.55f))
+                       || (Mathf.Approximately(theaterAnchorDistance, 7.5f)
+                        && Mathf.Approximately(theaterAnchorDrop, 3.0f)
+                        && Mathf.Approximately(followLateral, 2.6f)
+                        && Mathf.Approximately(postCrashDistance, 8.5f)
+                        && Mathf.Approximately(postCrashHeight, 2.6f))
+                       || (Mathf.Approximately(theaterAnchorDistance, 4.6f)
+                        && Mathf.Approximately(theaterAnchorDrop, 2.1f)
+                        && Mathf.Approximately(followLateral, 0.0f)
+                        && Mathf.Approximately(postCrashDistance, 5.8f)
+                        && Mathf.Approximately(postCrashHeight, 1.9f));
             if (!legacy) return;
 
-            theaterAnchorDistance = 7.5f;
-            theaterAnchorDrop = 3.0f;
-            followLateral = 2.6f;
-            postCrashDistance = 8.5f;
-            postCrashHeight = 2.6f;
+            theaterAnchorDistance = 2.8f;
+            theaterAnchorDrop = 1.75f;
+            followLateral = 0.0f;
+            postCrashDistance = 4.2f;
+            postCrashHeight = 1.65f;
+            if (Mathf.Approximately(followSmoothTime, 0.25f))
+                followSmoothTime = 0.06f;
         }
 
         // =====================================================================================
@@ -762,6 +776,7 @@ namespace GhostLap
             // overview.ghost == carA, so this is the same object the sand table hid.
             if (carA != null) carA.gameObject.SetActive(true);
             if (carB != null) carB.gameObject.SetActive(true);
+            EnsureWheelRigs();
             ClearTrail(trailA);   // no stale 1:1500 ribbon from the last tabletop lap
             ClearTrail(trailB);
             // At 1:1 there is no sand-table floor: the road is the ground.
@@ -817,16 +832,12 @@ namespace GhostLap
         }
 
         /// <summary>Zoom transition gate: locked = zero speed / no vertical / no turn; unlocked =
-        /// the standard theater envelope (walking speed, 35 m radius, 75°/s turn — the same
-        /// baseline AppController applies for the Theater state, including the 1:1 vertical
-        /// range and no world floor).</summary>
+        /// per-view envelope (Follow/Classic keep horizontal locomotion locked so Rokid 3DoF stays
+        /// strictly on-track; Free unlocks full 35 m walking + 75 deg/s turn).</summary>
         void SetLocomotionLocked(bool locked)
         {
             var loco = app != null ? app.locomotion : null;
             if (loco == null) return;
-            // Keep the 35 m radius while locking speed: SetProfile(..., maxRadius=0, ...)
-            // would clamp an existing walking offset back to the origin on the first zoom
-            // frame (visible jump). Zero speeds are enough to lock movement.
             if (locked)
             {
                 loco.SetProfile(0f, 0f, 35f, true, -1.2f, 10f);
@@ -834,8 +845,24 @@ namespace GhostLap
             }
             else
             {
-                loco.SetProfile(4.5f, 1.5f, 35f, true, -1.2f, 10f);
+                SetLocomotionForView(view);
+            }
+        }
+
+        void SetLocomotionForView(TheaterView mode)
+        {
+            var loco = app != null ? app.locomotion : null;
+            if (loco == null) return;
+            if (mode == TheaterView.Free)
+            {
+                loco.SetProfile(1.8f, 0.75f, 35f, true, -1.2f, 10f);
                 loco.SetTurnProfile(75f, true);
+            }
+            else
+            {
+                // Keep horizontal locomotion stationary in Follow/Classic; vertical ▲/▼ still works.
+                loco.SetProfile(0f, 0.75f, 0f, true, -1.2f, 10f);
+                loco.SetTurnProfile(0f, false);
             }
         }
 
@@ -844,7 +871,8 @@ namespace GhostLap
             if (scenario != null) StopCoroutine(scenario);
             scenario = null;
             IsZooming = false;
-            SetLocomotionLocked(false);   // undo the zoom freeze if we exit mid-transition
+            view = TheaterView.Free;
+            SetLocomotionLocked(false);   // undo any lock cleanly before returning to Overview/Guide
             if (app != null && app.locomotion != null)
             {
                 app.locomotion.SetClassicCamera(false, Vector3.zero, Vector3.zero);
@@ -859,6 +887,8 @@ namespace GhostLap
             carB.Playing = false;
             carA.TimeScale = 1f;
             carB.TimeScale = 1f;
+            _wheelRigA?.ResetPose();
+            _wheelRigB?.ResetPose();
             if (carMeshA != null) carMeshA.SetActive(false);
             if (carMeshB != null) carMeshB.SetActive(false);
             // Every non-theater mode is car-free: park both roots and trails on the way out
@@ -972,31 +1002,32 @@ namespace GhostLap
             var loco = app != null ? app.locomotion : null;
             view = mode;
             followCar = mode == TheaterView.Follow;
+            SetLocomotionForView(mode);
 
-            if (applyCamera && loco != null)
+            if (applyCamera)
             {
-                if (mode == TheaterView.Classic)
+                if (loco != null)
                 {
-                    // The tripod owns both translation and aim: drop follow/auto-aim first so
-                    // neither can fight the fixed pose.
-                    loco.ClearFollowTarget(true);
-                    loco.SetAutoAimTarget(null);
-                    ClassicCameraPose(out Vector3 world, out Vector3 look);
-                    loco.SetClassicCamera(true, world, look, true);
-                    AimPreviewPitchToward(look, 1f);
-                }
-                else
-                {
-                    // C contract: leave classic first, then hand translation/aim to follow/free.
                     loco.SetClassicCamera(false, Vector3.zero, Vector3.zero);
                     loco.ClearFollowTarget(true);
                     loco.SetAutoAimTarget(null);
-                    if (mode == TheaterView.Follow)
-                    {
-                        UpdateFollowTarget(currentBlend);
-                        loco.SnapFollowNow();
-                        loco.AlignFacingWorldPoint(FollowFocusPoint(currentBlend));
-                    }
+                }
+                if (mode != TheaterView.Free && app != null && app.cameraHead != null)
+                {
+                    _theaterHeadOrigin = app.cameraHead.position;
+                    Vector3 fwd = Vector3.ProjectOnPlane(app.cameraHead.forward, Vector3.up);
+                    _theaterForward = fwd.sqrMagnitude > 1e-4f ? fwd.normalized : Vector3.forward;
+                }
+                if (mode == TheaterView.Classic && dioramaRoot != null)
+                {
+                    ComputeClassicDioramaPose(out Quaternion classicRot, out Vector3 classicPos);
+                    dioramaRoot.rotation = classicRot;
+                    dioramaRoot.position = classicPos;
+                    AimPreviewPitchToward(FollowFocusPoint(currentBlend), 1f);
+                }
+                else if (mode == TheaterView.Follow)
+                {
+                    UpdateFollowTarget(currentBlend);
                 }
             }
             UpdateCameraHud();
@@ -1023,9 +1054,9 @@ namespace GhostLap
             }
         }
 
-        /// <summary>One camera frame after ApplySample. Follow keeps the old chase framing;
-        /// Classic re-poses the fixed tripod from the diorama (so a Beat E yaw drag keeps it
-        /// attached) and aims horizontally; Free does nothing (manual look owns the camera).</summary>
+        /// <summary>One camera frame after ApplySample. Follow moves/rotates dioramaRoot around
+        /// the stationary head origin (safe for Rokid 3DoF/OpenXR rigs); Classic places the
+        /// tripod pose in diorama space; Free does nothing (manual look owns the camera).</summary>
         void UpdateCameraFrame(float impactBlend)
         {
             currentBlend = Mathf.Clamp01(impactBlend);
@@ -1034,12 +1065,34 @@ namespace GhostLap
                 UpdateFollowTarget(impactBlend);
                 return;
             }
-            if (view == TheaterView.Classic && app != null && app.locomotion != null)
+            if (view == TheaterView.Classic && dioramaRoot != null)
             {
-                ClassicCameraPose(out Vector3 world, out Vector3 look);
-                app.locomotion.SetClassicCamera(true, world, look, false);
-                AimPreviewPitchToward(look, 1f - Mathf.Exp(-6f * Time.unscaledDeltaTime));
+                ComputeClassicDioramaPose(out Quaternion classicRot, out Vector3 classicPos);
+                dioramaRoot.rotation = classicRot;
+                dioramaRoot.position = classicPos;
+                AimPreviewPitchToward(FollowFocusPoint(currentBlend), 1f - Mathf.Exp(-6f * Time.unscaledDeltaTime));
             }
+        }
+
+        void ComputeClassicDioramaPose(out Quaternion dioramaRot, out Vector3 dioramaPos)
+        {
+            Vector3 fwd = new Vector3(_theaterForward.x, 0f, _theaterForward.z);
+            if (fwd.sqrMagnitude < 1e-6f) fwd = Vector3.forward;
+            fwd.Normalize();
+
+            Vector3 aLoc = carA != null ? carA.transform.localPosition : Vector3.zero;
+            Vector3 bLoc = carB != null ? carB.transform.localPosition : aLoc;
+            Vector3 midLocal = aLoc * CarAWeight + bLoc * CarBWeight;
+            Vector3 wreckLocal = carB != null ? bLoc + Vector3.up * 0.45f : impactLocal;
+            float blend = carBcrashed ? Mathf.Clamp01(currentBlend) : 0f;
+            Vector3 focusLocal = blend > 0.001f ? Vector3.Lerp(midLocal, wreckLocal, blend) : midLocal;
+
+            Vector3 toFocusLocal = focusLocal - classicLocal;
+            toFocusLocal.y = 0f;
+            if (toFocusLocal.sqrMagnitude < 1e-6f) toFocusLocal = Vector3.forward;
+            float yaw = Vector3.SignedAngle(toFocusLocal.normalized, fwd, Vector3.up);
+            dioramaRot = Quaternion.Euler(0f, yaw, 0f);
+            dioramaPos = _theaterHeadOrigin - dioramaRot * classicLocal;
         }
 
         /// <summary>The classic 1990 broadcast camera: fixed tripod 50 m past the barrier hit,
@@ -1079,12 +1132,18 @@ namespace GhostLap
             float yaw = app.cameraHead != null ? app.cameraHead.eulerAngles.y : 0f;
             Quaternion headYaw = Quaternion.Euler(0f, yaw, 0f);
             frozenYaw = yaw;
+            if (app.locomotion != null) app.locomotion.ResetOffset();
+            _theaterHeadOrigin = app.cameraHead != null ? app.cameraHead.position : Vector3.zero;
+            Vector3 frozenFwd = Vector3.ProjectOnPlane(headYaw * Vector3.forward, Vector3.up);
+            _theaterForward = frozenFwd.sqrMagnitude > 1e-4f ? frozenFwd.normalized : Vector3.forward;
 
             float impactT = ComputeImpactTime(beatDur);
             float total = TotalTime();
 
             // Stage the duel on the Beat A opening frame (T = 0). The zoom scales the city
             // around the two cars, and the first follow frame reproduces this pose exactly.
+            _wheelRigA?.ResetPose();
+            _wheelRigB?.ResetPose();
             ApplySample(SampleChoreography(0f, track, sContact, beatDur, impactT));
             IsZooming = true;
             SetLocomotionLocked(true);
@@ -1097,48 +1156,27 @@ namespace GhostLap
             if (carMeshB != null) carMeshB.SetActive(true);
             ResetCrashState();   // B on the racing line, sparks cleared before the chase starts
 
-            // The head kept whatever yaw it had when the zoom started (possibly 90° off the
-            // road). Frame 1 must already be the chase composition in Follow mode: aim
-            // horizontally at the same weighted midpoint the follow uses, hand the aim to the
-            // per-frame damper, then cut the translation onto the exact target+offset pose.
+            // Diorama-space follow places the track cleanly around _theaterHeadOrigin on frame 1
+            // without ever moving or rotating LocomotionRoot on Rokid 3DoF glasses.
             if (view == TheaterView.Follow)
-            {
-                UpdateFollowTarget(0f);   // follow target + auto-aim for frame 1 (no pop)
-                if (app.locomotion != null)
-                {
-                    Vector3 focus = FollowFocusPoint(0f);
-                    app.locomotion.AlignFacingWorldPoint(focus);
-                    app.locomotion.SetAutoAimTarget(focus, followSmoothTime);
-                    app.locomotion.SnapFollowNow();
-                }
-            }
+                UpdateFollowTarget(0f);
 
             // ---------- Beats A-D: one continuous pose function, zero teleports ----------
             for (int beat = 0; beat < 4; beat++)
             {
                 PlayBeat(beat);
-                // Beat B opens on the hard cut: snap to the chase pose and re-aim instantly so
-                // the flat-out run starts already framed on the two cars, not drifting in.
                 if (beat == 1 && view == TheaterView.Follow)
-                {
                     UpdateFollowTarget(0f);
-                    if (app.locomotion != null)
-                    {
-                        Vector3 focus = FollowFocusPoint(0f);
-                        app.locomotion.AlignFacingWorldPoint(focus);
-                        app.locomotion.SetAutoAimTarget(focus, followSmoothTime);
-                        app.locomotion.SnapFollowNow();
-                    }
-                }
                 float t0 = BeatStart(beat);
                 float dur = beatDur[beat];
                 float timer = 0f;
                 while (timer < dur)
                 {
-                    timer += Time.deltaTime * slowMo;
+                    float stepDt = Time.deltaTime * slowMo;
+                    timer += stepDt;
                     float T = t0 + timer;
                     var smp = SampleChoreography(T, track, sContact, beatDur, impactT);
-                    ApplySample(smp);
+                    ApplySample(smp, stepDt);
                     // Sprint 9: camera yaw comes ONLY from CameraLocomotion's TurnAxis (right
                     // stick / ←→ / J L). The touchpad's horizontal swipe no longer turns the
                     // theater camera in any beat; Beat E keeps DragDelta.x for the timeline.
@@ -1156,6 +1194,7 @@ namespace GhostLap
             float Tfree = BeatStart(4);   // continues from the end of Beat D
             while (true)
             {
+                float prevTfree = Tfree;
                 var d = app.input != null ? app.input.DragDelta : Vector2.zero;
                 bool scrub = false;
                 // Beat E owns DragDelta.x for the timeline scrub; DragDelta.y below still rotates
@@ -1166,36 +1205,96 @@ namespace GhostLap
                     Tfree = Mathf.Clamp(Tfree + d.x * 0.5f, 0f, Tend);
                     scrub = true;
                 }
-                if (app.input != null && app.input.ConfirmPressed) { Tfree = 0f; scrub = true; }
+                bool confirmedReset = app.input != null && app.input.ConfirmPressed;
+                if (confirmedReset) { Tfree = 0f; scrub = true; }
                 // Pose the cars for the current scrub instant every frame (not only on drag
                 // frames), then refresh the camera from the freshly posed cars.
                 var smp = SampleChoreography(Tfree, track, sContact, beatDur, impactT);
-                ApplySample(smp);
-                if (Mathf.Abs(d.y) > 0.01f && app.cameraHead != null)
+                if (confirmedReset)
+                {
+                    _wheelRigA?.ResetPose();
+                    _wheelRigB?.ResetPose();
+                    ApplySample(smp, 0f);
+                }
+                else
+                {
+                    ApplySample(smp, scrub ? (Tfree - prevTfree) : 0f);
+                }
+                if (view == TheaterView.Free && Mathf.Abs(d.y) > 0.01f && app.cameraHead != null)
                 {
                     Vector3 pivot = dioramaRoot.TransformPoint(Scale * anchorLocal);
                     dioramaRoot.RotateAround(pivot, Vector3.up, -d.y * 0.12f);
                 }
                 float blend = ImpactBlendAt(Tfree, impactT);
                 UpdateCameraFrame(blend);   // follow / classic / free, every Beat E frame
-                // A timeline jump must land on that instant, not glide there over seconds:
-                // translation snaps and the horizontal aim is re-aligned at the same instant.
-                if (scrub && view == TheaterView.Follow && app.locomotion != null)
-                {
-                    Vector3 focus = FollowFocusPoint(blend);
-                    app.locomotion.AlignFacingWorldPoint(focus);
-                    app.locomotion.SetAutoAimTarget(focus, followSmoothTime);
-                    app.locomotion.SnapFollowNow();
-                }
+                if (scrub && view == TheaterView.Follow)
+                    UpdateFollowTarget(blend);
                 hud.SetTimeline(Tfree / Tend, Tfree);
                 yield return null;
             }
         }
 
+        CarWheelRig _wheelRigA;
+        CarWheelRig _wheelRigB;
+
+        void EnsureWheelRigs()
+        {
+            if (!Application.isPlaying) return;
+            _wheelRigA = BindCarWheelRig(carA, includeSteeringWheel: false);
+            _wheelRigB = BindCarWheelRig(carB, includeSteeringWheel: true);
+        }
+
+        static CarWheelRig BindCarWheelRig(GhostCar car, bool includeSteeringWheel)
+        {
+            if (car == null) return null;
+            Transform modelRoot = FindCarModelTransform(car);
+            if (modelRoot == null) return null;
+            var rig = modelRoot.GetComponent<CarWheelRig>();
+            if (rig == null) rig = modelRoot.gameObject.AddComponent<CarWheelRig>();
+            rig.Initialize(includeSteeringWheel);
+            return rig;
+        }
+
+        static Transform FindCarModelTransform(GhostCar car)
+        {
+            Transform container = car.transform.Find("Mesh");
+            if (container != null)
+            {
+                foreach (var mf in container.GetComponentsInChildren<MeshFilter>(true))
+                {
+                    if (mf.name == "Model") return mf.transform;
+                }
+            }
+            foreach (var mf in car.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (mf.name == "Model") return mf.transform;
+            }
+            return null;
+        }
+
+        float ComputeWheelSteerDeg(float arcS, float extraYawDeg)
+        {
+            var track = app != null ? app.track : null;
+            if (track == null) return Mathf.Clamp(extraYawDeg * 0.4f, -15f, 15f);
+            Vector3 fwd = track.GetTangent(arcS);
+            fwd.y = 0f;
+            if (fwd.sqrMagnitude < 1e-6f) return Mathf.Clamp(extraYawDeg * 0.4f, -15f, 15f);
+            fwd.Normalize();
+
+            float sAhead = Mathf.Repeat(arcS + 14f, Mathf.Max(1f, track.totalLength));
+            Vector3 ahead = track.GetTangent(sAhead);
+            ahead.y = 0f;
+            if (ahead.sqrMagnitude < 1e-6f) ahead = fwd;
+            ahead.Normalize();
+
+            return Vector3.SignedAngle(fwd, ahead, Vector3.up) * 1.6f
+                 + Mathf.Clamp(extraYawDeg * 0.4f, -15f, 15f);
+        }
+
         /// <summary>Write one sampled instant onto both cars + the flash. THE single place that
         /// touches the cars, shared by live playback, the Beat E scrub and the zoom staging, so
         /// a scrub always shows exactly the frame playback showed.</summary>
-        void ApplySample(TheaterSample smp)
+        void ApplySample(TheaterSample smp, float simDt = 0f)
         {
             if (carA != null)
             {
@@ -1209,6 +1308,8 @@ namespace GhostLap
                 // the ground attitude (yawA carries the 0.25 s shake).
                 if (Mathf.Abs(smp.yawA) > 0.001f)
                     carA.transform.localRotation *= Quaternion.Euler(0f, smp.yawA, 0f);
+                if (_wheelRigA != null)
+                    _wheelRigA.UpdateAnimation(smp.speedA, ComputeWheelSteerDeg(smp.sA, smp.yawA), simDt, animateSteeringWheel: false);
             }
 
             if (carB != null)
@@ -1220,6 +1321,8 @@ namespace GhostLap
                 carB.SnapAttitude();
                 if (Mathf.Abs(smp.yawB) > 0.001f)
                     carB.transform.localRotation *= Quaternion.Euler(0f, smp.yawB, 0f);
+                if (_wheelRigB != null)
+                    _wheelRigB.UpdateAnimation(smp.speedB, ComputeWheelSteerDeg(smp.sB, smp.yawB), simDt, animateSteeringWheel: false);
             }
 
             // Contact flash: one burst when the master time crosses the touch, a second (the
@@ -1444,11 +1547,58 @@ namespace GhostLap
             return side * outsideSign;
         }
 
-        /// <summary>Offset from the followed point to the camera head (world): behind the
-        /// travel direction, above the road, pushed to the outside of the corner.</summary>
+        /// <summary>Safe right-positive lateral offset at sCam that guarantees >= GuardrailMargin
+        /// clearance from both visual guardrails and keeps followLateral=0 safely away from the left wall.</summary>
+        float ComputeClampedFollowLateral(TrackCenterline track, float sCam)
+        {
+            VisualWidths(track, sCam, out float wL, out float wR);
+            const float GuardrailMargin = 2.4f;
+            float minLat = -wL + GuardrailMargin;
+            float maxLat = wR - GuardrailMargin;
+            float roadCenter = (wR - wL) * 0.5f;
+            float desiredLat = outsideSign * followLateral;
+            if (Mathf.Abs(followLateral) < 1e-3f)
+                desiredLat = Mathf.Clamp(roadCenter * 0.35f, -1.5f, 1.8f);
+            return minLat > maxLat ? roadCenter : Mathf.Clamp(desiredLat, minLat, maxLat);
+        }
+
+        /// <summary>Desired follow head world position sampled directly on the track at sCam
+        /// (eliminates chord error relative to curved racing-line cars).</summary>
+        Vector3 FollowCameraWorldPos(Quaternion dioramaRot, float s, float distance, float height)
+        {
+            var track = TrackOrNull;
+            if (track == null || track.totalLength <= 1e-3f)
+                return FollowFocusPoint(currentBlend) + Vector3.up * height;
+
+            float sCam = Mathf.Repeat(s - distance, track.totalLength);
+            Vector3 baseWorld = dioramaRoot != null
+                ? dioramaRoot.TransformPoint(track.GetPosition(sCam))
+                : dioramaRot * track.GetPosition(sCam);
+            Vector3 camTangent = FollowTangent(dioramaRot, sCam);
+            float latRight = ComputeClampedFollowLateral(track, sCam);
+            return baseWorld + Vector3.up * height + RightDirection(camTangent) * latRight;
+        }
+
+        /// <summary>Offset from the followed point to the camera head (world): follows the curved
+        /// track centerline behind the cars, above the road, clamped safely inside the visual guardrails.</summary>
+        Vector3 FollowOffset(Quaternion dioramaRot, Vector3 tangent, float s, float distance, float height)
+        {
+            var track = TrackOrNull;
+            if (track == null || track.totalLength <= 1e-3f)
+                return -tangent * distance + Vector3.up * height;
+
+            float sCur = Mathf.Repeat(s, track.totalLength);
+            float sCam = Mathf.Repeat(s - distance, track.totalLength);
+            Vector3 worldDelta = dioramaRot * (track.GetPosition(sCam) - track.GetPosition(sCur));
+            Vector3 camTangent = FollowTangent(dioramaRot, sCam);
+            float latRight = ComputeClampedFollowLateral(track, sCam);
+            return worldDelta + Vector3.up * height + RightDirection(camTangent) * latRight;
+        }
+
         Vector3 FollowOffset(Vector3 tangent, float s, float distance, float height)
         {
-            return -tangent * distance + Vector3.up * height + OutsideDirection(tangent) * followLateral;
+            Quaternion rot = dioramaRoot != null ? dioramaRoot.rotation : Quaternion.identity;
+            return FollowOffset(rot, tangent, s, distance, height);
         }
 
         /// <summary>Distance behind the WEIGHTED MIDPOINT such that the camera sits
@@ -1494,39 +1644,64 @@ namespace GhostLap
             return ImpactWorldPoint();
         }
 
+        /// <summary>Computes the exact diorama rotation and position that places the chase camera
+        /// at sCam (distance behind s, height above road, safely clamped inside visual guardrails)
+        /// directly at headOrigin facing targetForward — zero LocomotionRoot movement/rotation.</summary>
+        public void ComputeDioramaFollowPose(float s, float distance, float height, Vector3 headOrigin, Vector3 targetForward, out Quaternion dioramaRot, out Vector3 dioramaPos)
+        {
+            var track = TrackOrNull;
+            Vector3 fwd = new Vector3(targetForward.x, 0f, targetForward.z);
+            if (fwd.sqrMagnitude < 1e-6f) fwd = Vector3.forward;
+            fwd.Normalize();
+
+            if (track == null || track.totalLength <= 1e-3f)
+            {
+                dioramaRot = dioramaRoot != null ? dioramaRoot.rotation : Quaternion.identity;
+                dioramaPos = dioramaRoot != null ? dioramaRoot.position : Vector3.zero;
+                return;
+            }
+
+            float sCam = Mathf.Repeat(s - distance, track.totalLength);
+            Vector3 camTanLocal = track.GetTangent(sCam);
+            camTanLocal.y = 0f;
+            if (camTanLocal.sqrMagnitude < 1e-6f) camTanLocal = Vector3.forward;
+            camTanLocal.Normalize();
+
+            float yaw = Vector3.SignedAngle(camTanLocal, fwd, Vector3.up);
+            dioramaRot = Quaternion.Euler(0f, yaw, 0f);
+
+            Vector3 camRightLocal = Vector3.Cross(Vector3.up, camTanLocal).normalized;
+            float latRight = ComputeClampedFollowLateral(track, sCam);
+            Vector3 eyeLocal = track.GetPosition(sCam) + Vector3.up * height + camRightLocal * latRight;
+            dioramaPos = headOrigin - dioramaRot * eyeLocal;
+        }
+
         /// <summary>One chase frame. impactBlend: 0 = pure two-car midpoint (Beat A/B),
-        /// 1 = the wreck at the right wall. Translation only — CameraLocomotion owns rotation,
-        /// and the user's MoveAxis/ElevateAxis stays additive on top. The auto-aim target is
-        /// always the same point the follow uses; follow off clears it so the user's look is
-        /// never fought.</summary>
+        /// 1 = the wreck at the right wall. Drives dioramaRoot directly around the stationary
+        /// head origin so Rokid 3DoF/OpenXR head tracking never fights LocomotionRoot.</summary>
         void UpdateFollowTarget(float impactBlend)
         {
             var loco = app != null ? app.locomotion : null;
-            if (!followCar || view != TheaterView.Follow)
+            if (loco != null)
             {
-                if (loco != null) loco.SetAutoAimTarget(null);
-                return;
+                loco.SetAutoAimTarget(null);
+                loco.ClearFollowTarget(true);
             }
-            if (loco == null) return;
+            if (!followCar || view != TheaterView.Follow || dioramaRoot == null) return;
 
             float blend = carBcrashed ? Mathf.Clamp01(impactBlend) : 0f;
-            Vector3 target = FollowFocusPoint(blend);
-
-            // Post-contact the camera frames the wreck and follows its creep along the barrier;
-            // A's arc keeps running to the hill and must not swing the offset around the corner.
             float s;
             if (blend > 0.001f)
                 s = Mathf.Lerp(WeightedArcMidpoint(), carB != null ? carB.arcS : crashArcS, blend);
             else
                 s = WeightedArcMidpoint();
-            Vector3 tangent = FollowTangent(s);
-            // Blend the framing distance/height too, so the contact frame cannot pop the camera
-            // from the chase offset to the wreck offset in one frame.
+
             float distance = Mathf.Lerp(ChaseDistance(), postCrashDistance, blend);
             float height = Mathf.Lerp(theaterAnchorDrop, postCrashHeight, blend);
-            loco.SetFollowWorldTarget(target, FollowOffset(tangent, s, distance, height), followSmoothTime);
-            loco.SetAutoAimTarget(target, followSmoothTime);
-            AimPreviewPitchToward(target, 1f - Mathf.Exp(-6f * Time.unscaledDeltaTime));
+            ComputeDioramaFollowPose(s, distance, height, _theaterHeadOrigin, _theaterForward, out Quaternion targetRot, out Vector3 targetPos);
+            dioramaRoot.rotation = targetRot;
+            dioramaRoot.position = targetPos;
+            AimPreviewPitchToward(FollowFocusPoint(blend), 1f - Mathf.Exp(-6f * Time.unscaledDeltaTime));
         }
 
         /// <summary>Editor-only preview pitch aiming: tilts EditorHeadRotator toward the 1:1
@@ -1574,16 +1749,16 @@ namespace GhostLap
             float s0 = Mathf.Max(1e-6f, dioramaRoot.localScale.x);
             Quaternion rot0 = dioramaRoot.rotation;
             Vector3 anchorWorld0 = dioramaRoot.TransformPoint(anchorLocal);
-            Quaternion rot1 = ApproachRotation(headYaw);
 
             Vector3 head = app.cameraHead != null ? app.cameraHead.position : Vector3.zero;
-            // Land already in the chase composition: the anchor (two-car midpoint at 1:1)
-            // goes to head - offset, i.e. head = midpoint + offset. Because anchorLocal
-            // includes rideHeight and the follow tangent uses the same anchorS/curvature,
-            // the first follow frame reproduces this pose exactly (no jump at zoom end).
-            Vector3 tangent1 = FollowTangent(rot1, anchorS);
-            Vector3 offset1 = FollowOffset(tangent1, anchorS, StageChaseDistance, theaterAnchorDrop);
-            Vector3 anchorWorld1 = head - offset1;
+            Vector3 frozenFwd = Vector3.ProjectOnPlane(headYaw * Vector3.forward, Vector3.up);
+            if (frozenFwd.sqrMagnitude < 1e-6f) frozenFwd = Vector3.forward;
+            frozenFwd.Normalize();
+            _theaterHeadOrigin = head;
+            _theaterForward = frozenFwd;
+
+            ComputeDioramaFollowPose(anchorS, StageChaseDistance, theaterAnchorDrop, _theaterHeadOrigin, _theaterForward, out Quaternion rot1, out Vector3 pos1);
+            Vector3 anchorWorld1 = pos1 + rot1 * anchorLocal;
 
 #if UNITY_EDITOR
             var hr = app.cameraHead != null ? app.cameraHead.GetComponent<EditorHeadRotator>() : null;
@@ -1626,15 +1801,15 @@ namespace GhostLap
         public void RecenterInFront(Quaternion headYaw)
         {
             if (dioramaRoot == null) return;
-            Quaternion R = ApproachRotation(headYaw);
-            Vector3 head = app.cameraHead != null ? app.cameraHead.position : Vector3.zero;
-            // Same chase pose as the zoom landing (AppController turns the follow off first,
-            // so this recenter is not overwritten by the next follow frame).
-            Vector3 tangent = FollowTangent(R, anchorS);
-            Vector3 anchorWorld = head - FollowOffset(tangent, anchorS, StageChaseDistance, theaterAnchorDrop);
+            _theaterHeadOrigin = app.cameraHead != null ? app.cameraHead.position : Vector3.zero;
+            Vector3 fwd = Vector3.ProjectOnPlane(headYaw * Vector3.forward, Vector3.up);
+            _theaterForward = fwd.sqrMagnitude > 1e-4f ? fwd.normalized : Vector3.forward;
+
+            ComputeDioramaFollowPose(anchorS, StageChaseDistance, theaterAnchorDrop, _theaterHeadOrigin, _theaterForward, out Quaternion R, out Vector3 pos);
             dioramaRoot.localScale = Vector3.one;
             dioramaRoot.rotation = R;
-            dioramaRoot.position = anchorWorld - R * anchorLocal;
+            dioramaRoot.position = pos;
+            Vector3 anchorWorld = pos + R * anchorLocal;
             AimPreviewPitchToward(anchorWorld, 1f);
         }
     }

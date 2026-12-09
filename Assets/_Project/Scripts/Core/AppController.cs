@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace GhostLap
 {
-    public enum AppState { Intro, Overview, Theater, Guide }
+    public enum AppState { Intro, Overview, Theater, Guide, Driver }
 
     /// <summary>App-level state machine and service wiring. One instance in the scene, refs assigned by the scene builder.</summary>
     public class AppController : MonoBehaviour
@@ -23,6 +23,7 @@ namespace GhostLap
         public OverviewMode overview;
         public TheaterMode theater;
         public GuideMode guide;
+        public DriverMode driver;
 
         [Header("Locomotion")]
         [Tooltip("运行时自动挂载到本物体（Start），TheaterMode 的 1:1 转场会临时把速度设为 0")]
@@ -89,6 +90,12 @@ namespace GhostLap
             overview.Init();
             theater.Init();
             guide.Init();
+            if (driver == null)
+            {
+                driver = GetComponent<DriverMode>();
+                if (driver == null) driver = gameObject.AddComponent<DriverMode>();
+            }
+            if (hud != null) hud.BindDriverModeActions(ToDriver, ToOverview);
             // TheaterMode.Init only turns the second car's MESH off; its root and ribbon are
             // still live until the first theater entry. OverviewMode owns only CarA, so park
             // CarB here: the tabletop must be a pure city with no car/ribbon until
@@ -106,13 +113,13 @@ namespace GhostLap
             }
             if (hud != null && locomotion != null)
             {
-                // Sprint 9 elevation pad: a tap = one immediate 12 cm step; holding = a smooth
-                // continuous climb/descent (CameraLocomotion adds the hold to ElevateAxis).
+                // Sprint 9 elevation pad: a tap = gentle 4 cm step; holding = smooth controlled
+                // climb/descent (CameraLocomotion adds the hold to ElevateAxis).
                 hud.BindElevationActions(
-                    () => locomotion.AddVerticalStep(0.12f),
+                    () => locomotion.AddVerticalStep(0.04f),
                     () => locomotion.SetHoldElevation(1f),
                     () => locomotion.SetHoldElevation(0f),
-                    () => locomotion.AddVerticalStep(-0.12f),
+                    () => locomotion.AddVerticalStep(-0.04f),
                     () => locomotion.SetHoldElevation(-1f),
                     () => locomotion.SetHoldElevation(0f));
             }
@@ -186,6 +193,9 @@ namespace GhostLap
                 case AppState.Theater:
                     if (input.BackPressed) ToOverview();
                     break;
+                case AppState.Driver:
+                    if (input.BackPressed) ToOverview();
+                    break;
             }
         }
 
@@ -227,6 +237,11 @@ namespace GhostLap
                 theater.RecenterInFront(q);
                 return;
             }
+            if (State == AppState.Driver && driver != null)
+            {
+                driver.RecenterInFront(q);
+                return;
+            }
             StartCoroutine(RepositionContent(q));
         }
 
@@ -247,16 +262,16 @@ namespace GhostLap
             switch (state)
             {
                 case AppState.Overview:
-                    locomotion.SetProfile(0.75f, 0.50f, 4.0f, true, -1.65f, 2.2f);
+                    locomotion.SetProfile(0.45f, 0.35f, 6.5f, true, -2.0f, 2.5f);
                     locomotion.SetTurnProfile(65f, true);
                     break;
                 case AppState.Theater:
-                    locomotion.SetProfile(4.5f, 1.5f, 35f, true, -1.2f, 10.0f);
+                    locomotion.SetProfile(1.8f, 0.75f, 35f, true, -1.2f, 10.0f);
                     locomotion.SetTurnProfile(75f, true);
                     locomotion.SetWorldFloorY(null);   // at 1:1 the road itself is the floor
                     break;
                 default:   // Intro / Guide
-                    locomotion.SetProfile(0.85f, 0.50f, 2.5f, true);
+                    locomotion.SetProfile(0.45f, 0.35f, 5.0f, true);
                     locomotion.SetTurnProfile(65f, true);
                     locomotion.SetWorldFloorY(null);   // drop a sand-table floor left by Overview
                     break;
@@ -291,7 +306,8 @@ namespace GhostLap
         {
             ClearSubtitle();
             if (State == AppState.Theater) theater.Exit();   // Exit clears follow + HUD toggle
-            else if (locomotion != null) locomotion.ClearFollowTarget(false);   // overview focus follow
+            if (State == AppState.Driver && driver != null) driver.Exit();
+            if (State == AppState.Guide && guide != null) guide.Exit();
             if (State == AppState.Intro)
             {
                 // Skipping mid-cinematic: stop PlayIntro as well, or it keeps reparenting /
@@ -311,6 +327,11 @@ namespace GhostLap
             // Sand-table Overview is telemetry-free: re-assert the hidden cluster on every
             // entry (Overview.Enter/ShowMode do too) so a transition can never re-show it.
             if (hud != null) hud.SetTelemetryVisible(false);
+            if (locomotion != null)
+            {
+                locomotion.StopOrbit(false);
+                locomotion.ClearFollowTarget(false);
+            }
             overview.Enter();
         }
 
@@ -319,6 +340,7 @@ namespace GhostLap
             ClearSubtitle();
             // Drop any Overview beacon-focus follow before the 1:1 zoom owns the camera.
             if (locomotion != null) locomotion.ClearFollowTarget(false);
+            if (State == AppState.Driver && driver != null) driver.Exit();
             State = AppState.Theater;
             overview.Exit();
             // Profile BEFORE Enter: Enter -> Sequence immediately freezes movement for the
@@ -327,10 +349,33 @@ namespace GhostLap
             theater.Enter();
         }
 
+        public void ToDriver()
+        {
+            ClearSubtitle();
+            if (State == AppState.Theater) theater.Exit();
+            else if (State == AppState.Guide && guide != null) guide.Exit();
+            else if (State == AppState.Intro)
+            {
+                if (_introFlow != null) StopCoroutine(_introFlow);
+                _introFlow = null;
+                if (_introCinematicPlaying)
+                {
+                    _introCinematicPlaying = false;
+                    overview.AbortIntro();
+                }
+                if (narration != null) narration.StopAll();
+            }
+            overview.Exit();
+            if (locomotion != null) locomotion.ClearFollowTarget(false);
+            State = AppState.Driver;
+            if (driver != null) driver.Enter();
+        }
+
         public void ToGuide()
         {
             ClearSubtitle();
             if (State == AppState.Theater) theater.Exit();   // Exit clears follow + HUD toggle
+            else if (State == AppState.Driver && driver != null) driver.Exit();
             else if (locomotion != null) locomotion.ClearFollowTarget(false);   // no stale focus follow
             State = AppState.Guide;
             ApplyLocomotionProfile(State);   // guide reuses the Overview envelope

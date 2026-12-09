@@ -58,6 +58,36 @@ namespace GhostLap
             OnSubtitle?.Invoke("", "");
         }
 
+        /// <summary>Play a standalone narration clip (e.g. corner-card VO) without driving
+        /// the shared subtitle strip.</summary>
+        public void PlayClipOnly(AudioClip clip)
+        {
+            if (run != null) StopCoroutine(run);
+            run = null;
+            _fullLen = 0f;
+            OnSubtitle?.Invoke("", "");
+            if (clip == null)
+            {
+                if (source != null) source.Stop();
+                Playing = false;
+                return;
+            }
+            run = StartCoroutine(RunSingleClip(clip));
+        }
+
+        IEnumerator RunSingleClip(AudioClip clip)
+        {
+            Playing = true;
+            if (source != null)
+            {
+                source.clip = clip;
+                source.Play();
+                while (source.isPlaying) yield return null;
+            }
+            Playing = false;
+            run = null;
+        }
+
         /// <summary>Estimated total seconds for a cue list (VO length + 0.35 gap, silent fallback 2.5s).</summary>
         public float TotalIntroLength()
         {

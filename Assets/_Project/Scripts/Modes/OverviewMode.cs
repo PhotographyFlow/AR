@@ -63,11 +63,23 @@ namespace GhostLap
         public Beacon beaconPrefab;
         Beacon[] beacons;
 
-        // Point-select focus: the HUD corner card drives CameraLocomotion's beacon orbit
-        // (StartOrbitAroundWorldPoint). _focusBeacon is the live orbit anchor and the card's
-        // subject; the orbit owns the camera translate/yaw itself, so nothing here re-sends a
-        // follow target per frame.
+        // Point-select focus: the HUD corner card toggles a world-space turntable orbit on
+        // dioramaRoot around the user's stationary head (safe for Rokid 3DoF/OpenXR rigs).
         Beacon _focusBeacon;
+        bool _isCornerOrbiting;
+        bool _hasSavedCornerBase;
+        Vector3 _savedDioramaPos;
+        Quaternion _savedDioramaRot = Quaternion.identity;
+        Vector3 _focusTargetWorld;
+        float _cornerOrbitYaw;
+        bool _returningFromCorner;
+
+        const float CornerFocusDistance = 0.35f;
+        const float CornerFocusDrop = 0.12f;
+        const float CornerOrbitSpeedDeg = 18f;
+
+        public bool IsCornerOrbiting => _focusBeacon != null && _isCornerOrbiting;
+        public Beacon FocusBeacon => _focusBeacon;
 
         [Header("Beacon 高低错落（世界米）")]
         [Tooltip("两个弯道锚点的 3D 距离小于该值（赛道米）即视为密集段，柱高按 0.24 / 0.36 / 0.48 m 错开，避免标签互相遮挡")]
@@ -260,7 +272,7 @@ namespace GhostLap
         /// user skipped mid-cinematic), put it back under its world parent first.</summary>
         void EnsureWorldParent()
         {
-            if (_worldParent != null && dioramaRoot != null && dioramaRoot.parent != _worldParent)
+            if (dioramaRoot != null && dioramaRoot.parent != _worldParent)
                 dioramaRoot.SetParent(_worldParent, true);
         }
 
@@ -287,17 +299,35 @@ namespace GhostLap
 #endif
         }
 
-        // Sprint 9: the touchpad/D-pad belongs entirely to CameraLocomotion now (move/turn), so
-        // Overview has no per-frame update of its own. The sand table is a pure diorama — no car,
-        // no lap clock, no speed readout; HudController.SetTelemetryVisible(false) is owned by
-        // ShowMode/Enter.
-
-        // RaySelector refreshes Current in Update, so running the click-away check in LateUpdate
-        // guarantees we read this frame's hit (and never mistake a theater-button click for empty
-        // space, which would hand the 1:1 zoom a mid-orbit pose as its starting point).
-        void LateUpdate()
+        // Turntable corner orbit / smooth return drives dioramaRoot in front of the stationary head.
+        void Update()
         {
-            HandleFocusClickAway();
+            if (app == null || app.State != AppState.Overview || dioramaRoot == null) return;
+
+            if (_focusBeacon != null && _isCornerOrbiting)
+            {
+                _cornerOrbitYaw = Mathf.Repeat(_cornerOrbitYaw + CornerOrbitSpeedDeg * Time.deltaTime, 360f);
+                Quaternion targetRot = Quaternion.Euler(pitchDeg, _cornerOrbitYaw, 0f);
+                Vector3 targetPos = _focusTargetWorld - targetRot * (Scale * _focusBeacon.transform.localPosition);
+                float k = 1f - Mathf.Exp(-5f * Time.deltaTime);
+                dioramaRoot.rotation = Quaternion.Slerp(dioramaRoot.rotation, targetRot, k);
+                dioramaRoot.position = Vector3.Lerp(dioramaRoot.position, targetPos, k);
+            }
+            else if (_returningFromCorner)
+            {
+                float k = 1f - Mathf.Exp(-6f * Time.deltaTime);
+                dioramaRoot.position = Vector3.Lerp(dioramaRoot.position, _savedDioramaPos, k);
+                dioramaRoot.rotation = Quaternion.Slerp(dioramaRoot.rotation, _savedDioramaRot, k);
+                if ((dioramaRoot.position - _savedDioramaPos).sqrMagnitude < 0.005f * 0.005f
+                    && Quaternion.Angle(dioramaRoot.rotation, _savedDioramaRot) < 0.2f)
+                {
+                    dioramaRoot.position = _savedDioramaPos;
+                    dioramaRoot.rotation = _savedDioramaRot;
+                    _returningFromCorner = false;
+                    _hasSavedCornerBase = false;
+                    RefreshWorldFloor();
+                }
+            }
         }
 
         /// <summary>True while a beacon owns the corner card (and therefore the orbit anchor).</summary>
@@ -321,8 +351,21 @@ namespace GhostLap
         public void DismissCorner(bool smoothReturn = true)
         {
             _focusBeacon = null;
+            _isCornerOrbiting = false;
             if (app == null) return;
-            if (app.locomotion != null) app.locomotion.StopOrbit(smoothReturn ? false : true);
+            if (app.narration != null) app.narration.StopAll();
+            if (app.locomotion != null) app.locomotion.StopOrbit(true);
+            app.ApplyLocomotionProfile(AppState.Overview);
+            if (smoothReturn && _hasSavedCornerBase)
+            {
+                if (app.locomotion != null) app.locomotion.ResetOffset();
+                _returningFromCorner = true;
+            }
+            else
+            {
+                _returningFromCorner = false;
+                _hasSavedCornerBase = false;
+            }
             if (app.State == AppState.Overview) SetBeaconsVisible(true);
             if (app.hud != null)
             {
@@ -331,55 +374,67 @@ namespace GhostLap
             }
         }
 
-        /// <summary>Card row 1: 环绕 ↔ 自由观察. While orbiting, one tap hands the camera back at
-        /// its current pose (StopOrbit(true)); while free roaming, one tap restarts the 0.72 m
-        /// beacon orbit. The card and the focus stay open in both directions.</summary>
-        void ToggleCornerOrbit()
+        void SetTurntableLocomotionLocked(bool locked)
         {
-            if (_focusBeacon == null || app == null) return;
-            var loco = app.locomotion;
-            var hud = app.hud;
-            if (loco == null || hud == null) return;
-
-            if (loco.IsOrbiting)
+            if (app == null || app.locomotion == null) return;
+            if (locked)
             {
-                loco.StopOrbit(true);
-                hud.SetCornerCardMode(IsEventCorner, false);
+                app.locomotion.SetProfile(0f, 0.35f, 0f, true, -2.0f, 2.5f);
+                app.locomotion.SetTurnProfile(0f, false);
             }
             else
             {
-                loco.StartOrbitAroundWorldPoint(_focusBeacon.transform.position);
-                hud.SetCornerCardMode(IsEventCorner, loco.IsOrbiting);
+                app.ApplyLocomotionProfile(AppState.Overview);
             }
         }
 
-        /// <summary>Any real move/elevate/turn input during the orbit makes CameraLocomotion stop
-        /// it in place and fire this ONCE. The card stays open and the focus stays armed; only the
-        /// row flips to the amber "自由观察中 · 点此环绕" state so a tap restarts the orbit.</summary>
+        /// <summary>Card row 1: 环绕 ↔ 自由观察. Toggles rotating dioramaRoot around the focused
+        /// beacon vs parking dioramaRoot in place so the user can freely move closer/around.</summary>
+        void ToggleCornerOrbit()
+        {
+            if (_focusBeacon == null || app == null) return;
+            if (app.State == AppState.Intro)
+            {
+                Beacon saved = _focusBeacon;
+                if (_worldParent != null && dioramaRoot != null && dioramaRoot.parent == _worldParent)
+                    _introAnchored = true;
+                app.ToOverview();
+                _focusBeacon = saved;
+                if (app.hud != null) app.hud.ShowCornerCard(saved.corner, false);
+                SetBeaconsVisible(false);
+            }
+
+            _isCornerOrbiting = !_isCornerOrbiting;
+            SetTurntableLocomotionLocked(_isCornerOrbiting);
+            if (_isCornerOrbiting && dioramaRoot != null)
+            {
+                RefreshFocusTargetWorld();
+                _cornerOrbitYaw = dioramaRoot.eulerAngles.y;
+                _returningFromCorner = false;
+            }
+            if (app.hud != null)
+                app.hud.SetCornerCardMode(IsEventCorner, _isCornerOrbiting);
+        }
+
+        void RefreshFocusTargetWorld()
+        {
+            Vector3 headPos = app != null && app.cameraHead != null ? app.cameraHead.position : Vector3.zero;
+            Vector3 headFwd = app != null && app.cameraHead != null
+                ? Vector3.ProjectOnPlane(app.cameraHead.forward, Vector3.up)
+                : Vector3.forward;
+            if (headFwd.sqrMagnitude < 1e-4f) headFwd = Vector3.forward;
+            _focusTargetWorld = headPos + headFwd.normalized * CornerFocusDistance + Vector3.down * CornerFocusDrop;
+        }
+
+        /// <summary>Any real move/elevate/turn input during the orbit pauses turntable rotation cleanly.</summary>
         void HandleOrbitInterrupted()
         {
+            _isCornerOrbiting = false;
             if (_focusBeacon == null || app == null || app.hud == null) return;
             app.hud.SetCornerCardMode(IsEventCorner, false);
         }
 
-        /// <summary>Clicking empty space releases the corner focus but keeps the camera where it
-        /// is (StopOrbit(true)) and hides the card. It never snaps back to the global base.</summary>
-        void HandleFocusClickAway()
-        {
-            if (_focusBeacon == null || app == null || app.input == null) return;
-            if (app.State != AppState.Overview) return;
-            if (!(app.input.SelectPressed || app.input.ConfirmPressed)) return;
-            if (app.raySelector == null || app.raySelector.Current != null) return;
 
-            _focusBeacon = null;
-            SetBeaconsVisible(true);
-            if (app.locomotion != null) app.locomotion.StopOrbit(true);
-            if (app.hud != null)
-            {
-                app.hud.HideCornerCard();
-                app.hud.SetCornerCardMode(false, false);
-            }
-        }
 
         /// <summary>Set the tabletop distance explicitly (e.g. from UI); keeps the same look-down angle.
         /// The touchpad no longer pulls the table: vertical swipes and the D-pad are consumed by
@@ -438,6 +493,12 @@ namespace GhostLap
                     nm.SetTextureOffset("_MainTex", m.GetTextureOffset("_MainTex"));
                     nm.SetColor("_Color", tint);
                     nm.SetFloat("_Boost", environmentBoost);
+                    if (IsFoliageMaterial(m, tex))
+                    {
+                        nm.SetFloat("_Cutoff", 0.45f);
+                        nm.SetFloat("_Cull", 0f);   // Cull Off for crossed tree cards
+                        nm.renderQueue = (int)UnityEngine.Rendering.RenderQueue.AlphaTest;
+                    }
                     mats[i] = nm;
                     changed = true;
                     n++;
@@ -446,6 +507,16 @@ namespace GhostLap
             }
             _envBrightened = true;
             Debug.Log($"[GhostLap] environment brightened: {n} materials → GhostLap/UnlitTextureBoost ×{environmentBoost:0.##}");
+        }
+
+        static bool IsFoliageMaterial(Material m, Texture tex)
+        {
+            string mn = m != null ? m.name.ToLowerInvariant() : "";
+            string tn = tex != null ? tex.name.ToLowerInvariant() : "";
+            return mn.Contains("tree") || mn.Contains("leaf") || mn.Contains("foliage")
+                || mn.Contains("bush") || mn.Contains("palm")
+                || tn.Contains("tree") || tn.Contains("leaf") || tn.Contains("foliage")
+                || tn.Contains("bush") || tn.Contains("palm");
         }
 
         static bool IsLitCityShader(Shader s)
@@ -462,6 +533,9 @@ namespace GhostLap
             // session it sends the head back to the saved pre-orbit base that PlaceInFront below
             // anchors the freshly placed diorama against.
             _focusBeacon = null;
+            _isCornerOrbiting = false;
+            _returningFromCorner = false;
+            _hasSavedCornerBase = false;
             if (app != null && app.locomotion != null) app.locomotion.StopOrbit(false);
             EnsureWorldParent();
             var head = app.cameraHead;
@@ -503,6 +577,10 @@ namespace GhostLap
         public void Exit()
         {
             _focusBeacon = null;
+            _isCornerOrbiting = false;
+            _returningFromCorner = false;
+            _hasSavedCornerBase = false;
+            if (app != null && app.narration != null) app.narration.StopAll();
             // Release the orbit/follow BEFORE the theater zoom (ToTheater calls Exit first) so the
             // 1:1 morph starts from the pre-focus free base, not the orbiting corner view.
             // StopOrbit(false) also covers a still-running smooth return (no-op otherwise).
@@ -511,6 +589,7 @@ namespace GhostLap
                 app.locomotion.StopOrbit(false);
                 app.locomotion.ClearFollowTarget(false);
                 app.locomotion.SetWorldFloorY(null);   // never leak the sand-table floor into another mode
+                app.ApplyLocomotionProfile(app.State);
             }
             SetBeaconsVisible(false);
             // Stay car-free on the way out: ToTheater's TheaterMode.Enter re-activates both roots
@@ -553,6 +632,14 @@ namespace GhostLap
         void OnBeacon(Beacon b)
         {
             if (b == null) return;
+            if (app.State == AppState.Intro)
+            {
+                if (_worldParent != null && dioramaRoot != null && dioramaRoot.parent == _worldParent)
+                    _introAnchored = true;
+                app.ToOverview();
+            }
+
+            bool sameBeacon = b == _focusBeacon;
             app.hud.ShowCornerCard(b.corner, false);
             // the "enter theater" button's persistent listener (AppController.ToTheater) is wired by the scene builder
 
@@ -563,11 +650,33 @@ namespace GhostLap
             {
                 SetBeaconsVisible(false);
                 var loco = app.locomotion;
-                if (loco != null) loco.StartOrbitAroundWorldPoint(b.transform.position);
-                // StartOrbit is synchronous: if it refused (not ready / bad anchor) IsOrbiting
-                // stays false and the card still opens in the free-roaming state.
-                app.hud.SetCornerCardMode(b.corner != null && b.corner.theater,
-                                          loco != null && loco.IsOrbiting);
+                if (loco != null)
+                {
+                    loco.StopOrbit(true);
+                    loco.ClearFollowTarget(true);
+                }
+                if (dioramaRoot != null)
+                {
+                    if (!_hasSavedCornerBase)
+                    {
+                        _savedDioramaPos = dioramaRoot.position;
+                        _savedDioramaRot = dioramaRoot.rotation;
+                        _hasSavedCornerBase = true;
+                    }
+                    RefreshFocusTargetWorld();
+                    _cornerOrbitYaw = dioramaRoot.eulerAngles.y;
+                    _isCornerOrbiting = true;
+                    _returningFromCorner = false;
+                    SetTurntableLocomotionLocked(true);
+                }
+                app.hud.SetCornerCardMode(b.corner != null && b.corner.theater, _isCornerOrbiting);
+            }
+            if (app.narration != null)
+            {
+                if (b.corner != null && b.corner.vo != null)
+                    app.narration.PlayClipOnly(b.corner.vo);
+                else
+                    app.narration.StopAll();
             }
         }
 
@@ -634,6 +743,9 @@ namespace GhostLap
             // laying it horizontal keeps the horizon level from every yaw. ----
             if (introSettleSeconds > 0.01f)
             {
+                Quaternion settleYaw = Quaternion.Euler(0f, head.eulerAngles.y, 0f);
+                Vector3 settleTargetPos = OverviewPos(settleYaw);
+                Quaternion settleTargetRot = Quaternion.Euler(pitchDeg, yawOffsetDeg, 0f);
                 float startPreviewPitch = 0f;
 #if UNITY_EDITOR
                 {
@@ -644,25 +756,23 @@ namespace GhostLap
                 for (float t = 0f; t < introSettleSeconds; t += Time.deltaTime)
                 {
                     float k = Mathf.SmoothStep(0f, 1f, t / introSettleSeconds);
-                    Quaternion hy = Quaternion.Euler(0f, head.eulerAngles.y, 0f);
-                    dioramaRoot.position = Vector3.Lerp(startPos, OverviewPos(hy), k);
-                    dioramaRoot.rotation = Quaternion.Slerp(startRot, Quaternion.Euler(pitchDeg, yawOffsetDeg, 0f), k);
+                    dioramaRoot.position = Vector3.Lerp(startPos, settleTargetPos, k);
+                    dioramaRoot.rotation = Quaternion.Slerp(startRot, settleTargetRot, k);
 #if UNITY_EDITOR
                     {
                         var hr = app.cameraHead != null ? app.cameraHead.GetComponent<EditorHeadRotator>() : null;
                         if (hr != null)
                         {
                             float lookDown = Mathf.Atan2(eyeDrop, viewDistance) * Mathf.Rad2Deg + pitchDeg;
-                            hr.SetPreviewLook(Mathf.LerpAngle(startPreviewPitch, lookDown, k), hy.eulerAngles.y);
+                            hr.SetPreviewLook(Mathf.LerpAngle(startPreviewPitch, lookDown, k), settleYaw.eulerAngles.y);
                         }
                     }
 #endif
                     yield return null;
                 }
-                Quaternion yawEnd = Quaternion.Euler(0f, head.eulerAngles.y, 0f);
-                dioramaRoot.position = OverviewPos(yawEnd);
-                dioramaRoot.rotation = Quaternion.Euler(pitchDeg, yawOffsetDeg, 0f);
-                AimPreviewHead(yawEnd);
+                dioramaRoot.position = settleTargetPos;
+                dioramaRoot.rotation = settleTargetRot;
+                AimPreviewHead(settleYaw);
             }
 
 

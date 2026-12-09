@@ -10,6 +10,16 @@ namespace GhostLap
         public float basePitch = 0.75f;
         public float pitchPerSpeed = 0.012f;   // per m/s
         public float maxVolume = 0.55f;
+        bool _cockpitMode;
+
+        public void SetCockpitMode(bool on)
+        {
+            _cockpitMode = on;
+            if (source == null) return;
+            source.spatialBlend = on ? 0f : 1f;
+            if (on && source.clip != null && !source.isPlaying && gameObject.activeInHierarchy)
+                source.Play();
+        }
 
         // ---- Lightweight procedural UI SFX (no wav assets) ----
         const float UiVolume = 0.10f;
@@ -118,12 +128,18 @@ namespace GhostLap
             catch { return null; }
         }
 
+        void OnEnable()
+        {
+            if (source != null && source.clip != null && !source.isPlaying)
+                source.Play();
+        }
+
         void Start()
         {
             if (source == null) source = gameObject.AddComponent<AudioSource>();
             source.playOnAwake = false;
             source.loop = true;
-            source.spatialBlend = 1f;      // 3D
+            source.spatialBlend = _cockpitMode ? 0f : 1f;
             source.rolloffMode = AudioRolloffMode.Linear;
             source.maxDistance = 120f;
             source.minDistance = 4f;
@@ -134,9 +150,19 @@ namespace GhostLap
         void Update()
         {
             if (car == null || source == null) return;
-            float target = car.gameObject.activeInHierarchy ? Mathf.Clamp01(Mathf.Abs(car.speed) / 40f) * maxVolume : 0f;
-            source.volume = Mathf.MoveTowards(source.volume, target, Time.deltaTime * 0.8f);
-            source.pitch = Mathf.Clamp(basePitch + car.speed * pitchPerSpeed, 0.6f, 2.2f);
+            if (car.gameObject.activeInHierarchy && source.clip != null && !source.isPlaying)
+                source.Play();
+
+            float volCap = _cockpitMode ? Mathf.Clamp(maxVolume * 1.65f, 0.75f, 0.95f) : maxVolume;
+            float speedNorm = car.gameObject.activeInHierarchy
+                ? (_cockpitMode ? Mathf.Clamp01(0.32f + Mathf.Abs(car.speed) / 55f) : Mathf.Clamp01(Mathf.Abs(car.speed) / 40f))
+                : 0f;
+            float target = car.gameObject.activeInHierarchy ? speedNorm * volCap : 0f;
+            source.volume = Mathf.MoveTowards(source.volume, target, Time.deltaTime * (_cockpitMode ? 2.5f : 0.8f));
+
+            float pBase = _cockpitMode ? 0.80f : basePitch;
+            float pScale = _cockpitMode ? 0.016f : pitchPerSpeed;
+            source.pitch = Mathf.Clamp(pBase + car.speed * pScale, _cockpitMode ? 0.75f : 0.6f, _cockpitMode ? 2.35f : 2.2f);
         }
     }
 }

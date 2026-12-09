@@ -16,9 +16,9 @@ namespace GhostLap.EditorTools
             canvas.worldCamera = head.GetComponent<Camera>();
             var rt = canvasGo.GetComponent<RectTransform>();
             rt.sizeDelta = new Vector2(3200, 1800);
-            canvasGo.transform.localScale = Vector3.one * 0.000294f;
+            canvasGo.transform.localScale = Vector3.one * 0.00011836f;
             canvasGo.transform.SetParent(head, false);
-            canvasGo.transform.localPosition = new Vector3(0f, -0.26f, 2.0f);
+            canvasGo.transform.localPosition = new Vector3(0f, 0f, 0.9f);
             canvasGo.transform.localRotation = Quaternion.identity;
             var hud = canvasGo.AddComponent<HudController>();
             Color cyan = new Color(0.45f, 0.95f, 1f);
@@ -36,19 +36,21 @@ namespace GhostLap.EditorTools
             hud.throttleBar = Bar(overview.transform, "Throttle", new Vector2(70, 46), 260f, new Color(0.2f, 1f, 0.45f));
             hud.brakeBar = Bar(overview.transform, "Brake", new Vector2(70, 14), 260f, new Color(1f, 0.25f, 0.2f));
             hud.lapTime = Text(overview.transform, "LapTime", font, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-260, 120), new Vector2(260, 260), 72, white, "00:00.00");
-            hud.hintZh = Text(overview.transform, "HintZh", font, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-700, 320), new Vector2(700, 380), 36, cyan, "");
-            hud.hintEn = Text(overview.transform, "HintEn", font, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-700, 390), new Vector2(700, 440), 26, dim, "");
+            hud.hintZh = Text(overview.transform, "HintZh", font, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-700, 140), new Vector2(700, 190), 36, cyan, "");
+            hud.hintEn = Text(overview.transform, "HintEn", font, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-700, 195), new Vector2(700, 235), 26, dim, "");
             // Subtitle strip: ZH (primary) stacked above EN (secondary) inside one auto-sized
             // backing so the two lines can never overlap; bottom edge stays fixed at y=470.
-            var subBacking = TextBacking(canvasGo.transform, "SubBacking", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-1280, 470), new Vector2(1280, 630));
+            var subBacking = TextBacking(canvasGo.transform, "SubBacking", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-1160, 120), new Vector2(1160, 240));
+            var subBackingImg = subBacking.GetComponent<Image>();
+            if (subBackingImg != null) subBackingImg.color = new Color(0.02f, 0.03f, 0.05f, 0.38f);
             var subRect = (RectTransform)subBacking.transform;
             subRect.pivot = new Vector2(0.5f, 0f);
-            subRect.sizeDelta = new Vector2(2560, 160);
-            subRect.anchoredPosition = new Vector2(0f, 470f);
+            subRect.sizeDelta = new Vector2(2320, 120);
+            subRect.anchoredPosition = new Vector2(0f, 120f);
             var subLayout = subBacking.AddComponent<VerticalLayoutGroup>();
             subLayout.childAlignment = TextAnchor.UpperCenter;
-            subLayout.padding = new RectOffset(64, 64, 26, 26);
-            subLayout.spacing = 14f;
+            subLayout.padding = new RectOffset(36, 36, 12, 12);
+            subLayout.spacing = 6f;
             subLayout.childControlWidth = true;
             subLayout.childControlHeight = true;
             subLayout.childForceExpandWidth = true;
@@ -56,8 +58,8 @@ namespace GhostLap.EditorTools
             var subFitter = subBacking.AddComponent<ContentSizeFitter>();
             subFitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
             subFitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-            hud.subtitleZh = SubtitleText(subBacking.transform, "SubZh", font, 74f, Color.white, FontStyle.Bold);
-            hud.subtitleEn = SubtitleText(subBacking.transform, "SubEn", font, 48f, new Color(0.84f, 0.91f, 0.96f, 1f), FontStyle.Normal);
+            hud.subtitleZh = SubtitleText(subBacking.transform, "SubZh", font, 44f, Color.white, FontStyle.Bold);
+            hud.subtitleEn = SubtitleText(subBacking.transform, "SubEn", font, 30f, new Color(0.84f, 0.91f, 0.96f, 1f), FontStyle.Normal);
 
             // corner card
             var card = Panel(canvasGo.transform, "CornerCard");
@@ -78,9 +80,12 @@ namespace GhostLap.EditorTools
             // theater panel
             var theaterP = Panel(canvasGo.transform, "TheaterPanel");
             hud.theaterPanel = theaterP;
-            TextBacking(theaterP.transform, "TheaterTopBacking", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-720, -240), new Vector2(720, -70));
-            hud.beatTitle = Text(theaterP.transform, "BeatTitle", font, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-700, -150), new Vector2(700, -80), 56, new Color(1f, 0.7f, 0.35f), "");
-            hud.factChips = Text(theaterP.transform, "FactChips", font, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-700, -230), new Vector2(700, -165), 32, cyan, "");
+            var theaterTop = TextBacking(theaterP.transform, "TheaterTopBacking", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-860, -186), new Vector2(860, -66));
+            var theaterTopImg = theaterTop.GetComponent<Image>();
+            if (theaterTopImg != null) theaterTopImg.color = new Color(0.02f, 0.03f, 0.05f, 0.38f);
+            hud.beatTitle = Text(theaterP.transform, "BeatTitle", font, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-840, -124), new Vector2(840, -72), 42, new Color(1f, 0.7f, 0.35f), "");
+            hud.factChips = Text(theaterP.transform, "FactChips", font, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-840, -182), new Vector2(840, -126), 21, cyan, "");
+            hud.factChips.alignment = TextAnchor.UpperCenter;
             hud.timelineFill = Bar(theaterP.transform, "TimelineFill", new Vector2(500, 60), 600f, cyan);
             hud.timelineLabel = Text(theaterP.transform, "TimelineLabel", font, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(420, 60), new Vector2(700, 130), 30, dim, "0.0s");
             var replayBtn = Button(theaterP.transform, "Replay", "重放 Replay", new Vector2(-620, 40), new Vector2(-380, 130), font);
@@ -118,11 +123,11 @@ namespace GhostLap.EditorTools
             // intro panel
             var introP = Panel(canvasGo.transform, "IntroPanel");
             hud.introPanel = introP;
-            var bigTitle = Text(introP.transform, "BigTitle", font, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-700, 60), new Vector2(700, 220), 110, cyan, "");
+            var bigTitle = Text(introP.transform, "BigTitle", font, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-900, -138), new Vector2(900, -68), 62, cyan, "");
             bigTitle.text = $"{strings.titleZh} · {strings.subtitleZh}";
-            var sub = Text(introP.transform, "BigSub", font, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-700, -40), new Vector2(700, 40), 46, white, "");
+            var sub = Text(introP.transform, "BigSub", font, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-900, -178), new Vector2(900, -140), 30, white, "");
             sub.text = $"{strings.titleEn} · {strings.subtitleEn}";
-            var tag = Text(introP.transform, "Tag", font, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-700, -140), new Vector2(700, -70), 34, new Color(1f, 0.8f, 0.3f), "");
+            var tag = Text(introP.transform, "Tag", font, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-900, -212), new Vector2(900, -180), 22, new Color(1f, 0.8f, 0.3f), "");
             tag.text = strings.Ui("edition_tag", false) + "   " + strings.Ui("edition_tag", true);
 
             hud.ShowMode(0);
